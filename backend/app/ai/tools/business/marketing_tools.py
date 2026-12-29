@@ -33,7 +33,7 @@ class DraftMarketingCampaignTool(MarketingAITool):
         "Si confirmed=true, enregistre la campagne dans l'espace entreprise et déduit 1 crédit IA."
     )
     input_schema = DraftMarketingCampaignArgs
-    required_permissions = ("ai:use", "data:read")
+    required_permissions = ("ai:use", "marketing:read")
     confirmation_policy = "explicit_user_confirmation"
     confirmation_field = "confirmed"
 
@@ -42,7 +42,18 @@ class DraftMarketingCampaignTool(MarketingAITool):
 
     async def run(self, context: ToolExecutionContext, arguments: DraftMarketingCampaignArgs) -> ToolResult:
         company_id = context.tenant.company_id
-        user_id = context.tenant.user_id
+        user_id = context.user_id
+        from backend.app.core.permission_grants import effective_permissions
+        from backend.app.services.module_entitlement_service import ModuleEntitlementService
+        from backend.app.services.media_generation_service import scoped_generation_kind
+        actor = self._session.query(User).filter(User.id == user_id, User.company_id == company_id, User.is_active.is_(True)).first()
+        required = {"ai:use", "marketing:read"}
+        if (actor is None or context.tenant.user_id != user_id
+                or not required.issubset(context.permissions)
+                or not required.issubset(effective_permissions(actor))):
+            return ToolResult(success=False, error="Permission Marketing requise.")
+        if not ModuleEntitlementService(self._session).can_use_module(context.tenant, "marketing"):
+            return ToolResult(success=False, error="Module Marketing non activé.")
 
         if not arguments.confirmed:
             proposal_summary = (
@@ -77,15 +88,14 @@ class DraftMarketingCampaignTool(MarketingAITool):
         )
 
         request_id = f"marketing_tool:{company_id}:{uuid4()}"
-        actor = self._session.query(User).filter(User.id == user_id).first()
-        plan_code = actor.company.subscription_plan if actor and actor.company else "professional"
+        plan_code = actor.company.subscription_plan if actor.company else None
 
         try:
             usage.reserve_credits(company_id, plan_code, request_id, 1)
             usage.settle_reservation(company_id, plan_code, request_id, count_request=True)
             credits_used = 1
         except Exception:
-            credits_used = 0
+            return ToolResult(success=False, error="Crédits IA indisponibles. Aucune campagne enregistrée.")
 
         campaign_content = (
             f"Objet : Offre exclusive pour vous\n\n"
@@ -100,11 +110,11 @@ class DraftMarketingCampaignTool(MarketingAITool):
             id=uuid4(),
             company_id=company_id,
             created_by_user_id=user_id,
-            kind="campaign",
+            kind=scoped_generation_kind("marketing", "campaign"),
             prompt=f"Campagne {arguments.campaign_name} pour segment {arguments.target_segment}",
             output_text=campaign_content,
             status="completed",
-            provider="openai:gpt-6-luna",
+            provider="template",
             credits_used=credits_used,
         )
         self._session.add(media)
@@ -144,7 +154,7 @@ class GetAdsPerformanceTool(MarketingAITool):
         from backend.app.services.ads_service import AdsService
         from backend.app.services.module_entitlement_service import ModuleEntitlementService
 
-        if "marketing:read" not in context.permissions and "data:read" not in context.permissions:
+        if "marketing:read" not in context.permissions:
             return ToolResult(
                 success=False,
                 error="Permission 'marketing:read' requise pour consulter les données publicitaires.",

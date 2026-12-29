@@ -370,7 +370,7 @@ export function TeamWorkspace() {
             <p className="mt-1 text-2xl font-extrabold">
               {capacity && capacity.max_users !== null
                 ? Math.max(0, capacity.max_users - capacity.active_users - pendingInvites.length)
-                : t("Selon contrat", "Per contract")}
+                : capacity ? t("Illimitées", "Unlimited") : "—"}
             </p>
           </div>
           <div>
@@ -380,7 +380,7 @@ export function TeamWorkspace() {
             <p className="mt-1 text-lg font-extrabold">
               {capacity && capacity.max_users !== null
                 ? `${capacity.max_users} ${t("utilisateurs", "users")}`
-                : t("Base 3 · Pro 10 · Ent.", "Base 3 · Pro 10 · Ent.")}
+                : capacity ? t("Utilisateurs illimités", "Unlimited users") : "—"}
             </p>
           </div>
         </div>

@@ -5,9 +5,10 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/shell/app-shell";
 import { LOCALES } from "@/lib/i18n/locales";
+import { localizeModuleName } from "@/lib/i18n/status-labels";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 
-const state = vi.hoisted(() => ({ locale: "fr", pathname: "/dashboard" }));
+const state = vi.hoisted(() => ({ locale: "fr", pathname: "/dashboard", retailActive: false, retailRead: false }));
 
 vi.mock("next/image", () => ({ default: ({ alt }: { alt: string }) => <img alt={alt} /> }));
 vi.mock("next/navigation", () => ({ usePathname: () => state.pathname, useRouter: () => ({ push: () => undefined }) }));
@@ -18,7 +19,7 @@ vi.mock("@/lib/i18n/locale-context", () => ({ useLocale: () => ({ locale: state.
 vi.mock("@/lib/api-request", () => ({
   apiFetch: vi.fn(async (url: string) => {
     if (url.includes("/modules/entitlements")) {
-      return { ok: true, json: async () => ({ active_modules: ["crm", "accounting", "hr", "voice"] }) };
+      return { ok: true, json: async () => ({ active_modules: ["crm", "accounting", "hr", "voice", ...(state.retailActive ? ["retail"] : [])] }) };
     }
     return { ok: false, json: async () => ({}) };
   }),
@@ -27,7 +28,7 @@ vi.mock("@/lib/session-context", () => ({
   useSession: () => ({
     loading: false,
     identity: {
-      user: { id: "u1", first_name: "Ada", last_name: "Admin", role: "owner", is_platform_admin: false, permissions: ["data:read", "data:manage", "company:manage", "modules:manage", "billing:manage", "ai:use", "accounting:read", "crm:clients:read"] },
+      user: { id: "u1", first_name: "Ada", last_name: "Admin", role: "owner", is_platform_admin: false, permissions: ["data:read", "data:manage", "company:manage", "modules:manage", "billing:manage", "ai:use", "accounting:read", "crm:clients:read", ...(state.retailRead ? ["retail:read"] : [])] },
       company: { id: "c1", name: "Produits Ero" },
       organizations: [],
     },
@@ -60,6 +61,8 @@ describe("workspace navigation", () => {
   beforeEach(() => {
     state.locale = "fr";
     state.pathname = "/dashboard";
+    state.retailActive = false;
+    state.retailRead = false;
   });
   afterEach(() => cleanup());
 
@@ -80,6 +83,31 @@ describe("workspace navigation", () => {
     },
     20_000,
   );
+
+  it.each([[true, false], [false, true], [false, false]])("hides retail without both entitlement (%s) and permission (%s)", async (active, read) => {
+    state.retailActive = active;
+    state.retailRead = read;
+    render(<AppShell><p>content</p></AppShell>);
+    await waitFor(() => expect(sidebar().getAllByRole("link").some((link) => link.getAttribute("href") === "/crm")).toBe(true));
+    expect(sidebar().getAllByRole("link").some((link) => link.getAttribute("href") === "/retail")).toBe(false);
+  });
+
+  it("exposes a distinct localized commerce route to authorized users in every locale", async () => {
+    state.retailActive = true;
+    state.retailRead = true;
+    for (const { code } of LOCALES) {
+      state.locale = code;
+      render(<AppShell><p>content</p></AppShell>);
+      await waitFor(() => expect(sidebar().getAllByRole("link").filter((link) => link.getAttribute("href") === "/retail")).toHaveLength(1));
+      const link = sidebar().getAllByRole("link").find((item) => item.getAttribute("href") === "/retail");
+      expect(link, code).toHaveTextContent(localizeModuleName("retail", code));
+      const main = sidebar().getAllByRole("navigation")[0];
+      expect(within(main).getAllByRole("link").slice(0, 2).map(item => item.getAttribute("href"))).toEqual(["/home", "/dashboard"]);
+      expect(sidebar().getAllByRole("link").find(item => item.getAttribute("href") === "/crm")).toHaveTextContent(localizeModuleName("crm", code));
+      expect(sidebar().getAllByRole("link").find(item => item.getAttribute("href") === "/voice")).toHaveTextContent(localizeModuleName("voice", code));
+      cleanup();
+    }
+  }, 20_000);
 
   it("links the three data modes from the dashboard entry with their technical ids", async () => {
     render(<AppShell><p>content</p></AppShell>);
@@ -122,7 +150,8 @@ describe("workspace navigation", () => {
     render(<AppShell><p>content</p></AppShell>);
     const nav = screen.getByTestId("mobile-bottom-nav");
     const t = getAppTranslations("fr");
-    for (const label of [t.navigation.dashboard, t.navigation.dataHub, t.shell.copilotButton, t.navigation.connections, t.shell.workspace]) {
+    expect(within(nav).getAllByRole("link").slice(0, 2).map(item => item.getAttribute("href"))).toEqual(["/home", "/dashboard"]);
+    for (const label of [t.navigation.dashboard, "Documents", t.shell.copilotButton, "Réseaux", t.shell.workspace]) {
       const text = within(nav).getByText(label);
       expect(text.className).toContain("line-clamp-2");
       expect(text.className).not.toContain("truncate");

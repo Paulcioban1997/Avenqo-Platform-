@@ -1,10 +1,16 @@
+import 'dart:async';
+import 'package:avenqo/core/master_local_quote.dart';
+import 'package:avenqo/widgets/commercial_billing_period.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:avenqo/agents/agent_registry.dart';
+import 'package:avenqo/agents/commercial_catalog.dart';
+import 'package:avenqo/agents/master_catalog_generated.dart';
 import 'package:avenqo/app/avenqo_colors.dart';
 import 'package:avenqo/auth/auth_controller.dart';
 import 'package:avenqo/core/api_client.dart';
 import 'package:avenqo/core/country_catalog.dart';
+import 'package:avenqo/core/worldwide_timezones.dart';
 import 'package:avenqo/i18n/locale_scope.dart';
 import 'package:avenqo/i18n/translations.dart';
 import 'package:avenqo/sectors/company_sectors.dart';
@@ -28,6 +34,9 @@ class AuthPage extends StatefulWidget {
     required this.mode,
     this.initialToken,
     this.initialEmail,
+    this.initialPlan,
+    this.initialInterval,
+    this.initialCountry,
     this.emailDeliveryUnavailable = false,
   });
 
@@ -35,6 +44,9 @@ class AuthPage extends StatefulWidget {
   final AuthMode mode;
   final String? initialToken;
   final String? initialEmail;
+  final String? initialPlan;
+  final String? initialInterval;
+  final String? initialCountry;
   final bool emailDeliveryUnavailable;
 
   @override
@@ -51,7 +63,10 @@ class _AuthPageState extends State<AuthPage> {
   final _firstName = TextEditingController();
   final _lastName = TextEditingController();
   final _website = TextEditingController();
+  final _customSectorName = TextEditingController();
+  final _businessDescription = TextEditingController();
   final _country = TextEditingController(text: 'Canada');
+  String _timezone = 'America/Toronto';
   final _region = TextEditingController(text: 'North America');
   final _companySize = TextEditingController();
   final _jobTitle = TextEditingController();
@@ -61,7 +76,14 @@ class _AuthPageState extends State<AuthPage> {
   String? _signupSectorCode;
   String? _signupSubsectorCode;
   String get _localeCode => AvenqoLocaleScope.of(context).code;
-  String _signupPlan = 'demo';
+  String _signupPlan = 'base';
+  bool _ageGatePassed = false;
+  bool _countryInitialized = false;
+  String _countryCode = 'CA';
+  LocalPlanQuote? _localQuote;
+  int _quoteGeneration = 0;
+  bool _annual = false;
+  bool _trialTermsAccepted = false;
   String _billingCurrency = 'CAD';
   final _signupModules = <String>{};
   String? _message;
@@ -73,6 +95,41 @@ class _AuthPageState extends State<AuthPage> {
     super.initState();
     _token.text = widget.initialToken ?? '';
     _email.text = widget.initialEmail ?? '';
+    if (widget.initialPlan == 'professional' || widget.initialPlan == 'enterprise') _signupPlan = widget.initialPlan!;
+    _annual = widget.initialInterval == 'year';
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.mode != AuthMode.register || _countryInitialized) return;
+    _countryInitialized = true;
+    final country = countryDefinitionFor(widget.initialCountry ?? AvenqoLocaleScope.of(context).billingCountryCode)
+        ?? countryDefinitionFor('CA')!;
+    _countryCode = country.countryCode;
+    _country.text = country.countryName;
+    _billingCurrency = country.currencyCode;
+    unawaited(_fetchLocalQuote(country));
+  }
+
+  Future<void> _fetchLocalQuote(CountryDefinition country) async {
+    final generation = ++_quoteGeneration;
+    if (country.countryCode == 'CA') return;
+    LocalPlanQuote? quote;
+    try {
+      final payload = await widget.auth.api.get('/billing/plans?country=${country.countryCode}', authenticated: false);
+      quote = LocalPlanQuote.parse(payload, country);
+    } catch (_) {
+      // A missing or invalid provider quote must never fall back to CAD.
+    }
+    if (mounted && generation == _quoteGeneration) setState(() => _localQuote = quote);
+  }
+
+  String _signupPrice(int index) {
+    if (_countryCode == 'CA') return commercialPlanPrice(_localeCode, index, annual: _annual);
+    final value = _localQuote?.amount(_planCode(index), annual: _annual);
+    return value == null ? localPriceUnavailable(_localeCode)
+        : formatLocalPlanPrice(_localeCode, value, _billingCurrency, annual: _annual);
   }
 
   @override
@@ -86,6 +143,8 @@ class _AuthPageState extends State<AuthPage> {
       _firstName,
       _lastName,
       _website,
+      _customSectorName,
+      _businessDescription,
       _country,
       _region,
       _companySize,
@@ -132,13 +191,21 @@ class _AuthPageState extends State<AuthPage> {
         case AuthMode.register:
           if (_signupStep == 0 &&
               (!isCompanySectorCode(_signupSectorCode) ||
-                  !isCompanySubsectorCode(_signupSubsectorCode, _signupSectorCode))) {
+                  (_signupSubsectorCode != null && !isCompanySubsectorCode(_signupSubsectorCode, _signupSectorCode)))) {
             _show(
               _localeCode.startsWith('fr')
-                  ? 'Choisissez le secteur et le sous-secteur de l’entreprise.'
-                  : 'Choose the company sector and subsector.',
+                  ? 'Choisissez le secteur de l’entreprise.'
+                  : 'Choose the company sector.',
               isError: true,
             );
+            return;
+          }
+          if (_signupStep >= 1 && _countryCode != 'CA' && _localQuote == null) {
+            _show(localPriceUnavailable(_localeCode), isError: true);
+            return;
+          }
+          if (_signupStep >= 2 && _signupModules.length > _moduleLimit) {
+            _show(_localeCode.startsWith('fr') ? 'Réduisez votre sélection de modules selon votre forfait.' : 'Reduce your module selection to fit your plan.', isError: true);
             return;
           }
           if (_signupStep < 4) {
@@ -146,8 +213,16 @@ class _AuthPageState extends State<AuthPage> {
             return;
           }
           if (!isCompanySectorCode(_signupSectorCode) ||
-              !isCompanySubsectorCode(_signupSubsectorCode, _signupSectorCode)) {
+              (_signupSubsectorCode != null && !isCompanySubsectorCode(_signupSubsectorCode, _signupSectorCode))) {
             _show(t.genericError, isError: true);
+            return;
+          }
+          if (!_ageGatePassed) {
+            _show(_localeCode.startsWith('fr') ? 'Confirmez avoir au moins 18 ans.' : 'Confirm you are at least 18 years old.', isError: true);
+            return;
+          }
+          if (!_trialTermsAccepted) {
+            _show(_localeCode.startsWith('fr') ? 'Acceptez les conditions de l’essai gratuit avant de créer votre compte.' : 'Accept the free trial terms before creating your account.', isError: true);
             return;
           }
           final response = await widget.auth.register(_signupPayload());
@@ -188,14 +263,19 @@ class _AuthPageState extends State<AuthPage> {
         'password': _password.text,
         'country': _country.text,
         'currency_code': _billingCurrency,
+        if (_countryCode != 'CA') 'billing_country': _countryCode,
+        'is_adult_18_plus': _ageGatePassed,
         'region': _region.text,
         'company_size': _companySize.text,
-        'preferred_language': Localizations.localeOf(context).languageCode,
-        'timezone': 'America/Toronto',
+        'preferred_language': _localeCode,
+        'timezone': _timezone,
         'sector_code': _signupSectorCode,
         'subsector_code': _signupSubsectorCode,
-        'industry': companySectorLabel(_signupSectorCode, _localeCode),
+        'industry': _signupSectorCode == 'custom' ? _customSectorName.text.trim() : companySectorLabel(_signupSectorCode, _localeCode),
+        if (_signupSectorCode == 'custom') 'business_description': _businessDescription.text.trim(),
         'plan_code': _signupPlan,
+        'billing_cycle': _annual ? 'annual' : 'monthly',
+        'trial_terms_accepted': _trialTermsAccepted,
         'selected_modules': _signupModules.toList(),
       };
 
@@ -493,23 +573,29 @@ class _AuthPageState extends State<AuthPage> {
               _signupSubsectorCode = null;
             }),
           ),
+          if (_signupSectorCode == 'custom') ...[
+            const SizedBox(height: 14),
+            _field(_customSectorName, _localeCode.startsWith('fr') ? 'Nom de votre secteur' : 'Your sector name', t: t),
+            _field(_businessDescription, _localeCode.startsWith('fr') ? 'Décrivez votre activité' : 'Describe your business', t: t, optional: true),
+          ],
           const SizedBox(height: 14),
           DropdownButtonFormField<String>(
             key: ValueKey('signup-subsector-${_signupSectorCode ?? 'none'}'),
             initialValue: _signupSubsectorCode,
             isExpanded: true,
             decoration: InputDecoration(
-              labelText: _localeCode.startsWith('fr') ? 'Sous-secteur' : 'Subsector',
+              labelText: _localeCode.startsWith('fr') ? 'Sous-secteur (facultatif)' : 'Subsector (optional)',
             ),
-            items: companySubsectorsFor(_signupSectorCode, _localeCode)
+            items: [
+              DropdownMenuItem(value: "", child: Text(_localeCode.startsWith("fr") ? "Aucun sous-secteur" : "No subsector")),
+              ...companySubsectorsFor(_signupSectorCode, _localeCode)
                 .map((item) => DropdownMenuItem(
                       value: item.code,
                       child: Text(item.label(_localeCode), overflow: TextOverflow.ellipsis),
                     ))
                 .toList(),
-            validator: (value) => isCompanySubsectorCode(value, _signupSectorCode)
-                ? null
-                : (_localeCode.startsWith('fr') ? 'Choisissez un sous-secteur' : 'Choose a subsector'),
+            ],
+            validator: (value) => value == null || value.isEmpty || isCompanySubsectorCode(value, _signupSectorCode) ? null : t.genericError,
             onChanged: _signupSectorCode == null
                 ? null
                 : (value) => setState(
@@ -518,29 +604,48 @@ class _AuthPageState extends State<AuthPage> {
           ),
           const SizedBox(height: 14),
           _field(_companySize, onboarding.teamSizeLabel, t: t),
-          _field(
-            _country,
-            'Country',
-            t: t,
-            onChanged: (value) => setState(
-              () => _billingCurrency = currencyForCountry(value),
-            ),
+          DropdownButtonFormField<String>(
+            key: const ValueKey('signup-country'),
+            initialValue: _country.text,
+            decoration: const InputDecoration(labelText: 'Country'),
+            isExpanded: true,
+            items: countryCatalog.map((country) => DropdownMenuItem(
+              value: country.countryName,
+              child: Text(country.countryName),
+            )).toList(),
+            onChanged: (value) {
+              if (value != null) {
+                final country = countryCatalog.firstWhere((item) => item.countryName == value);
+                setState(() {
+                  _country.text = value;
+                  _countryCode = country.countryCode;
+                  _billingCurrency = country.currencyCode;
+                  _localQuote = null;
+                });
+                unawaited(_fetchLocalQuote(country));
+              }
+            },
+          ),
+          const SizedBox(height: 14),
+          DropdownButtonFormField<String>(
+            key: const ValueKey('signup-timezone'),
+            initialValue: _timezone,
+            decoration: const InputDecoration(labelText: 'Timezone'),
+            isExpanded: true,
+            items: worldwideTimezones.map((zone) => DropdownMenuItem(
+              value: zone,
+              child: Text(zone.replaceAll('_', ' ')),
+            )).toList(),
+            onChanged: (value) {
+              if (value != null) setState(() => _timezone = value);
+            },
           ),
           DropdownButtonFormField<String>(
             key: ValueKey('billing-currency-selector-$_billingCurrency'),
             initialValue: _billingCurrency,
             decoration: const InputDecoration(labelText: 'Billing currency'),
-            items: ({for (final country in countryCatalog) country.currencyCode}.toList()..sort())
-                .map(
-                  (currency) => DropdownMenuItem(
-                    value: currency,
-                    child: Text(currency),
-                  ),
-                )
-                .toList(),
-            onChanged: (value) {
-              if (value != null) setState(() => _billingCurrency = value);
-            },
+            items: [DropdownMenuItem(value: _billingCurrency, child: Text(_billingCurrency))],
+            onChanged: null,
           ),
           const SizedBox(height: 14),
           _field(_region, 'Region', t: t),
@@ -605,7 +710,34 @@ class _AuthPageState extends State<AuthPage> {
               spacing: spacing,
               runSpacing: spacing,
               children: [
-                for (final module in avenqoAgentRegistry)
+                for (final module in [
+                  ...avenqoAgentRegistry.where(
+                      (item) => commercialModuleKeys.contains(item.id)),
+                  const AvenqoAgentDefinition(
+                      id: 'trading',
+                      nameKey: 'tradingName',
+                      descriptionKey: 'tradingDescription',
+                      iconIdentifier: 'account_balance',
+                      availability: AvenqoAgentAvailability.available),
+                  const AvenqoAgentDefinition(
+                      id: 'procurement',
+                      nameKey: 'procurementName',
+                      descriptionKey: 'procurementDescription',
+                      iconIdentifier: 'local_shipping',
+                      availability: AvenqoAgentAvailability.available),
+                  const AvenqoAgentDefinition(
+                      id: 'projects',
+                      nameKey: 'projectsName',
+                      descriptionKey: 'projectsDescription',
+                      iconIdentifier: 'assignment',
+                      availability: AvenqoAgentAvailability.available),
+                  const AvenqoAgentDefinition(
+                      id: 'manufacturing',
+                      nameKey: 'manufacturingName',
+                      descriptionKey: 'manufacturingDescription',
+                      iconIdentifier: 'precision_manufacturing',
+                      availability: AvenqoAgentAvailability.available),
+                ])
                   SizedBox(
                     width: width,
                     child: _SignupModuleCard(
@@ -625,9 +757,10 @@ class _AuthPageState extends State<AuthPage> {
   }
 
   int get _moduleLimit => switch (_signupPlan) {
-        'demo' => 2,
-        'professional' => 8,
-        _ => avenqoAgentRegistry.length,
+        'demo' => masterModules[0],
+        'base' => masterModules[0],
+        'professional' => masterModules[1],
+        _ => masterModules[2],
       };
 
   void _toggleModule(String moduleId) {
@@ -658,6 +791,7 @@ class _AuthPageState extends State<AuthPage> {
 
   Widget _signupPlans(PricingStrings pricing) => Column(
         children: [
+          CommercialBillingPeriod(locale: _localeCode, annual: _annual, onChanged: (value) => setState(() => _annual = value)),
           for (var index = 0; index < pricing.plans.length; index++)
             Card(
               color: _signupPlan == _planCode(index)
@@ -666,10 +800,6 @@ class _AuthPageState extends State<AuthPage> {
               child: ListTile(
                 onTap: () => setState(() {
                   _signupPlan = _planCode(index);
-                  final retained = _signupModules.take(_moduleLimit).toSet();
-                  _signupModules
-                    ..clear()
-                    ..addAll(retained);
                 }),
                 leading: Icon(
                   _signupPlan == _planCode(index)
@@ -678,17 +808,18 @@ class _AuthPageState extends State<AuthPage> {
                   color: Theme.of(context).colorScheme.primary,
                 ),
                 title: Text(
-                  pricing.plans[index].tier,
+                  index == 0 ? 'Base' : pricing.plans[index].tier,
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
-                subtitle: Text(pricing.plans[index].priceLabel),
+                subtitle: Text('${_signupPrice(index)}\n${commercialPlanModuleCount(_localeCode, index)}'),
+
               ),
             ),
         ],
       );
 
   String _planCode(int index) => switch (index) {
-        0 => 'demo',
+        0 => 'base',
         1 => 'professional',
         _ => 'enterprise',
       };
@@ -701,15 +832,29 @@ class _AuthPageState extends State<AuthPage> {
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
-          Text('${_company.text} · ${companySectorLabel(_signupSectorCode, _localeCode)} · ${companySubsectorLabel(_signupSubsectorCode, _localeCode)} · ${_signupPlan.toUpperCase()}'),
+          Text('${_company.text} · ${companySectorLabel(_signupSectorCode, _localeCode)} · ${companySubsectorLabel(_signupSubsectorCode, _localeCode)} · ${_signupPlan == 'demo' ? 'BASE' : _signupPlan.toUpperCase()}'),
           Text('${_firstName.text} ${_lastName.text} · ${_email.text}'),
           const SizedBox(height: 4),
           Text(
             _signupModules
-                .map((id) => translations.agents.value(agentById(id).nameKey))
+                .map((id) => commercialModuleName(id, _localeCode))
                 .join(' · '),
           ),
           const SizedBox(height: 8),
+          Text(_signupPrice(_signupPlan == 'professional' ? 1 : _signupPlan == 'enterprise' ? 2 : 0)),
+          CheckboxListTile(
+            key: const ValueKey('signup-age-confirmation'),
+            value: _ageGatePassed,
+            onChanged: (value) => setState(() => _ageGatePassed = value ?? false),
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(_localeCode.startsWith('fr') ? 'Je confirme avoir au moins 18 ans.' : 'I confirm I am at least 18 years old.'),
+          ),
+          CheckboxListTile(
+            value: _trialTermsAccepted,
+            onChanged: (value) => setState(() => _trialTermsAccepted = value ?? false),
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(_localeCode.startsWith('fr') ? 'J’accepte les conditions de l’essai gratuit de 7 jours et le traitement de mes données. Le paiement nécessite une autorisation séparée.' : 'I accept the 7-day free trial and data processing terms. Payment requires a separate authorization.'),
+          ),
           Text(translations.finalCta.title),
         ],
       );
@@ -819,7 +964,7 @@ class _SignupModuleCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      strings.value(module.nameKey),
+                      commercialModuleName(module.id, AvenqoLocaleScope.of(context).code),
                       style: TextStyle(
                         color: colors.ink,
                         fontWeight: FontWeight.w800,
@@ -827,7 +972,25 @@ class _SignupModuleCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      strings.value(module.descriptionKey),
+                      switch (module.id) {
+                        'trading' =>
+                          AvenqoLocaleScope.of(context).code.startsWith('fr')
+                              ? 'Données publiques des marchés crypto'
+                              : 'Public crypto market data',
+                        'procurement' =>
+                          AvenqoLocaleScope.of(context).code.startsWith('fr')
+                              ? 'Fournisseurs, bons de commande et réceptions'
+                              : 'Suppliers, purchase orders and goods receipts',
+                        'projects' =>
+                          AvenqoLocaleScope.of(context).code.startsWith('fr')
+                              ? 'Projets, tâches, temps et budgets'
+                              : 'Projects, tasks, time entries and budgets',
+                        'manufacturing' =>
+                          AvenqoLocaleScope.of(context).code.startsWith('fr')
+                              ? 'Nomenclatures, ordres de fabrication et qualité'
+                              : 'Bills of materials, work orders and quality control',
+                        _ => strings.value(module.descriptionKey),
+                      },
                       style: TextStyle(
                         color: colors.muted,
                         fontSize: 12,
@@ -863,6 +1026,9 @@ IconData _moduleIcon(String identifier) => switch (identifier) {
       'gavel' => Icons.gavel_outlined,
       'calendar_month' => Icons.calendar_month_outlined,
       'account_tree' => Icons.account_tree_outlined,
+      'local_shipping' => Icons.local_shipping_outlined,
+      'assignment' => Icons.assignment_outlined,
+      'precision_manufacturing' => Icons.precision_manufacturing_outlined,
       _ => Icons.extension_outlined,
     };
 
@@ -1068,3 +1234,4 @@ class _FormCard extends StatelessWidget {
     );
   }
 }
+

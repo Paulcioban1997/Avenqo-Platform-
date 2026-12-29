@@ -345,3 +345,100 @@ def test_document_vault_security_quotas_signed_urls_and_bulk_zip(db_session, mon
     zip_a = vault.build_zip(ua, [d1.id, d2.id])
     with zipfile.ZipFile(io.BytesIO(zip_a)) as zf:
         assert sorted(zf.namelist()) == ["fournisseur-v2.pdf", "fournisseur.pdf"]
+
+def test_historical_receipts_require_selected_tenant_source_and_confirmed_currency(db_session, monkeypatch):
+    from types import SimpleNamespace
+    from backend.app.models import Dataset, DatasetStatus, RetailActiveSource
+
+    own, _ = _make_tenant(db_session, "Own", "CAD", "Montreal", "CA")
+    other, _ = _make_tenant(db_session, "Other", "EUR", "Paris", "FR")
+    source = Dataset(company_id=own.id, name="restaurant-export.xlsx", type="xlsx", source="unused", status=DatasetStatus.READY)
+    foreign = Dataset(company_id=other.id, name="foreign.csv", type="csv", source="unused", status=DatasetStatus.READY)
+    db_session.add_all([source, foreign])
+    db_session.flush()
+    service = CommercialReceiptsService(db_session)
+    assert service._resolve_active_historical_dataset(own.id) is None
+    assert service._load_dataset_orders(company_id=own.id, identity_snapshot={}, dataset_id_filter=str(foreign.id)) == []
+    db_session.add(RetailActiveSource(company_id=own.id, source_type="dataset", dataset_id=source.id))
+    db_session.commit()
+    rows = [
+        {"ticket": "R1", "montant": "12.30", "monnaie": "CAD", "article": "Repas"},
+        {"ticket": "R1", "montant": "2.70", "monnaie": "CAD", "article": "Boisson"},
+        {"ticket": "R2", "montant": "11", "monnaie": "EUR", "article": "Repas"},
+        {"ticket": "R2", "montant": "10", "monnaie": "CAD", "article": "Repas"},
+        {"ticket": "R3", "montant": "5", "monnaie": "", "article": "Repas"},
+    ]
+    prepared = SimpleNamespace(company_id=own.id, dataset_id=source.id,
+        canonical_columns={"ticket": "order_id", "montant": "total_amount", "monnaie": "currency", "article": "product_name"}, rows=rows)
+    stub = SimpleNamespace(get_prepared_dataset=lambda tenant, dataset_id: prepared)
+    monkeypatch.setattr("backend.app.dependencies.datasets.build_company_dataset_ingestion_service", lambda db: stub)
+    orders = service._load_dataset_orders(company_id=own.id, identity_snapshot={})
+    assert len(orders) == 1
+    assert orders[0]["external_sale_id"] == "R1"
+    assert orders[0]["currency"] == "CAD"
+    assert orders[0]["total_minor"] == 1500
+    assert orders[0]["payments"] == []
+    assert service._load_dataset_orders(company_id=own.id, identity_snapshot={}, dataset_id_filter="not-a-uuid") == []
+    assert service._load_dataset_orders(company_id=own.id, identity_snapshot={}, dataset_id_filter=str(foreign.id)) == []
+
+
+def test_ambiguous_amount_columns_require_explicit_customer_mapping(db_session):
+    from backend.app.dependencies.datasets import build_company_dataset_ingestion_service
+    from backend.app.models import DatasetStatus
+    from backend.app.services.company_dataset_ingestion_service import InvalidMappingError
+    from shared.ai_engine.contracts import TenantContext
+
+    company, user = _make_tenant(db_session, "Mapping review", "CAD", "Montreal", "Canada")
+    tenant = TenantContext(company_id=company.id, user_id=user.id)
+    service = build_company_dataset_ingestion_service(db_session)
+    dataset = service.upload(tenant, "retail", "orders.csv", b"order_id,gross_amount,net_amount,currency\nA,15.00,10.00,CAD\nB,30.00,20.00,CAD\n")
+    assert dataset.status == DatasetStatus.MAPPING_REQUIRED
+    assert not dataset.mapping.approved
+    assert {"canonical_field": "total_amount", "columns": ["gross_amount", "net_amount"]} in dataset.mapping.mapping_json["required_confirmation"]
+    with pytest.raises(InvalidMappingError):
+        service.submit_mapping(tenant, dataset.id, {})
+    assert service.get(tenant, dataset.id).status == DatasetStatus.MAPPING_REQUIRED
+    service.reconcile_existing(tenant)
+    assert service.get(tenant, dataset.id).status == DatasetStatus.MAPPING_REQUIRED
+    dataset = service.submit_mapping(tenant, dataset.id, {"gross_amount": "total_amount"})
+    assert dataset.status == DatasetStatus.READY
+    assert dataset.mapping.approved
+    assert dataset.mapping.mapping_json["required_confirmation"] == []
+    assert dataset.mapping.mapping_json["accepted"]["gross_amount"] == "total_amount"
+    assert "net_amount" not in dataset.mapping.mapping_json["accepted"]
+
+
+def test_cross_currency_payments_require_reconciliation_and_keep_pdf_currency(db_session):
+    company, owner = _make_tenant(db_session, "Currency QA", "CAD", "Montréal", "Canada")
+    service = CommercialReceiptsService(db_session)
+    sale, created = service.ingest_sale(
+        company_id=company.id,
+        source_provider="pos",
+        external_sale_id="QA-FX-001",
+        invoice_number="QA-FX-001",
+        currency="CAD",
+        channel="pos",
+        source_mode="realtime",
+        items=[{"name": "Synthetic QA", "quantity": 1, "total_minor": 1000}],
+        subtotal_minor=1000,
+        total_minor=1000,
+        payments=[
+            {"method": "cash", "amount_minor": 200, "currency": "CAD", "payment_status": "received"},
+            {"method": "card", "amount_minor": 9000, "currency": "JPY", "payment_status": "received"},
+        ],
+    )
+    assert created is True
+    assert sale.status == "partially_paid"
+    for fmt in ("thermal_58mm", "thermal_80mm", "a4"):
+        document, _, _ = service.render_and_archive_pdf(
+            company_id=company.id,
+            sale_id=sale.id,
+            document_kind="invoice_client",
+            page_format=fmt,
+            actor_user_id=owner.id,
+        )
+        text = _pdf_text(document)
+        assert "10,00 CAD" in text
+        assert "2,00 CAD" in text
+        assert "9000 JPY" in text
+        assert "90,00 CAD" not in text

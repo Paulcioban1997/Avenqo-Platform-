@@ -153,16 +153,29 @@ logger = logging.getLogger("avenqo.voice")
 
 @router.get("/business-profile", dependencies=[Depends(require_active_subscription)])
 def get_voice_business_profile(identity: CurrentIdentity = Depends(manage_voice), db: Session = Depends(get_db)):
-    _ensure_voice_access(db, identity.user.company_id)
-    return VoiceOnboardingService(db).view(TenantContext(identity.user.company_id))
+    from backend.app.core.cache import tenant_cache
+    company_id = identity.user.company_id
+    _ensure_voice_access(db, company_id)
+    cached = tenant_cache.get("voice_business_profile", company_id, "default")
+    if cached is not None:
+        db.rollback()
+        return cached
+    def _compute():
+        return VoiceOnboardingService(db).view(TenantContext(company_id))
+    data = tenant_cache.get_or_compute("voice_business_profile", company_id, "default", _compute, ttl_seconds=20)
+    db.rollback()
+    return data
 
 
 @router.put("/business-profile", dependencies=[Depends(require_active_subscription)])
 def update_voice_business_profile(request: VoiceBusinessProfileRequest,
     identity: CurrentIdentity = Depends(manage_voice), db: Session = Depends(get_db)):
+    from backend.app.core.cache import tenant_cache
     _ensure_voice_access(db, identity.user.company_id)
     try:
-        return VoiceOnboardingService(db).save(TenantContext(identity.user.company_id), identity.user.id, request)
+        result = VoiceOnboardingService(db).save(TenantContext(identity.user.company_id), identity.user.id, request)
+        tenant_cache.invalidate_tenant(identity.user.company_id, "voice_business_profile")
+        return result
     except VoiceProfileConflict as exc:
         db.rollback()
         raise HTTPException(409, str(exc)) from None

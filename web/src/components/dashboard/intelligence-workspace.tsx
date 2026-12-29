@@ -70,7 +70,7 @@ function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocatio
   const inferredAccountingMode: Mode | null =
     hasDeepLink ? (tabParam === "realtime" ? "live" : "history") : null;
   const requested = allowed(normalizedRequested) ? normalizedRequested : inferredAccountingMode;
-  const [mode, setMode] = useState<Mode | null>(() => allowed(requested) ? requested : accounting ? null : hasSources ? "history" : "global");
+  const [mode, setMode] = useState<Mode | null>(() => allowed(requested) ? requested : hasSources ? "history" : accounting ? "history" : "global");
   const [visited, setVisited] = useState<Mode[]>(() => (mode ? [mode] : []));
   const [seenRequest, setSeenRequest] = useState(requested);
   if (requested !== seenRequest) {

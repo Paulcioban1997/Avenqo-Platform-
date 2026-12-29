@@ -1,7 +1,6 @@
 """Canonical company sector taxonomy shared by the backend, web and Flutter.
 
-The 30 codes are the industries already shown in onboarding and Voice, whose
-labels exist in all 44 locales. Each code maps to exactly one engine sector of
+The original catalog remains stable; additional activities are maintained separately. Each code maps to exactly one engine sector of
 ``industry_intelligence_catalog`` (KPI definitions are never invented here) and
 lists the official business modules worth recommending first.
 
@@ -19,6 +18,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+
+from shared.company_sector_extensions import EXTENDED_SECTORS
 
 TAXONOMY_JSON_PATH = Path(__file__).resolve().parent / "company_sector_taxonomy.generated.json"
 CUSTOM_SECTOR_CODE = "custom"
@@ -58,7 +59,7 @@ COMPANY_SECTORS: tuple[CompanySector, ...] = (
                   ("finance", "financ", "comptab", "accounting", "accountant", "bookkeep", "fiscal", "tax", "cpa", "banque$", "bank")),
     CompanySector("insurance", "professional_services", ("crm", "voice", "ocr"),
                   ("assuran", "insurance", "sinistre", "claims")),
-    CompanySector("legal", "professional_services", ("legal", "crm", "ocr", "voice"),
+    CompanySector("legal", "professional_services", ("ocr", "crm", "accounting", "voice"),
                   ("avocat", "lawyer", "notaire", "notary", "juridique", "legal", "law firm", "attorney")),
     CompanySector("education", "education", ("crm", "voice", "marketing", "ocr"),
                   ("educ", "formation", "ecole", "school", "training", "tutor", "academ", "universit", "college")),
@@ -94,7 +95,8 @@ COMPANY_SECTORS: tuple[CompanySector, ...] = (
                   ("livraison", "delivery", "courier", "coursier", "courrier", "messagerie", "colis", "parcel")),
     CompanySector("cleaning_services", "professional_services", ("crm", "voice", "accounting"),
                   ("nettoyage", "cleaning", "janitor", "entretien menager", "menage", "conciergerie")),
-    CompanySector(CUSTOM_SECTOR_CODE, "custom", ("crm", "accounting", "retail"),
+    *(CompanySector(code, engine, modules) for code, _en, _fr, engine, modules, _subs in EXTENDED_SECTORS),
+    CompanySector(CUSTOM_SECTOR_CODE, "custom", ("crm", "accounting"),
                   ("autre", "other", "custom", "personnalise")),
 )
 
@@ -226,6 +228,22 @@ def company_sector(code: Any) -> CompanySector:
     return COMPANY_SECTORS_BY_CODE.get(str(code or "").strip().lower(), COMPANY_SECTORS_BY_CODE[CUSTOM_SECTOR_CODE])
 
 
+def validate_custom_sector_name(value: object) -> str:
+    """A custom choice must contain an actual activity, not the menu label."""
+    name = str(value or "").strip()
+    if not 2 <= len(name) <= 120:
+        raise ValueError("Custom sector name must contain 2 to 120 characters")
+    labels = next((entry["labels"] for entry in load_taxonomy()["sectors"] if entry["code"] == CUSTOM_SECTOR_CODE), {})
+    def comparable(text: str) -> str:
+        return " ".join("".join(ch if ch.isalnum() else " " for ch in unicodedata.normalize("NFKC", text).casefold()).split())
+
+    placeholders = {comparable(label) for label in labels.values()}
+    placeholders.update({"custom", "other", "autre", "autre secteur personnalise"})
+    if comparable(name) in placeholders or not comparable(name):
+        raise ValueError("Enter the actual custom business sector")
+    return name
+
+
 def company_sector_label(code: Any, locale: str = "en") -> str:
     target = company_sector(code).code
     for entry in load_taxonomy()["sectors"]:
@@ -234,3 +252,4 @@ def company_sector_label(code: Any, locale: str = "en") -> str:
             base = str(locale or "en").split("-")[0]
             return labels.get(locale) or labels.get(base) or labels["en"]
     return target
+

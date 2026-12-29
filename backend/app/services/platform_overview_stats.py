@@ -1,6 +1,6 @@
 """Super Admin SaaS overview aggregates.
 
-Commercial Live collections stay isolated from test/demo money. Catalog prices
+Commercial Live collections stay isolated from test/demo/internal money. Catalog prices
 are never multiplied into MRR/ARR. Missing balances stay null; true zeros stay
 zeros; unsourced metrics stay unavailable.
 """
@@ -33,10 +33,11 @@ from backend.app.services.platform_statistics import (
     company_payment_profiles,
 )
 
-CompanyScope = Literal["all", "commercial", "test", "demo"]
-_CLASSIFICATIONS = ("commercial", "test", "demo", "to_verify")
+CompanyScope = Literal["all", "commercial", "test", "demo", "internal"]
+_CLASSIFICATIONS = ("commercial", "test", "demo", "internal", "to_verify")
 _PAID_CREDIT_STATUSES = ("paid", "partially_refunded", "refunded")
-_SCOPES = ("all", "commercial", "test", "demo")
+_SCOPES = ("all", "commercial", "test", "demo", "internal")
+_NON_COMMERCIAL_SCOPES = ("test", "demo", "internal")
 
 
 def _utc(value: datetime | None) -> datetime | None:
@@ -376,6 +377,16 @@ def build_platform_overview(
             "live": defaultdict(int),
             "test_mode": defaultdict(int),
         },
+        "internal": {
+            "subscriptions": defaultdict(int),
+            "credit_sales": defaultdict(int),
+            "credit_refunds": defaultdict(int),
+            "collected": defaultdict(int),
+            "periods": {key: defaultdict(int) for key in starts},
+            "trend": defaultdict(int),
+            "live": defaultdict(int),
+            "test_mode": defaultdict(int),
+        },
     }
     excluded_provenance = {
         "commercial_non_live_invoices": 0,
@@ -425,7 +436,7 @@ def build_platform_overview(
                 excluded_provenance["commercial_non_live_invoices"] += 1
             else:
                 excluded_provenance["commercial_unknown_livemode_invoices"] += 1
-        elif company_class in ("test", "demo"):
+        elif company_class in _NON_COMMERCIAL_SCOPES:
             buckets[company_class]["subscriptions"][currency] += amount
             add_collection(
                 buckets[company_class], currency, amount, row.paid_at, livemode=livemode,
@@ -448,7 +459,7 @@ def build_platform_overview(
                 excluded_provenance["commercial_non_live_credit_purchases"] += 1
             else:
                 excluded_provenance["commercial_unknown_livemode_credit_purchases"] += 1
-        elif company_class in ("test", "demo"):
+        elif company_class in _NON_COMMERCIAL_SCOPES:
             buckets[company_class]["credit_sales"][currency] += amount
             buckets[company_class]["credit_refunds"][currency] += refunded
             add_collection(
@@ -486,7 +497,7 @@ def build_platform_overview(
     if company_scope == "commercial":
         active_bucket = commercial_bucket
         collections_status = commercial_collections_status
-    elif company_scope in ("test", "demo"):
+    elif company_scope in _NON_COMMERCIAL_SCOPES:
         active_bucket = buckets[company_scope]
         cohort = classification_counts[company_scope]
         collected = _currency_totals(active_bucket["collected"])
@@ -535,7 +546,7 @@ def build_platform_overview(
                 for (day, currency), amount in sorted(bucket["trend"].items())
             ],
         }
-        if name in ("test", "demo"):
+        if name in _NON_COMMERCIAL_SCOPES:
             payload["live_collections"] = _currency_totals(bucket["live"])
             payload["test_mode_collections"] = _currency_totals(bucket["test_mode"])
         return payload
@@ -590,6 +601,54 @@ def build_platform_overview(
         }
         statistics["recurring"] = recurring
     mrr_marker = recurring["status"]
+
+    # Unified canonical AI provider cost read from SECURITY DEFINER summary (same source as /ceo/ai-financial-intelligence).
+    ai_model_costs_rows: list[dict[str, Any]] = []
+    ai_model_costs_status = "unavailable"
+    ai_model_costs_limit = "not_connected"
+    ai_model_cost_usd_total: float | None = None
+    ai_model_cost_credits_30d: int | None = None
+    try:
+        raw_ai_summary = db.execute(
+            text("SELECT public.avenqo_platform_ai_financial_summary(30)")
+        ).scalar_one_or_none()
+        if isinstance(raw_ai_summary, dict):
+            by_prov = raw_ai_summary.get("by_provider") or []
+            explicit_total = float(raw_ai_summary.get("total_provider_cost_usd") or 0.0)
+            if explicit_total > 0:
+                total_usd = explicit_total
+            elif isinstance(by_prov, list):
+                total_usd = sum(
+                    float((row or {}).get("provider_cost_usd") or 0.0)
+                    for row in by_prov
+                    if isinstance(row, dict)
+                )
+            else:
+                total_usd = 0.0
+            ai_model_cost_usd_total = total_usd
+            if isinstance(by_prov, list):
+                ai_model_cost_credits_30d = sum(
+                    int((row or {}).get("credits_charged") or 0) for row in by_prov if isinstance(row, dict)
+                )
+            amount_minor = int(round(total_usd * 100))
+            if total_usd > 0 or (isinstance(by_prov, list) and len(by_prov) > 0):
+                ai_model_costs_rows = [
+                    {
+                        "currency": "USD",
+                        "amount_minor": amount_minor,
+                        "amount_usd": round(total_usd, 6),
+                        "window_days": 30,
+                        "credits_charged_30d": ai_model_cost_credits_30d,
+                    }
+                ]
+                ai_model_costs_status = "stored" if total_usd > 0 else "zero"
+                ai_model_costs_limit = "connected"
+    except Exception:
+        # Leave unavailable if RPC is not deployed in this DB (e.g., SQLite unit tests).
+        try:
+            db.rollback()
+        except Exception:
+            pass
 
     return {
         "scope": "platform_metadata_only",
@@ -647,11 +706,15 @@ def build_platform_overview(
             "commercial": pack_bucket("commercial"),
             "test": pack_bucket("test"),
             "demo": pack_bucket("demo"),
+            "internal": pack_bucket("internal"),
         },
         "excluded_provenance": excluded_provenance,
         "mrr": recurring["mrr"] if mrr_marker in ("stored", "zero") else [],
         "arr": recurring["arr"] if mrr_marker in ("stored", "zero") else [],
         "infrastructure_costs": infra.get("current_month", []) if infra_connected else [],
+        "ai_model_costs": ai_model_costs_rows,
+        "ai_model_costs_usd_30d": ai_model_cost_usd_total,
+        "ai_model_costs_credits_30d": ai_model_cost_credits_30d,
         "statistics": statistics,
         "commercial_data_status": commercial_data_status,
         "metric_availability": {
@@ -666,7 +729,7 @@ def build_platform_overview(
             "mrr": mrr_marker,
             "arr": mrr_marker,
             "infrastructure_costs": "stored" if infra_connected else "unavailable",
-            "ai_model_costs": "unavailable",
+            "ai_model_costs": ai_model_costs_status,
             "subscription_refunds": "not_reconciled",
             "currency_conversion": "not_performed",
             "last_activity": "unavailable",
@@ -675,7 +738,7 @@ def build_platform_overview(
             "mrr_arr": "connected" if mrr_marker in ("stored", "zero") else "not_connected",
             "arr": "connected" if mrr_marker in ("stored", "zero") else "not_connected",
             "infrastructure_costs": "connected" if infra_connected else "not_connected",
-            "ai_model_costs": "not_connected",
+            "ai_model_costs": ai_model_costs_limit,
             "subscription_refunds": "not_reconciled",
             "currency_conversion": "not_performed",
             "last_activity": "not_connected",

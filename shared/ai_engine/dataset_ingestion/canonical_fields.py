@@ -17,11 +17,14 @@ CANONICAL_FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     "customer_id": (
         "customer_id", "user_id", "client_id", "client_number", "buyer_id",
         "buyer_uuid", "client_ref", "customer_number", "cust_id_number", "customer",
+        "id_client", "numero_client", "client_code",
     ),
     "order_id": (
         "order_id", "order_number", "sale_number", "transaction_ref",
         "transaction_id", "invoice_number", "purchase_id", "checkout_id",
         "delivery_id", "delivery_number", "delivery_no", "no_livraison",
+        "numero_commande", "no_commande", "id_commande", "commande_id", "numero_facture",
+        "work_order_id", "job_number", "ticket_number", "booking_id", "reservation_id",
         "num_livraison", "shipment_id", "tracking_number",
     ),
     "product_id": (
@@ -42,6 +45,7 @@ CANONICAL_FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     "product_name": (
         "product", "product_name", "item_name", "article", "produit",
         "title", "product_title", "nom", "nom_produit", "designation",
+        "service_name", "nom_service", "menu_item",
     ),
     "product_category": (
         "category", "product_category", "item_category", "categorie",
@@ -59,6 +63,7 @@ CANONICAL_FIELD_ALIASES: dict[str, tuple[str, ...]] = {
         "date", "order_date", "created_at", "timestamp", "datetime",
         "period", "sale_date", "purchased_at", "purchase_date",
         "purchase_timestamp", "order_created_at", "transaction_date",
+        "date_commande", "date_vente", "date_facture", "booking_date", "service_date",
     ),
     "delivery_timestamp": (
         "delivery_date", "delivered_at", "delivery_timestamp",
@@ -67,7 +72,7 @@ CANONICAL_FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     ),
     "quantity": (
         "quantity", "units", "units_sold", "quantity_ordered",
-        "sales_quantity", "qty",
+        "sales_quantity", "qty", "quantite", "quantite_vendue",
     ),
     "unit_price": (
         "price", "unit_price", "selling_price", "sale_price", "item_price",
@@ -76,7 +81,8 @@ CANONICAL_FIELD_ALIASES: dict[str, tuple[str, ...]] = {
         "revenue", "total", "amount_paid", "sales", "total_amount",
         "amount", "order_total", "total_price", "payment_value", "transaction_total",
         "gross_amount", "gross_total", "payment_amount", "invoice_total",
-        "net_amount", "net_total",
+        "net_amount", "net_total", "montant_total", "total_ttc", "chiffre_affaires",
+        "line_total", "extended_amount",
     ),
     "freight_amount": (
         "freight", "freight_value", "freight_amount", "shipping_cost",

@@ -1,6 +1,7 @@
 /* Generated automatically. Do not edit manually. */
 import type { LocaleCode } from "./types";
 import catalogs from "./voice-industry-catalogs.generated.json";
+import extensions from "./voice-industry-extensions.generated.json";
 
 export interface LocalizedIndustry {
   name: string;
@@ -34,7 +35,15 @@ export interface VoiceIndustryCatalog {
   industries: Record<string, LocalizedIndustry>;
 }
 
-export const VOICE_INDUSTRY_CATALOGS = catalogs as Record<LocaleCode, VoiceIndustryCatalog>;
+const legacyCatalogs = catalogs as Record<LocaleCode, VoiceIndustryCatalog>;
+const translatedExtensions = extensions.locales as Record<LocaleCode, Record<string, LocalizedIndustry>>;
+
+export const VOICE_INDUSTRY_CATALOGS = Object.fromEntries(
+  Object.entries(legacyCatalogs).map(([locale, catalog]) => [
+    locale,
+    { ...catalog, industries: { ...catalog.industries, ...translatedExtensions[locale as LocaleCode] } },
+  ]),
+) as Record<LocaleCode, VoiceIndustryCatalog>;
 
 export function getVoiceIndustryCatalog(locale: LocaleCode | string): VoiceIndustryCatalog {
   return (VOICE_INDUSTRY_CATALOGS as Record<string, VoiceIndustryCatalog>)[locale] ?? VOICE_INDUSTRY_CATALOGS.fr;

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AccountingView } from "@/components/accounting/accounting-view";
 import { LocaleProvider } from "@/lib/i18n/locale-context";
@@ -102,6 +102,10 @@ it("shows ledger headline KPIs and an empty state instead of a sample figure", a
           chart: { available: false, series: [] },
         });
       }
+      if (url.includes("/api/v1/accounting/transactions")) return Response.json([
+        { id: "rev-1", transaction_date: "2026-12-04", transaction_type: "revenue", category: "sales", description: "Vente QA", amount: 48, currency: "CAD", status: "confirmed", is_confirmed: true },
+        { id: "exp-1", transaction_date: "2026-12-04", transaction_type: "expense", category: "supplies", description: "Achat QA", amount: 12, currency: "CAD", status: "confirmed", is_confirmed: true },
+      ]);
       if (url.includes("/api/v1/accounting/statements")) return Response.json({ available: false });
       return Response.json({});
     }),
@@ -123,4 +127,13 @@ it("shows ledger headline KPIs and an empty state instead of a sample figure", a
   expect(screen.getByText(/Aucune écriture de trésorerie confirmée/)).toBeInTheDocument();
   expect(document.body.textContent || "").not.toMatch(/9[\s\u00a0\u202f]?999[,.]50/);
   expect(document.body.textContent || "").not.toMatch(/Ventes commerciales importées/);
+
+  expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["Résumé", "Revenus", "Dépenses", "Documents"]);
+  expect(screen.queryByText("Espace comptable avancé")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", {name: "Revenus"}));
+  expect(within(screen.getByTestId("simple-finance-movements")).getByText("Vente QA")).toBeInTheDocument();
+  expect(within(screen.getByTestId("simple-finance-movements")).queryByText("Achat QA")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", {name: "Dépenses"}));
+  expect(within(screen.getByTestId("simple-finance-movements")).getByText("Achat QA")).toBeInTheDocument();
+  expect(within(screen.getByTestId("simple-finance-movements")).queryByText("Vente QA")).not.toBeInTheDocument();
 });

@@ -1,5 +1,8 @@
 "use client";
 
+import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
+import { commercialModuleCount, commercialPlanCopy } from "@/lib/commercial-plan-copy";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -25,18 +28,24 @@ import {
 } from "lucide-react";
 import { RegionLanguageSelector } from "@/components/region-language-selector";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { countryCode, countryOptions, timezoneOptions, timezoneLabel } from "@/lib/worldwide-location";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { resolveLocaleCode } from "@/lib/i18n/locales";
 import { getAuthStrings } from "@/lib/i18n/auth-dictionary";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
+import { customSectorSignupCopy } from "@/lib/i18n/custom-sector-signup-copy";
 import { localizeModuleDescription, localizeModuleName } from "@/lib/i18n/status-labels";
 import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
 import {
   companySectorLabel,
+  companySubsectorLabel,
   companySectorOptions,
   companySubsectorOptions,
   recommendedModulesForSectors,
 } from "@/lib/sectors/company-sectors";
 import { writeSignupIntent } from "@/lib/signup-intent";
+import { billingCountry, countryForLocale, formatLocalPrice, MASTER_PLAN_CODES, type MasterPlanCode } from "@/lib/master-local-prices";
+import { useLocalPlanQuote } from "@/lib/use-local-plan-quote";
+import { localPriceUnavailable } from "@/lib/i18n/local-price-status";
 
 interface RegistrationPlan {
   code: string;
@@ -70,6 +79,7 @@ interface WizardDraft {
   geoStatus: "idle" | "geocoded" | "failed";
   geoSource: string;
   sectorCode: string;
+  customSectorName: string;
   subsectorCode: string;
   headcountBracket: string;
   exactHeadcount: string;
@@ -111,32 +121,7 @@ const HEADCOUNT_BRACKETS: Array<{ id: string; labelFr: string; labelEn: string }
   { id: "500000+", labelFr: "Plus de 500 000", labelEn: "Over 500,000" },
 ];
 
-const COUNTRY_OPTIONS = [
-  "Canada",
-  "États-Unis",
-  "France",
-  "Royaume-Uni",
-  "Allemagne",
-  "Belgique",
-  "Suisse",
-  "Espagne",
-  "Italie",
-  "Pays-Bas",
-  "Portugal",
-  "Roumanie",
-  "Brésil",
-  "Mexique",
-  "Émirats arabes unis",
-  "Afrique du Sud",
-  "Singapour",
-  "Japon",
-  "Australie",
-  "Nouvelle-Zélande",
-  "Maroc",
-  "Tunisie",
-];
 
-const CURRENCY_OPTIONS = ["CAD", "USD", "EUR", "GBP", "CHF", "RON", "BRL", "JPY", "AUD"];
 
 const ORG_STRUCTURES: Array<{ id: WizardDraft["orgStructure"]; labelFr: string; labelEn: string }> = [
   { id: "solo", labelFr: "Travailleur indépendant", labelEn: "Solo operator" },
@@ -186,39 +171,6 @@ const DATA_SOURCE_CHOICES = [
   { id: "later", labelFr: "Terminer cette étape plus tard", labelEn: "Complete this step later" },
 ];
 
-const PLAN_META: Record<string, { usersFr: string; usersEn: string; modulesFr: string; modulesEn: string; creditsFr: string; creditsEn: string; trialCreditsFr: string; trialCreditsEn: string }> = {
-  base: {
-    usersFr: "1 à 3 utilisateurs inclus",
-    usersEn: "1 to 3 users included",
-    modulesFr: "Jusqu'à 2 modules métier",
-    modulesEn: "Up to 2 business modules",
-    creditsFr: "6 500 crédits IA / mois",
-    creditsEn: "6,500 AI credits / month",
-    trialCreditsFr: "Essai : 1 500 crédits IA (proposé)",
-    trialCreditsEn: "Trial: 1,500 AI credits (proposed)",
-  },
-  professional: {
-    usersFr: "1 à 10 utilisateurs inclus",
-    usersEn: "1 to 10 users included",
-    modulesFr: "Jusqu'à 5 modules métier",
-    modulesEn: "Up to 5 business modules",
-    creditsFr: "25 000 crédits IA / mois",
-    creditsEn: "25,000 AI credits / month",
-    trialCreditsFr: "Essai : 5 000 crédits IA (proposé)",
-    trialCreditsEn: "Trial: 5,000 AI credits (proposed)",
-  },
-  enterprise: {
-    usersFr: "Utilisateurs selon contrat",
-    usersEn: "Users per contract",
-    modulesFr: "Modules selon contrat",
-    modulesEn: "Modules per contract",
-    creditsFr: "Capacité sur mesure",
-    creditsEn: "Custom capacity",
-    trialCreditsFr: "Activation accompagnée",
-    trialCreditsEn: "Guided activation",
-  },
-};
-
 function passwordScore(pw: string): number {
   let s = 0;
   if (pw.length >= 10) s += 1;
@@ -251,6 +203,7 @@ function defaultDraft(defaultCurrency: string): WizardDraft {
     geoStatus: "idle",
     geoSource: "",
     sectorCode: "",
+    customSectorName: "",
     subsectorCode: "",
     headcountBracket: "2-5",
     exactHeadcount: "",
@@ -274,9 +227,11 @@ function defaultDraft(defaultCurrency: string): WizardDraft {
 }
 
 export function CosmicSignupWizard() {
-  const { locale, setLocale } = useLocale();
+  const { locale, billingCountryCode } = useLocale();
+  const billingCopy = commercialBillingCopy(locale);
   const isFr = locale.startsWith("fr");
-  const t = (fr: string, en: string) => (isFr ? fr : en);
+  const t = (fr: string, en: string) => globalV3Text(locale, fr, en);
+  const customCopy = customSectorSignupCopy(locale);
   const s = getAuthStrings(locale);
   const localeDefaults = CANONICAL_LOCALES.find((item) => item.code === locale);
 
@@ -285,6 +240,10 @@ export function CosmicSignupWizard() {
   const [showMinorNotice, setShowMinorNotice] = useState(false);
   const [draft, setDraft] = useState<WizardDraft>(() => defaultDraft(localeDefaults?.currency || "CAD"));
   const [plans, setPlans] = useState<RegistrationPlan[]>([]);
+  const chosenCountry = billingCountry(draft.country);
+  const { quote: localQuote } = useLocalPlanQuote(chosenCountry && chosenCountry.code !== "CA" ? chosenCountry.code : null);
+  const hasLocalTariff = Boolean(chosenCountry && (chosenCountry.code === "CA" || localQuote));
+  const unavailable = localPriceUnavailable(locale);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [geoBusy, setGeoBusy] = useState(false);
@@ -294,31 +253,12 @@ export function CosmicSignupWizard() {
   const [activityQuery, setActivityQuery] = useState("");
   const [worldwideActivities, setWorldwideActivities] = useState<Array<{ system: string; code: string; title: string; avenqo_sector: string }>>([]);
   const hydratedRef = useRef(false);
+  const signupIntentAppliedRef = useRef(false);
 
   // Live official worldwide economic activities search (SCIAN, NAICS, NACE Rev. 2.1, UK SIC, ISIC Rev. 4)
   useEffect(() => {
     if (step !== 4) return;
-    const countryIsoMap: Record<string, string> = {
-      Canada: "CA",
-      "États-Unis": "US",
-      France: "FR",
-      "Royaume-Uni": "GB",
-      Allemagne: "DE",
-      Belgique: "BE",
-      Suisse: "CH",
-      Espagne: "ES",
-      Italie: "IT",
-      "Pays-Bas": "NL",
-      Portugal: "PT",
-      Roumanie: "RO",
-      Brésil: "BR",
-      Mexique: "MX",
-      Japon: "JP",
-      Australie: "AU",
-      "Nouvelle-Zélande": "NZ",
-      Singapour: "SG",
-    };
-    const iso = countryIsoMap[draft.country] || "";
+    const iso = countryCode(draft.country);
     const timer = setTimeout(() => {
       void fetch(
         `/api/v1/sector-engine/worldwide/activities?q=${encodeURIComponent(activityQuery)}&country=${encodeURIComponent(iso)}&locale=${encodeURIComponent(locale)}&limit=12`,
@@ -345,7 +285,7 @@ export function CosmicSignupWizard() {
       { id: 8, label: t("Outils & données", "Tools & data"), icon: Database },
       { id: 9, label: t("Activation", "Activate"), icon: ShieldCheck },
     ],
-    [isFr],
+    [locale],
   );
 
   // Restore saved progress without passwords
@@ -390,24 +330,33 @@ export function CosmicSignupWizard() {
         const data = (await res.json()) as RegistrationPlan[];
         if (controller.signal.aborted) return;
         const requested = new URLSearchParams(window.location.search);
-        const reqPlan = requested.get("plan");
+        // URL parameters are initial intent, not a constraint on later user choices.
+        // LocaleProvider handles the initial language. Never reset a user's language here.
+        const applyInitialIntent = !signupIntentAppliedRef.current;
+        signupIntentAppliedRef.current = true;
+        const reqPlan = applyInitialIntent ? requested.get("plan") : null;
         const reqInterval = requested.get("interval") === "year" ? "year" : "month";
-        const reqCurrency = requested.get("currency") || localeDefaults?.currency || "CAD";
+        const explicitCountry = billingCountry(requested.get("country") || "") ?? (requested.get("currency") === "CAD" ? billingCountry("CA") : undefined);
+        const intentCountry = explicitCountry ?? billingCountry(billingCountryCode || "") ?? countryForLocale(locale) ?? billingCountry("CA")!;
+        const reqCurrency = intentCountry.currency;
         const reqLang = requested.get("lang");
         const reqPack = requested.get("pack");
-        if (reqLang) setLocale(resolveLocaleCode(reqLang), { explicit: true });
-        writeSignupIntent({
-          plan: reqPlan,
-          interval: reqInterval,
-          currency: reqCurrency,
-          lang: reqLang || locale,
-          pack: reqPack,
-        });
+        if (applyInitialIntent) {
+          writeSignupIntent({
+            plan: reqPlan,
+            interval: reqInterval,
+            currency: reqCurrency,
+            country: intentCountry.code,
+            lang: reqLang || locale,
+            pack: reqPack,
+          });
+        }
         setPlans(data);
         setDraft((cur) => ({
           ...cur,
-          interval: requested.get("interval") ? reqInterval : cur.interval,
-          currencyCode: requested.get("currency") ? reqCurrency : cur.currencyCode,
+          interval: applyInitialIntent && requested.get("interval") ? reqInterval : cur.interval,
+          country: applyInitialIntent && (explicitCountry || !cur.city) ? intentCountry.value : cur.country,
+          currencyCode: applyInitialIntent && (explicitCountry || !cur.city) ? reqCurrency : billingCountry(cur.country)?.currency || "CAD",
           planCode:
             data.find((p) => p.code === reqPlan)?.code ??
             data.find((p) => p.code === cur.planCode)?.code ??
@@ -421,7 +370,7 @@ export function CosmicSignupWizard() {
         }
       });
     return () => controller.abort();
-  }, [locale, localeDefaults?.currency, setLocale]);
+  }, [locale, localeDefaults?.currency, billingCountryCode]);
 
   const activePlan = plans.find((p) => p.code === draft.planCode) ?? null;
   const maxModules = activePlan?.module_limit ?? null;
@@ -543,6 +492,9 @@ export function CosmicSignupWizard() {
       if (!draft.sectorCode) {
         return t("Choisissez votre secteur d'activité.", "Choose your business sector.");
       }
+      if (draft.sectorCode === "custom" && draft.customSectorName.trim().length < 2) {
+        return customCopy.required;
+      }
     } else if (current === 5) {
       if (!draft.deferredSetup && draft.orgStructure === "hierarchical_departments" && draft.departments.length === 0) {
         return t("Sélectionnez au moins un département ou reportez ce réglage.", "Select at least one department or defer this setup.");
@@ -551,11 +503,18 @@ export function CosmicSignupWizard() {
       if (!draft.planCode) {
         return t("Choisissez un abonnement.", "Choose a subscription plan.");
       }
+      if (!hasLocalTariff) return unavailable;
     } else if (current === 7) {
       if (maxModules !== null && draft.selectedModules.length > maxModules) {
         return t(`Maximum ${maxModules} modules pour ce forfait.`, `Maximum ${maxModules} modules for this plan.`);
       }
     } else if (current === 9) {
+      if (!ageGatePassed) {
+        return t(
+          "Veuillez confirmer votre admissibilité avant l'activation du compte.",
+          "Please confirm your eligibility before activating the account.",
+        );
+      }
       if (!draft.trialTermsAccepted) {
         return t(
           "Veuillez accepter les conditions d'essai gratuit de 7 jours et de traitement des données.",
@@ -567,15 +526,6 @@ export function CosmicSignupWizard() {
   };
 
   const next = () => {
-    if (step === 1 && !ageGatePassed) {
-      setError(
-        t(
-          "Veuillez confirmer que vous avez 18 ans ou plus avant de poursuivre.",
-          "Please confirm that you are 18 or older before continuing.",
-        ),
-      );
-      return;
-    }
     const issue = validateStep(step);
     if (issue) {
       setError(issue);
@@ -588,11 +538,6 @@ export function CosmicSignupWizard() {
         setDraft((prev) => ({ ...prev, departments: preset }));
       }
     }
-    // Pre-suggest sector modules when entering step 7 with empty selection
-    if (step === 6 && draft.selectedModules.length === 0 && recommendedModules.length > 0) {
-      const cap = maxModules ?? recommendedModules.length;
-      setDraft((prev) => ({ ...prev, selectedModules: recommendedModules.slice(0, cap) }));
-    }
     setStep((cur) => Math.min(9, cur + 1));
   };
 
@@ -602,7 +547,7 @@ export function CosmicSignupWizard() {
   };
 
   const submit = async () => {
-    const issue = validateStep(9);
+    const issue = validateStep(3) || validateStep(4) || validateStep(6) || validateStep(9);
     if (issue) {
       setError(issue);
       return;
@@ -625,11 +570,14 @@ export function CosmicSignupWizard() {
         address_street: draft.addressStreet.trim() || null,
         postal_code: draft.postalCode.trim() || null,
         timezone: draft.timezone.trim() || "America/Toronto",
-        currency_code: draft.currencyCode || "CAD",
+        currency_code: chosenCountry?.currency || "CAD",
+        ...(chosenCountry && chosenCountry.code !== "CA" ? { billing_country: chosenCountry.code } : {}),
         preferred_language: locale,
         sector_code: draft.sectorCode,
         subsector_code: draft.subsectorCode || null,
-        industry: companySectorLabel(draft.sectorCode, locale),
+        industry: draft.sectorCode === "custom" ? draft.customSectorName.trim() : companySectorLabel(draft.sectorCode, locale),
+        business_description: draft.businessDescription.trim() || null,
+        is_adult_18_plus: ageGatePassed,
         plan_code: draft.planCode,
         billing_cycle: draft.interval === "year" ? "annual" : "monthly",
         selected_modules: draft.selectedModules,
@@ -669,8 +617,8 @@ export function CosmicSignupWizard() {
       setSuccessMsg(
         data.message ||
           t(
-            "Votre espace d'essai gratuit de 7 jours est créé ! Vérifiez votre courriel pour confirmer votre compte.",
-            "Your 7-day free trial workspace is created! Check your email to verify your account.",
+            "Votre compte est créé. Vérifiez votre courriel pour poursuivre l'activation.",
+            "Your account is created. Verify your email to continue activation.",
           ),
       );
     } catch (err) {
@@ -694,8 +642,8 @@ export function CosmicSignupWizard() {
           <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{successMsg}</p>
           <p className="mt-2 text-xs text-slate-500 dark:text-cyan-200/80">
             {t(
-              "Votre essai gratuit de 7 jours démarre sans prélèvement immédiat. Les contrats définitifs seront à valider à la fin des 7 jours.",
-              "Your 7-day free trial starts with no immediate charge. Final contracts are validated after the 7 days.",
+              "L'inscription ne déclenche aucun prélèvement. Les accords et les étapes d'activation applicables seront présentés après la vérification du courriel.",
+              "Registration does not trigger a charge. Applicable agreements and activation steps will be presented after email verification.",
             )}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -796,64 +744,6 @@ export function CosmicSignupWizard() {
             <div role="alert" className="mb-5 flex items-start gap-2.5 rounded-2xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-700 dark:text-rose-200">
               <AlertCircle size={16} className="mt-0.5 shrink-0" />
               <span>{error}</span>
-            </div>
-          )}
-
-          {/* Phase 8.2: 18+ Default Access Eligibility Gate (1-click for adults, before Step 1) */}
-          {!ageGatePassed && (
-            <div className="mb-6 rounded-2xl border border-cyan-400/25 bg-slate-50 p-5 dark:bg-[#0c1d38]" data-testid="age-eligibility-gate">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="space-y-1 max-w-2xl">
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
-                    <ShieldCheck size={12} />
-                    {t("Admissibilité · 18 ans et plus", "Eligibility · 18+")}
-                  </div>
-                  <h2 className="text-base font-extrabold">
-                    {t("Confirmez votre âge avant de créer votre espace professionnel", "Confirm your age before creating your business workspace")}
-                  </h2>
-                  <p className="text-xs text-slate-600 dark:text-slate-300">
-                    {t(
-                      "L'accès standard à AVENQO est réservé aux personnes âgées de 18 ans et plus. Cette confirmation est simple et ne vous prend qu'un clic.",
-                      "Standard AVENQO access is reserved for adults aged 18 and older. This confirmation takes just one click.",
-                    )}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    data-testid="age-gate-confirm-adult"
-                    onClick={() => {
-                      setShowMinorNotice(false);
-                      setAgeGatePassed(true);
-                    }}
-                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-4 py-2.5 text-xs font-bold text-white shadow hover:opacity-95"
-                  >
-                    <CheckCircle2 size={15} />
-                    {t("J'ai 18 ans ou plus", "I am 18 or older")}
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="age-gate-minor-btn"
-                    onClick={() => setShowMinorNotice(true)}
-                    className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10"
-                  >
-                    {t("J'ai moins de 18 ans", "I am under 18")}
-                  </button>
-                </div>
-              </div>
-              {showMinorNotice && (
-                <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-200" data-testid="age-gate-minor-notice">
-                  <p className="font-bold">
-                    {t("Parcours entrepreneur mineur temporairement désactivé", "Minor entrepreneur pathway currently unavailable")}
-                  </p>
-                  <p className="mt-1">
-                    {t(
-                      "Pour protéger les jeunes utilisateurs et respecter les politiques des fournisseurs d'IA, la création de compte pour les moins de 18 ans nécessite une validation juridique et une revue humaine préalable. Aucun accès IA n'est accordé sans cette validation.",
-                      "To protect younger users and comply with AI provider policies, accounts for users under 18 require legal validation and prior human review. No AI access is granted without approval.",
-                    )}
-                  </p>
-                </div>
-              )}
             </div>
           )}
 
@@ -1115,11 +1005,11 @@ export function CosmicSignupWizard() {
                   <span>{t("Pays", "Country")}</span>
                   <select
                     value={draft.country}
-                    onChange={(e) => setDraft((prev) => ({ ...prev, country: e.target.value, geoStatus: "idle" }))}
+                    onChange={(e) => { const value = e.target.value; setDraft((prev) => ({ ...prev, country: value, currencyCode: billingCountry(value)?.currency || "CAD", geoStatus: "idle" })); }}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
                   >
-                    {COUNTRY_OPTIONS.map((c) => (
-                      <option key={c} value={c}>{c}</option>
+                    {countryOptions(locale, draft.country).map(option => (
+                      <option key={option.code} value={option.value}>{option.label}</option>
                     ))}
                   </select>
                 </label>
@@ -1163,26 +1053,13 @@ export function CosmicSignupWizard() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="space-y-1 text-xs font-semibold">
                   <span>{t("Devise principale", "Primary currency")}</span>
-                  <select
-                    value={draft.currencyCode}
-                    onChange={(e) => update("currencyCode", e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
-                  >
-                    {CURRENCY_OPTIONS.map((cur) => (
-                      <option key={cur} value={cur}>{cur}</option>
-                    ))}
-                  </select>
+                  <input readOnly value={chosenCountry?.currency || ""} className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white" />
                 </label>
                 <div className="space-y-1 text-xs font-semibold">
-                  <span>{t("Fuseau horaire détecté automatiquement", "Automatically detected timezone")}</span>
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 font-mono text-xs dark:border-white/10 dark:bg-[#0c1d38]">
-                    <span>{draft.timezone}</span>
-                    {draft.geoStatus === "geocoded" && (
-                      <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 font-sans text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
-                        {t("Vérifié", "Verified")}
-                      </span>
-                    )}
-                  </div>
+                  <span>{t("Fuseau horaire", "Timezone")}</span>
+                  <select aria-label={t("Fuseau horaire", "Timezone")} value={draft.timezone} onChange={e => setDraft(prev => ({ ...prev, timezone: e.target.value, geoStatus: "idle" }))} className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white">
+                    {timezoneOptions(draft.timezone).map(zone => <option key={zone} value={zone}>{timezoneLabel(zone, locale)}</option>)}
+                  </select>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-3">
@@ -1254,6 +1131,7 @@ export function CosmicSignupWizard() {
                 <span>{t("Décrivez votre entreprise avec vos mots (facultatif)", "Describe your business in your own words (optional)")}</span>
                 <textarea
                   rows={2}
+                  maxLength={2000}
                   value={draft.businessDescription}
                   onChange={(e) => update("businessDescription", e.target.value)}
                   placeholder={t("Ex. Entreprise de transport frigorifique avec 60 chauffeurs et 3 sites.", "e.g. Refrigerated freight company with 60 drivers and 3 sites.")}
@@ -1274,6 +1152,20 @@ export function CosmicSignupWizard() {
                   ))}
                 </select>
               </label>
+              {draft.sectorCode === "custom" && (
+                <label className="block space-y-1 text-xs font-semibold">
+                  <span>{customCopy.label} *</span>
+                  <input
+                    aria-label={customCopy.label}
+                    value={draft.customSectorName}
+                    onChange={(e) => update("customSectorName", e.target.value)}
+                    minLength={2}
+                    maxLength={120}
+                    required
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
+                  />
+                </label>
+              )}
               {draft.sectorCode && (
                 <label className="block space-y-1 text-xs font-semibold">
                   <span>{t("Sous-secteur (facultatif)", "Subsector (optional)")}</span>
@@ -1366,7 +1258,7 @@ export function CosmicSignupWizard() {
                           onChange={() => update("orgStructure", opt.id)}
                           className="accent-cyan-500"
                         />
-                        <span>{isFr ? opt.labelFr : opt.labelEn}</span>
+                        <span>{t(opt.labelFr, opt.labelEn)}</span>
                       </label>
                     );
                   })}
@@ -1400,7 +1292,7 @@ export function CosmicSignupWizard() {
                           }
                           className="accent-cyan-500"
                         />
-                        <span>{isFr ? dept.labelFr : dept.labelEn}</span>
+                        <span>{t(dept.labelFr, dept.labelEn)}</span>
                       </label>
                     );
                   })}
@@ -1429,7 +1321,7 @@ export function CosmicSignupWizard() {
                             onChange={() => update("siteOrganization", opt.id)}
                             className="accent-cyan-500"
                           />
-                          <span>{isFr ? opt.labelFr : opt.labelEn}</span>
+                          <span>{t(opt.labelFr, opt.labelEn)}</span>
                         </label>
                       );
                     })}
@@ -1457,7 +1349,7 @@ export function CosmicSignupWizard() {
                             onChange={() => update("workMode", opt.id)}
                             className="accent-cyan-500"
                           />
-                          <span>{isFr ? opt.labelFr : opt.labelEn}</span>
+                          <span>{t(opt.labelFr, opt.labelEn)}</span>
                         </label>
                       );
                     })}
@@ -1509,14 +1401,14 @@ export function CosmicSignupWizard() {
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-extrabold">{t("6. Choix de l'abonnement", "6. Choose your plan")}</h2>
-                <div className="inline-flex rounded-full border border-slate-200 bg-slate-100 p-1 text-xs font-bold dark:border-white/15 dark:bg-[#0c1d38]" role="group">
+                <div className="inline-flex rounded-full border border-slate-200 bg-slate-100 p-1 text-xs font-bold dark:border-white/15 dark:bg-[#0c1d38]" role="group" aria-label={billingCopy.period} dir="ltr">
                   <button
                     type="button"
                     aria-pressed={draft.interval === "month"}
                     onClick={() => update("interval", "month")}
                     className={`rounded-full px-3.5 py-1.5 ${draft.interval === "month" ? "bg-[#0076FF] text-white" : "text-slate-600 dark:text-slate-300"}`}
                   >
-                    {t("Mensuel", "Monthly")}
+                    {billingCopy.monthly}
                   </button>
                   <button
                     type="button"
@@ -1524,7 +1416,7 @@ export function CosmicSignupWizard() {
                     onClick={() => update("interval", "year")}
                     className={`rounded-full px-3.5 py-1.5 ${draft.interval === "year" ? "bg-[#0076FF] text-white" : "text-slate-600 dark:text-slate-300"}`}
                   >
-                    {t("Annuel", "Annual")}
+                    {billingCopy.annual}
                   </button>
                 </div>
               </div>
@@ -1532,8 +1424,8 @@ export function CosmicSignupWizard() {
               <div className="grid gap-4 md:grid-cols-3">
                 {plans.map((plan) => {
                   const selected = draft.planCode === plan.code;
-                  const meta = PLAN_META[plan.code] ?? PLAN_META.base;
-                  const price = draft.interval === "year" ? plan.annual_price_cad : plan.monthly_price_cad;
+                  const localPlan = MASTER_PLAN_CODES.includes(plan.code as MasterPlanCode) ? localQuote?.plans[plan.code as MasterPlanCode] : null;
+                  const price = chosenCountry?.code === "CA" ? (draft.interval === "year" ? plan.annual_price_cad : plan.monthly_price_cad) : localPlan?.[draft.interval === "year" ? "annual" : "monthly"];
                   return (
                     <button
                       key={plan.code}
@@ -1541,8 +1433,6 @@ export function CosmicSignupWizard() {
                       onClick={() => setDraft((prev) => ({
                         ...prev,
                         planCode: plan.code,
-                        selectedModules:
-                          plan.module_limit !== null ? prev.selectedModules.slice(0, plan.module_limit) : prev.selectedModules,
                       }))}
                       className={`flex flex-col rounded-2xl border p-5 text-start transition ${
                         selected
@@ -1555,17 +1445,15 @@ export function CosmicSignupWizard() {
                         {selected && <CheckCircle2 size={18} className="text-cyan-400" />}
                       </div>
                       <p className="mt-3 text-2xl font-extrabold tabular-nums">
-                        {plan.requires_sales_contact && <span className="me-1 text-xs font-semibold opacity-75">{t("Dès", "From")}</span>}
-                        {price != null ? `${price.toLocaleString(isFr ? "fr-CA" : "en-CA")} $` : t("Sur devis", "Custom")}
+                        {plan.requires_sales_contact && <span className="me-1 text-xs font-semibold opacity-75">{billingCopy.from}</span>}
+                        {price != null && chosenCountry ? formatLocalPrice(price, chosenCountry.currency, locale) : unavailable}
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        CAD / {draft.interval === "year" ? t("année", "year") : t("mois", "month")}
+                        {chosenCountry?.currency} / {draft.interval === "year" ? billingCopy.year : billingCopy.month}
                       </p>
                       <ul className="mt-4 space-y-2 text-xs text-slate-700 dark:text-slate-200">
-                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{isFr ? meta.usersFr : meta.usersEn}</li>
-                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{isFr ? meta.modulesFr : meta.modulesEn}</li>
-                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{isFr ? meta.creditsFr : meta.creditsEn}</li>
-                        <li className="flex items-center gap-2 text-[11px] text-cyan-700 dark:text-cyan-300"><Sparkles size={13} />{isFr ? meta.trialCreditsFr : meta.trialCreditsEn}</li>
+                        <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{commercialModuleCount(locale, plan.module_limit, plan.modules.filter(m => m.selectable).length)}</li>
+                        {commercialPlanCopy(locale)[plan.code === "enterprise" ? 2 : plan.code === "professional" ? 1 : 0].items.map(item => <li key={item} className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{item}</li>)}
                       </ul>
                     </button>
                   );
@@ -1573,8 +1461,8 @@ export function CosmicSignupWizard() {
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {t(
-                  "Le propriétaire est inclus dans le nombre d'utilisateurs. Les droits acquis des clients existants sont préservés.",
-                  "The owner counts toward the user seat limit. Existing customers' acquired rights are preserved.",
+                  "Chaque employé dispose de son propre compte sur invitation. Les droits acquis des clients existants sont préservés.",
+                  "Each employee can have their own invited account. Existing customers' acquired rights are preserved.",
                 )}
               </p>
             </div>
@@ -1586,7 +1474,7 @@ export function CosmicSignupWizard() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-extrabold">{t("7. Configuration des modules", "7. Module selection")}</h2>
                 <span className="rounded-full border border-cyan-400/35 bg-cyan-500/15 px-3 py-1 text-xs font-extrabold text-cyan-700 dark:text-cyan-200">
-                  {draft.selectedModules.length} / {maxModules ?? "∞"}
+                  {draft.selectedModules.length} / {maxModules ?? activePlan?.modules.filter(m => m.selectable).length ?? 0}
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1595,6 +1483,11 @@ export function CosmicSignupWizard() {
                   "AVENQO Central is always included and does not consume a module slot.",
                 )}
               </p>
+              {maxModules !== null && recommendedModules.length > maxModules && (
+                <p className="rounded-xl border border-purple-400/40 p-3 text-sm" role="status">
+                  {t("Vos recommandations dépassent la capacité du forfait. Choisissez vos priorités ou revenez au choix du forfait pour une offre supérieure.", "Your recommendations exceed the plan capacity. Choose your priorities or return to select a larger plan.")}
+                </p>
+              )}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {(activePlan?.modules ?? []).filter((m) => m.selectable && m.key !== "workflow").map((mod) => {
                   const active = draft.selectedModules.includes(mod.key);
@@ -1654,7 +1547,7 @@ export function CosmicSignupWizard() {
                           : "border-slate-200 bg-slate-50/70 dark:border-white/10 dark:bg-white/[0.03]"
                       }`}
                     >
-                      <span>{isFr ? opt.labelFr : opt.labelEn}</span>
+                      <span>{t(opt.labelFr, opt.labelEn)}</span>
                       {selected && <CheckCircle2 size={16} className="text-cyan-400" />}
                     </button>
                   );
@@ -1683,8 +1576,8 @@ export function CosmicSignupWizard() {
                 <div>
                   <dt className="text-slate-500 dark:text-slate-400">{t("Secteur", "Sector")}</dt>
                   <dd className="mt-0.5 font-bold">
-                    {companySectorLabel(draft.sectorCode, locale)}
-                    {draft.subsectorCode ? ` · ${draft.subsectorCode}` : ` · ${t("Non précisé", "Not specified")}`}
+                    {draft.sectorCode === "custom" ? draft.customSectorName : companySectorLabel(draft.sectorCode, locale)}
+                    {draft.subsectorCode ? ` · ${companySubsectorLabel(draft.subsectorCode, locale)}` : ` · ${t("Non précisé", "Not specified")}`}
                   </dd>
                 </div>
                 <div>
@@ -1699,16 +1592,74 @@ export function CosmicSignupWizard() {
                 </div>
                 <div>
                   <dt className="text-slate-500 dark:text-slate-400">{t("Modules sélectionnés", "Selected modules")}</dt>
-                  <dd className="mt-0.5 font-bold">{draft.selectedModules.length > 0 ? draft.selectedModules.join(", ") : t("À choisir plus tard", "Choose later")}</dd>
+                  <dd className="mt-0.5 font-bold">{draft.selectedModules.length > 0 ? draft.selectedModules.map((key) => localizeModuleName(key, locale)).join(", ") : t("À choisir plus tard", "Choose later")}</dd>
                 </div>
               </dl>
+
+              {/* Account-owner eligibility is checked only at activation, not while configuring the workspace. */}
+              {!ageGatePassed && (
+                <div className="mb-6 rounded-2xl border border-cyan-400/25 bg-slate-50 p-5 dark:bg-[#0c1d38]" data-testid="age-eligibility-gate">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="space-y-1 max-w-2xl">
+                      <div className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
+                        <ShieldCheck size={12} />
+                        {t("Admissibilité · 18 ans et plus", "Eligibility · 18+")}
+                      </div>
+                      <h2 className="text-base font-extrabold">
+                        {t("Confirmez votre âge avant de créer votre espace professionnel", "Confirm your age before creating your business workspace")}
+                      </h2>
+                      <p className="text-xs text-slate-600 dark:text-slate-300">
+                        {t(
+                          "L'accès standard à AVENQO est réservé aux personnes âgées de 18 ans et plus. Cette confirmation est simple et ne vous prend qu'un clic.",
+                          "Standard AVENQO access is reserved for adults aged 18 and older. This confirmation takes just one click.",
+                        )}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        data-testid="age-gate-confirm-adult"
+                        onClick={() => {
+                          setShowMinorNotice(false);
+                          setAgeGatePassed(true);
+                        }}
+                        className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-4 py-2.5 text-xs font-bold text-white shadow hover:opacity-95"
+                      >
+                        <CheckCircle2 size={15} />
+                        {t("J'ai 18 ans ou plus", "I am 18 or older")}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="age-gate-minor-btn"
+                        onClick={() => setShowMinorNotice(true)}
+                        className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10"
+                      >
+                        {t("J'ai moins de 18 ans", "I am under 18")}
+                      </button>
+                    </div>
+                  </div>
+                  {showMinorNotice && (
+                    <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-200" data-testid="age-gate-minor-notice">
+                      <p className="font-bold">
+                        {t("Parcours entrepreneur mineur temporairement désactivé", "Minor entrepreneur pathway currently unavailable")}
+                      </p>
+                      <p className="mt-1">
+                        {t(
+                          "Pour protéger les jeunes utilisateurs et respecter les politiques des fournisseurs d'IA, la création de compte pour les moins de 18 ans nécessite une validation juridique et une revue humaine préalable. Aucun accès IA n'est accordé sans cette validation.",
+                          "To protect younger users and comply with AI provider policies, accounts for users under 18 require legal validation and prior human review. No AI access is granted without approval.",
+                        )}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 p-4 text-xs text-amber-900 dark:text-amber-100">
                 <p className="font-bold">{t("Conditions de l'essai gratuit de 7 jours", "7-day free trial terms")}</p>
                 <p className="mt-1 leading-relaxed opacity-90">
                   {t(
-                    "Accès fonctionnel à AVENQO Central, la Terre 3D, vos tableaux de bord et les modules sélectionnés pendant 7 jours sans prélèvement immédiat. À l'issue des 7 jours, les 3 contrats obligatoires (abonnement, NDA, licence privée) sont à signer électroniquement ou à importer signés pour validation humaine. Aucune donnée n'est supprimée en cas d'expiration.",
-                    "Functional access to AVENQO Central, the 3D Earth, dashboards, and selected modules for 7 days with no immediate charge. After 7 days, the 3 mandatory contracts (subscription, NDA, private license) are signed electronically or uploaded signed for human verification. No data is deleted upon expiration.",
+                    "L'essai admissible offre 7 jours sans prélèvement immédiat. Vous devrez vérifier votre courriel, accepter les accords applicables et terminer les étapes d'activation indiquées. Les modalités de paiement et d'annulation sont confirmées avant tout abonnement. Aucune donnée n'est supprimée en cas d'expiration.",
+                    "The eligible trial offers 7 days with no immediate charge. Verify your email, accept the applicable agreements, and complete the indicated activation steps. Payment and cancellation terms are confirmed before any subscription. No data is deleted upon expiration.",
                   )}
                 </p>
               </div>
@@ -1761,7 +1712,7 @@ export function CosmicSignupWizard() {
                 className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0076FF] via-[#00B4D8] to-[#8B5CF6] px-6 py-2.5 text-xs font-bold text-white shadow-lg hover:opacity-95 disabled:opacity-60"
               >
                 {submitBusy ? <LoaderCircle size={15} className="animate-spin" /> : <Sparkles size={15} />}
-                {t("Démarrer mon essai gratuit de 7 jours", "Start my 7-day free trial")}
+                {t("Créer mon compte", "Create my account")}
               </button>
             )}
           </div>

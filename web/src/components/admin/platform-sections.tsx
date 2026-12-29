@@ -16,7 +16,7 @@ import {
   Sparkles,
   Wallet,
 } from "lucide-react";
-import { amountLabel, compactNumber, type CurrencyAmount, type Overview, type Period } from "./platform-types";
+import { amountLabel, compactNumber, metricLabel, type CurrencyAmount, type Overview, type Period } from "./platform-types";
 import { StatisticsPreferencesCard } from "./platform-statistics-preferences";
 import { ThemeCatalogExplorer } from "@/components/settings/theme-catalog-explorer";
 
@@ -113,7 +113,7 @@ export function SubscriptionsPanel({ data, locale, t }: { data: Overview; locale
   const cancelling = data.companies.filter((company) => company.classification === "commercial" && company.cancel_at_period_end).length;
   const rows = [...data.companies].sort((a, b) => a.name.localeCompare(b.name, locale));
   const statusKeys = [...new Set(Object.values(data.subscription_statuses).flatMap((statuses) => Object.keys(statuses)))].sort();
-  const classes = ["commercial", "test", "demo", "to_verify"] as const;
+  const classes = ["commercial", "test", "demo", "internal", "to_verify"] as const;
   return (
     <div className="space-y-6">
       <SectionHeader icon={<CreditCard size={14} />} kicker="Platform Admin" title={t("Abonnements", "Subscriptions")} body={t("États Stripe enregistrés par entreprise. Les essais sont séparés des abonnements payants; aucun MRR n’est déduit du catalogue.", "Stored Stripe states per company. Trials stay separate from paid subscriptions; no MRR is derived from the catalog.")} badge={<ReadOnlyBadge t={t} />} />
@@ -314,8 +314,8 @@ export function CreditsPanel({ data, locale, t, catalog }: { data: Overview; loc
     <div className="space-y-6">
       <SectionHeader icon={<Sparkles size={14} />} kicker="Platform Admin" title={t("Crédits IA", "AI credits")} body={t("Allocation mensuelle incluse consommée, coûts fournisseurs agrégés et ventes de packs. Les prompts et contenus IA des clients ne sont jamais chargés.", "Included monthly allocation used, aggregated provider costs, and credit-pack sales. Customer prompts and AI content are never loaded.")} badge={<ReadOnlyBadge t={t} />} />
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label={t("Allocation incluse — filtre", "Included allocation — filter")} value={scopedLabel} sub={`${t("Période", "Period")} ${data.ai_credits_period} · ${data.ai_credits_status ?? "stored"}`} />
-        <Stat label={t("Allocation observée — toutes", "Observed allocation — all")} value={compactNumber(allUsage, locale)} sub={`${compactNumber(observed.length, locale)} ${t("soldes présents", "balances present")}`} />
+        <Stat label={t("Crédits inclus — mois civil (filtre)", "Included credits — UTC month (filter)")} value={scopedLabel} sub={`${t("Période", "Period")} ${data.ai_credits_period} · ${data.ai_credits_status ?? "stored"}`} />
+        <Stat label={t("Crédits inclus — mois civil (toutes)", "Included credits — UTC month (all)")} value={compactNumber(allUsage, locale)} sub={`${compactNumber(observed.length, locale)} ${t("soldes mensuels présents", "monthly balances present")}`} />
         <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Ventes de packs (Stripe Live commercial)", "Pack sales (commercial Stripe Live)")}</p><div className="mt-3"><Amounts values={data.credit_pack_sales} locale={locale} empty={t("Zéro vérifié / aucune vente", "Verified zero / no sale")} /></div></article>
         <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Remboursements de packs", "Pack refunds")}</p><div className="mt-3"><Amounts values={data.credit_pack_refunds} locale={locale} empty={t("Aucun remboursement", "No refund")} /></div></article>
       </section>
@@ -405,7 +405,9 @@ export function CreditsPanel({ data, locale, t, catalog }: { data: Overview; loc
                               ? "Anthropic"
                               : row.provider.toLowerCase() === "gemini"
                                 ? "Google Gemini"
-                                : row.provider}
+                                : row.provider.toLowerCase() === "xai"
+                                  ? "xAI (Grok)"
+                                  : row.provider}
                         </td>
                         <td className="px-2 py-2 tabular-nums">{row.attempts.toLocaleString(locale)}</td>
                         <td className="px-2 py-2 tabular-nums">{row.failed ?? 0} ({(row.error_rate_pct ?? 0).toFixed(1)}%)</td>
@@ -430,8 +432,154 @@ export function CreditsPanel({ data, locale, t, catalog }: { data: Overview; loc
           </div>
         )}
       </section>
+      <ProviderGovernanceCard t={t} />
       {catalog}
     </div>
+  );
+}
+
+type ProviderControlRow = {
+  provider: string;
+  label: string;
+  configured: boolean;
+  default_model: string;
+  enabled: boolean;
+  priority_rank: number;
+  approved_models: string[];
+  monthly_usd_cap: number | null;
+  note: string | null;
+  updated_at: string | null;
+  circuit_status: "open" | "closed";
+  consecutive_failures: number;
+  last_error_category: string | null;
+};
+
+type ProviderDraft = { enabled: boolean; priority_rank: string; approved_models: string; monthly_usd_cap: string };
+
+function ProviderGovernanceCard({ t }: { t: Translate }) {
+  const [rows, setRows] = useState<ProviderControlRow[] | null>(null);
+  const [error, setError] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, ProviderDraft>>({});
+  const [saving, setSaving] = useState<string | null>(null);
+  const [savedMsg, setSavedMsg] = useState("");
+
+  const load = async () => {
+    setError("");
+    try {
+      const response = await apiFetch("/api/v1/ceo/ai-provider-controls", { cache: "no-store" });
+      const payload = (await response.json()) as { providers?: ProviderControlRow[] } | null;
+      if (!payload || !Array.isArray(payload.providers)) {
+        setRows(null);
+        setError(t("Réponse de gouvernance IA invalide.", "Invalid AI governance response."));
+        return;
+      }
+      setRows(payload.providers);
+      setDrafts(Object.fromEntries(payload.providers.map((p) => [p.provider, {
+        enabled: p.enabled,
+        priority_rank: String(p.priority_rank),
+        approved_models: (p.approved_models ?? []).join(", "),
+        monthly_usd_cap: p.monthly_usd_cap != null ? String(p.monthly_usd_cap) : "",
+      }])));
+    } catch (err) {
+      setRows(null);
+      setError(err instanceof Error ? err.message : t("Gouvernance IA indisponible.", "AI governance unavailable."));
+    }
+  };
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const save = async (provider: string) => {
+    const draft = drafts[provider];
+    if (!draft) return;
+    setSaving(provider);
+    setSavedMsg("");
+    try {
+      const cap = draft.monthly_usd_cap.trim();
+      await apiFetch(`/api/v1/ceo/ai-provider-controls/${provider}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          enabled: draft.enabled,
+          priority_rank: Number(draft.priority_rank) || 100,
+          approved_models: draft.approved_models.split(",").map((m) => m.trim()).filter(Boolean),
+          monthly_usd_cap: cap ? Number(cap) : null,
+        }),
+      });
+      setSavedMsg(t("Paramètres enregistrés et appliqués à tous les serveurs (≤ 5 s).", "Settings saved and applied to all servers (≤ 5 s)."));
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("Échec de l’enregistrement.", "Save failed."));
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  const update = (provider: string, patch: Partial<ProviderDraft>) =>
+    setDrafts((prev) => ({ ...prev, [provider]: { ...prev[provider], ...patch } }));
+
+  return (
+    <section className={surface} data-testid="ai-provider-governance-panel">
+      <h2 className="font-semibold">{t("Gouvernance des 4 fournisseurs IA", "4-provider AI governance")}</h2>
+      <p className="mt-1 text-xs text-slate-500">
+        {t(
+          "Activez ou désactivez un fournisseur, ajustez sa priorité de basculement, ses modèles approuvés et son plafond. Les utilisateurs ne voient qu’Avenqo IA. Aucune clé API n’est affichée.",
+          "Enable or disable a provider, adjust failover priority, approved models and cap. Users only see Avenqo AI. No API key is ever displayed.",
+        )}
+      </p>
+      {error && <div className="mt-3"><Unavailable title={t("Non connecté", "Not connected")} body={error} /></div>}
+      {savedMsg && <p className="mt-3 text-xs font-medium text-emerald-600 dark:text-emerald-400">{savedMsg}</p>}
+      {rows && (
+        <div className="mt-4 grid gap-3 md:grid-cols-2">
+          {rows.map((row) => {
+            const draft = drafts[row.provider];
+            if (!draft) return null;
+            return (
+              <article key={row.provider} className="rounded-xl border border-slate-200/80 p-4 dark:border-white/10" data-testid={`ai-provider-${row.provider}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold">{row.label}</p>
+                  <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                    <span className={`rounded-full px-2 py-0.5 ${row.configured ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}>
+                      {row.configured ? t("Clé configurée", "Key configured") : t("Clé absente", "Key missing")}
+                    </span>
+                    <span className={`rounded-full px-2 py-0.5 ${row.circuit_status === "open" ? "bg-rose-500/15 text-rose-700 dark:text-rose-300" : "bg-slate-500/10 text-slate-600 dark:text-slate-300"}`}>
+                      {row.circuit_status === "open" ? t("Circuit ouvert", "Circuit open") : t("Circuit fermé", "Circuit closed")}
+                    </span>
+                  </div>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {t("Modèle par défaut", "Default model")} : {row.default_model}
+                  {row.last_error_category ? ` · ${t("Dernière erreur", "Last error")} : ${row.last_error_category}` : ""}
+                </p>
+                <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                  <label className="col-span-2 flex items-center gap-2 font-medium">
+                    <input type="checkbox" checked={draft.enabled} onChange={(e) => update(row.provider, { enabled: e.target.checked })} />
+                    {draft.enabled ? t("Actif dans le routage", "Active in routing") : t("Désactivé", "Disabled")}
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-slate-500">{t("Priorité (1 = premier)", "Priority (1 = first)")}</span>
+                    <input type="number" min="1" max="1000" value={draft.priority_rank} onChange={(e) => update(row.provider, { priority_rank: e.target.value })} className="rounded-lg border border-slate-200 bg-transparent px-2 py-1 dark:border-white/15" />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-slate-500">{t("Plafond mensuel USD", "Monthly USD cap")}</span>
+                    <input type="number" min="0" step="0.5" value={draft.monthly_usd_cap} placeholder={t("Aucun", "None")} onChange={(e) => update(row.provider, { monthly_usd_cap: e.target.value })} className="rounded-lg border border-slate-200 bg-transparent px-2 py-1 dark:border-white/15" />
+                  </label>
+                  <label className="col-span-2 flex flex-col gap-1">
+                    <span className="text-slate-500">{t("Modèles approuvés (vide = tous)", "Approved models (empty = all)")}</span>
+                    <input type="text" value={draft.approved_models} onChange={(e) => update(row.provider, { approved_models: e.target.value })} className="rounded-lg border border-slate-200 bg-transparent px-2 py-1 dark:border-white/15" />
+                  </label>
+                </div>
+                <button type="button" onClick={() => void save(row.provider)} disabled={saving === row.provider} className="mt-3 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+                  {saving === row.provider ? "…" : t("Enregistrer", "Save")}
+                </button>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -448,9 +596,10 @@ export function BillingPanel({ data, locale, t, catalog }: { data: Overview; loc
   const connected = data.commercial_data_status === "connected";
   const testCollected = data.collections_by_classification?.test?.collected ?? [];
   const demoCollected = data.collections_by_classification?.demo?.collected ?? [];
+  const internalCollected = data.collections_by_classification?.internal;
   return (
     <div className="space-y-6">
-      <SectionHeader icon={<Wallet size={14} />} kicker="Platform Admin" title={t("Facturation et paiements", "Billing and payments")} body={t("Encaissements Stripe Live des entreprises classées commerciales, par devise. Aucune conversion. Les paiements test/démo sont listés à part.", "Stripe Live collections from companies classified commercial, per currency. No conversion. Test/demo payments are listed separately.")} badge={<ReadOnlyBadge t={t} />} />
+      <SectionHeader icon={<Wallet size={14} />} kicker="Platform Admin" title={t("Facturation et paiements", "Billing and payments")} body={t("Encaissements Stripe Live des entreprises classées commerciales, par devise. Aucune conversion. Les paiements test/démo/internes sont listés à part.", "Stripe Live collections from companies classified commercial, per currency. No conversion. Test/demo/internal payments are listed separately.")} badge={<ReadOnlyBadge t={t} />} />
       {!connected && <Unavailable title={t("Aucune entreprise commerciale classée", "No classified commercial company")} body={t("Sans cohorte commerciale, le revenu reste indisponible (pas un zéro inventé).", "Without a commercial cohort, revenue stays unavailable (not an invented zero).")} />}
       <section className={surface}>
         <h2 className="font-semibold">{t("Encaissements commerciaux par période", "Commercial collections by period")}</h2>
@@ -472,6 +621,7 @@ export function BillingPanel({ data, locale, t, catalog }: { data: Overview; loc
         <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Packs de crédits", "Credit packs")}</p><div className="mt-3"><Amounts values={data.credit_pack_sales} locale={locale} empty={connected ? t("Zéro vérifié", "Verified zero") : "—"} /></div></article>
         <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Paiements test (hors revenu)", "Test payments (ex-revenue)")}</p><div className="mt-3"><Amounts values={testCollected} locale={locale} empty={t("Aucun / indisponible", "None / unavailable")} /></div></article>
         <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Paiements démo (hors revenu)", "Demo payments (ex-revenue)")}</p><div className="mt-3"><Amounts values={demoCollected} locale={locale} empty={t("Aucun / indisponible", "None / unavailable")} /></div></article>
+        {internalCollected && <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Paiements internes (hors revenu)", "Internal payments (ex-revenue)")}</p><div className="mt-3"><Amounts values={internalCollected.collected} locale={locale} empty={metricLabel(internalCollected.status, t, t("Aucun", "None"))} /></div></article>}
       </section>
       <section className="grid gap-4 sm:grid-cols-2">
         <article className={surface}><p className="text-xs font-medium text-slate-500">{t("Remboursements d’abonnements", "Subscription refunds")}</p><div className="mt-3"><Unavailable title={t("Non rapprochés", "Not reconciled")} body={t("Présentés séparément une fois rapprochés.", "Shown separately once reconciled.")} /></div></article>
@@ -601,17 +751,111 @@ export function InfrastructurePanel({ data, locale, t }: { data: Overview; local
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <div><p className="text-xs text-slate-500">{t("Mois courant", "Current month")}</p><Amounts values={data.statistics.infrastructure_costs.current_month ?? []} locale={locale} empty={t("Aucune entrée ce mois", "No entry this month")} /></div>
             <div><p className="text-xs text-slate-500">{t("12 derniers mois", "Trailing 12 months")}</p><Amounts values={data.statistics.infrastructure_costs.trailing_12_months ?? []} locale={locale} empty="—" /></div>
-            <p className="text-xs text-slate-500 sm:col-span-2">{t("Saisis par la Finance (Rapports → Statistiques). La marge n’est pas calculée.", "Typed by Finance (Reports → Statistics). Margin is not computed.")}</p>
+            <p className="text-xs text-slate-500 sm:col-span-2">{t("Saisis par la Finance (append-only, audités). Aucun coût n’est estimé.", "Recorded by Finance (append-only, audited). No cost is estimated.")}</p>
           </div>
         ) : (
-          <div className="mt-3"><Unavailable title={t("Non connectés", "Not connected")} body={t("Aucun coût d’infrastructure n’a été saisi. La marge n’est pas calculée.", "No infrastructure cost has been entered. Margin is not computed.")} /></div>
+          <div className="mt-3"><Unavailable title={t("Aucun coût saisi", "No cost recorded")} body={t("Ajoutez une facture fournisseur ci-dessous (Railway, Render, S3, Vercel) pour calculer les marges réelles.", "Add a vendor invoice below (Railway, Render, S3, Vercel) to compute real margins.")} /></div>
         )}
+        <InfraCostEntryForm locale={locale} t={t} />
       </section>
     </div>
   );
 }
 
+function InfraCostEntryForm({ locale, t }: { locale: string; t: Translate }) {
+  const now = new Date();
+  const defaultPeriod = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+  const [period, setPeriod] = useState(defaultPeriod);
+  const [provider, setProvider] = useState("Railway");
+  const [category, setCategory] = useState("Hosting");
+  const [currency, setCurrency] = useState("USD");
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const num = Number(String(amount).replace(",", "."));
+    if (!Number.isFinite(num) || num < 0) {
+      setFeedback({ ok: false, msg: t("Montant invalide.", "Invalid amount.") });
+      return;
+    }
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await apiFetch("/api/v1/platform/infrastructure-costs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          period,
+          provider: provider.trim(),
+          category: category.trim(),
+          currency: currency.trim().toUpperCase(),
+          amount_minor: Math.round(num * 100),
+          note: note.trim() || null,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        setFeedback({ ok: false, msg: err?.detail || t("Échec de l’enregistrement (rôle Finance requis).", "Save failed (Finance role required).") });
+        return;
+      }
+      setAmount("");
+      setNote("");
+      setFeedback({ ok: true, msg: t(`Coût ${provider} enregistré pour ${period}. Actualisez pour voir les totaux.`, `Recorded ${provider} cost for ${period}. Refresh to update totals.`) });
+    } catch {
+      setFeedback({ ok: false, msg: t("Erreur réseau.", "Network error.") });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="mt-5 grid gap-3 border-t border-slate-200 pt-4 dark:border-white/[0.06] sm:grid-cols-2 lg:grid-cols-6">
+      <input value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="YYYY-MM" aria-label={t("Période", "Period")} className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-xs dark:border-white/10" required pattern="\d{4}-(0[1-9]|1[0-2])" />
+      <input value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="Fournisseur" aria-label={t("Fournisseur", "Provider")} className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-xs dark:border-white/10" required />
+      <input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Catégorie" aria-label={t("Catégorie", "Category")} className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-xs dark:border-white/10" required />
+      <select value={currency} onChange={(e) => setCurrency(e.target.value)} aria-label={t("Devise", "Currency")} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-white/10 dark:bg-[#0b192a]">
+        <option value="USD">USD</option>
+        <option value="CAD">CAD</option>
+        <option value="EUR">EUR</option>
+      </select>
+      <input value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={locale.startsWith("fr") ? "Montant (ex: 24,50)" : "Amount (e.g. 24.50)"} aria-label={t("Montant", "Amount")} className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-xs dark:border-white/10" required />
+      <button type="submit" disabled={busy} className="rounded-xl bg-[#0076FF] px-3 py-2 text-xs font-bold text-white transition hover:bg-blue-500 disabled:opacity-60">
+        {busy ? t("Enregistrement…", "Saving…") : t("Ajouter un coût", "Record cost")}
+      </button>
+      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("Référence facture (facultatif)", "Invoice note (optional)")} className="rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-xs dark:border-white/10 sm:col-span-2 lg:col-span-6" maxLength={240} />
+      {feedback && (
+        <p className={`text-xs font-semibold sm:col-span-2 lg:col-span-6 ${feedback.ok ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+          {feedback.msg}
+        </p>
+      )}
+    </form>
+  );
+}
+
 export function SecurityPanel({ data, t }: { data: Overview; t: Translate }) {
+  const [events, setEvents] = useState<Array<{ id?: string; action?: string; created_at?: string; actor_user_id?: string | null; company_id?: string | null; details?: Record<string, unknown> | null }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    let active = true;
+    apiFetch("/api/v1/ceo/security-audit")
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        if (active) setEvents(Array.isArray(json?.events) ? json.events : []);
+      })
+      .catch((e) => {
+        if (active) setErr(String(e?.message || "unavailable"));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
   return (
     <div className="space-y-6">
       <SectionHeader icon={<ShieldCheck size={14} />} kicker={t("Opérations", "Operations")} title={t("Sécurité", "Security")} body={t("Garanties appliquées par le serveur à cet espace Super Admin.", "Guarantees the server enforces for this Super Admin space.")} />
@@ -626,8 +870,43 @@ export function SecurityPanel({ data, t }: { data: Overview; t: Translate }) {
         <article className={surface}>
           <h2 className="mb-2 font-semibold">{t("Contrôles", "Controls")}</h2>
           <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">{t("Rôle PostgreSQL dédié sans contournement RLS, liste fermée de routes plateforme, aucun accès aux courriels, documents, comptabilité, CRM ou contenus IA des clients.", "Dedicated PostgreSQL role without RLS bypass, closed list of platform routes, no access to customer emails, documents, accounting, CRM or AI content.")}</p>
-          <div className="mt-4"><Unavailable title={t("Journal d’audit plateforme", "Platform audit log")} body={t("Non connecté à cet espace.", "Not connected to this space.")} /></div>
+          <p className="mt-3 text-xs text-slate-500">{t("CrowdStrike Falcon : en attente de licence (FALCON_CLIENT_ID).", "CrowdStrike Falcon: awaiting license (FALCON_CLIENT_ID).")}</p>
         </article>
+      </section>
+      <section className={surface}>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="font-semibold">{t("Journal d’audit plateforme", "Platform audit log")}</h2>
+          <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+            {loading ? "…" : `${events.length} ${t("événements récents", "recent events")}`}
+          </span>
+        </div>
+        {loading && <p className="text-sm text-slate-500">{t("Chargement du journal d’audit…", "Loading audit log…")}</p>}
+        {!loading && err && <Unavailable title={t("Journal indisponible", "Audit log unavailable")} body={err} />}
+        {!loading && !err && events.length === 0 && <p className="text-sm text-slate-500">{t("Aucun événement enregistré.", "No events recorded.")}</p>}
+        {!loading && !err && events.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-xs">
+              <thead className="text-[11px] uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-3 py-2">{t("Date (UTC)", "Date (UTC)")}</th>
+                  <th className="px-3 py-2">{t("Action", "Action")}</th>
+                  <th className="px-3 py-2">{t("Organisation", "Organization")}</th>
+                  <th className="px-3 py-2">{t("Acteur", "Actor")}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                {events.slice(0, 25).map((ev, idx) => (
+                  <tr key={ev.id ?? idx}>
+                    <td className="px-3 py-2 font-mono text-slate-500">{ev.created_at ? ev.created_at.replace("T", " ").slice(0, 19) : "—"}</td>
+                    <td className="px-3 py-2 font-semibold">{ev.action || "—"}</td>
+                    <td className="px-3 py-2 font-mono text-slate-500">{ev.company_id ? String(ev.company_id).slice(0, 8) : "—"}</td>
+                    <td className="px-3 py-2 font-mono text-slate-500">{ev.actor_user_id ? String(ev.actor_user_id).slice(0, 8) : "system"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </div>
   );
@@ -637,8 +916,8 @@ export function ReportsPanel({ data, locale, t, statistics }: { data: Overview; 
   return (
     <div className="space-y-6">
       <SectionHeader icon={<BarChart3 size={14} />} kicker={t("Opérations", "Operations")} title={t("Rapports", "Reports")} body={t("Agrégats SaaS calculés sur les entreprises classées commerciales.", "SaaS aggregates computed over companies classified commercial.")} badge={<ReadOnlyBadge t={t} />} />
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {(["commercial", "test", "demo", "to_verify"] as const).map((key) => (
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        {(["commercial", "test", "demo", "internal", "to_verify"] as const).map((key) => (
           <Stat key={key} label={key} value={compactNumber(data.company_classifications[key] ?? 0, locale)} sub={t("Entreprises", "Companies")} />
         ))}
       </section>

@@ -135,19 +135,19 @@ const en: Translations = {
       {
         tier: "Base",
         title: "To get started",
-        items: ["Exactly 2 AI modules of your choice", "6,500 AI credits included / mo", "Up to 3 users (1 site)", "IA Central included", "Standard support"],
+        items: ["Exactly 2 AI modules of your choice", "6,500 AI credits included / mo", "Unlimited users (1 site)", "IA Central included", "Standard support"],
         action: "Select Base",
       },
       {
         tier: "Professional",
         title: "To accelerate",
-        items: ["Exactly 5 AI modules of your choice", "25,000 AI credits included / mo", "Up to 10 users (3 sites)", "IA Central included", "Priority support"],
+        items: ["Exactly 5 AI modules of your choice", "25,000 AI credits included / mo", "Unlimited users (3 sites)", "IA Central included", "Priority support"],
         action: "Select Professional",
       },
       {
         tier: "Enterprise",
         title: "To orchestrate",
-        items: ["Contract-defined modules", "Custom AI credit volume", "Contract-defined users and sites", "Custom connectors", "Contractual governance & SLA"],
+        items: ["Contract-defined modules", "Custom AI credit volume", "Unlimited users; contract-defined sites", "Custom connectors", "Contractual governance & SLA"],
         action: "Request a quote",
       },
     ],

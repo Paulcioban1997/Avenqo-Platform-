@@ -7,7 +7,8 @@ import 'package:http/testing.dart';
 import 'package:avenqo/app/app_theme.dart';
 import 'package:avenqo/app/theme_controller.dart';
 import 'package:avenqo/app/theme_scope.dart';
-import 'package:avenqo/agents/agent_registry.dart';
+import 'package:avenqo/agents/commercial_catalog.dart';
+import 'package:avenqo/i18n/commercial_billing_copy.generated.dart';
 import 'package:avenqo/auth/auth_controller.dart';
 import 'package:avenqo/auth/auth_page.dart';
 import 'package:avenqo/core/api_client.dart';
@@ -151,7 +152,7 @@ Future<void> _pumpApp(
               GoRoute(
                 path: '/register',
                 builder: (context, state) =>
-                    AuthPage(auth: auth, mode: AuthMode.register),
+                    AuthPage(auth: auth, mode: AuthMode.register, initialCountry: state.uri.queryParameters['country'], initialPlan: state.uri.queryParameters['plan'], initialInterval: state.uri.queryParameters['interval']),
               ),
               GoRoute(
                 path: '/dashboard',
@@ -230,6 +231,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
+      _sharedTestLocale.setBillingCountry('CA');
       await _pumpApp(
         tester,
         initialRoute: '/pricing',
@@ -240,18 +242,27 @@ void main() {
         tester.element(find.byType(PricingPage)),
       ).pricing;
       expect(find.text(pricing.title), findsOneWidget);
-      for (final plan in pricing.plans) {
-        expect(find.text(plan.title), findsOneWidget);
-        expect(find.text(plan.action), findsWidgets);
+      final code = AvenqoLocaleScope.of(tester.element(find.byType(PricingPage))).code;
+      for (var i = 0; i < 3; i++) {
+        expect(find.text(commercialPlanTitle(code, i)), findsOneWidget);
+        expect(find.text(commercialBillingLabel(code, 'trial')), findsWidgets);
+        expect(find.text(commercialPlanPrice(code, i)), findsOneWidget);
+        expect(find.text(commercialPlanPrice(code, i, annual: true)), findsNothing);
+      }
+      await tester.ensureVisible(find.byKey(const ValueKey('billing-year')));
+      await tester.tap(find.byKey(const ValueKey('billing-year')));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        expect(find.text(commercialPlanPrice(code, i, annual: true)), findsOneWidget);
+        expect(find.text(commercialPlanPrice(code, i)), findsNothing);
       }
       expect(find.byType(ThemeToggleButton), findsOneWidget);
       expect(find.byType(LanguageSelector), findsOneWidget);
       expect(find.text('Plans Avenqo'), findsNothing);
       expect(find.text('info@avenqo.ca'), findsOneWidget);
       expect(find.text('bonjour@avenqo.ca'), findsNothing);
-      for (final plan in pricing.plans) {
-        expect(find.text(plan.creditAllowance), findsWidgets);
-        expect(find.text(plan.creditExtra), findsWidgets);
+      for (var i = 0; i < 3; i++) {
+        expect(find.text(commercialPlanModuleCount(code, i)), findsOneWidget);
       }
       expect(tester.takeException(), isNull);
     });
@@ -286,13 +297,9 @@ void main() {
         );
         await tester.pumpAndSettle(const Duration(seconds: 1));
 
-        final pricing = AvenqoLocaleScope.translationsOf(
-          tester.element(find.byType(PricingPage)),
-        ).pricing;
-        for (final plan in pricing.plans) {
-          expect(find.text(plan.creditAllowance), findsWidgets);
-          expect(find.text(plan.creditExtra), findsWidgets);
-        }
+        expect(find.text('2 modules sur 11'), findsOneWidget);
+        expect(find.text('5 modules sur 11'), findsOneWidget);
+        expect(find.text('11 modules sur 11'), findsOneWidget);
         expect(find.textContaining('Retail Intelligence'), findsNothing);
         expect(tester.takeException(), isNull);
       },
@@ -388,7 +395,7 @@ void main() {
     ) async {
       await _pumpApp(
         tester,
-        initialRoute: '/register',
+        initialRoute: '/register?country=CA',
         auth: unauthenticatedAuth,
       );
 
@@ -399,7 +406,10 @@ void main() {
         'CAD',
       );
 
-      await tester.enterText(find.byType(TextFormField).at(3), 'France');
+      final country = find.byKey(const ValueKey('signup-country'));
+      expect(country, findsOneWidget);
+      await tester.ensureVisible(country);
+      tester.state<FormFieldState<String>>(country).didChange('France');
       await tester.pump();
 
       expect(
@@ -408,6 +418,13 @@ void main() {
         ).initialValue,
         'EUR',
       );
+      final zone = find.byKey(const ValueKey('signup-timezone'));
+      expect(zone, findsOneWidget);
+      await tester.ensureVisible(zone);
+      tester.state<FormFieldState<String>>(zone).didChange('Pacific/Auckland');
+      await tester.pump();
+      expect(tester.state<FormFieldState<String>>(zone).value, 'Pacific/Auckland');
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('registration declares a canonical company sector', (
@@ -440,14 +457,14 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await _pumpApp(
         tester,
-        initialRoute: '/register',
+        initialRoute: '/register?country=CA',
         auth: unauthenticatedAuth,
       );
 
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'Avenqo Test');
       await tester.enterText(fields.at(2), '11-50');
-      await tester.enterText(fields.at(5), 'billing@avenqo.test');
+      await tester.enterText(fields.at(4), 'billing@avenqo.test');
       final sectorField = find.byKey(const ValueKey('signup-sector'));
       await tester.ensureVisible(sectorField);
       tester.state<FormFieldState<String>>(sectorField).didChange('retail');
@@ -463,19 +480,15 @@ void main() {
       await tester.tap(continueButton);
       await tester.pumpAndSettle();
 
-      for (final module in avenqoAgentRegistry) {
-        expect(
-          find.byKey(ValueKey('signup-module-${module.id}')),
-          findsOneWidget,
-        );
-        final context = tester.element(find.byType(AuthPage));
-        final strings = AvenqoLocaleScope.translationsOf(context).agents;
-        expect(find.text(strings.value(module.nameKey)), findsOneWidget);
-        expect(find.text(strings.value(module.descriptionKey)), findsOneWidget);
+      final locale = AvenqoLocaleScope.of(tester.element(find.byType(AuthPage))).code;
+      for (final module in commercialModuleKeys) {
+        expect(find.byKey(ValueKey('signup-module-$module')), findsOneWidget);
+        expect(find.text(commercialModuleName(module, locale)), findsOneWidget);
       }
-
-      for (final module in avenqoAgentRegistry.take(3)) {
-        final card = find.byKey(ValueKey('signup-module-${module.id}'));
+      expect(find.byKey(const ValueKey('signup-module-appointments')), findsNothing);
+      expect(find.byKey(const ValueKey('signup-module-workflow')), findsNothing);
+      for (final module in commercialModuleKeys.take(3)) {
+        final card = find.byKey(ValueKey('signup-module-$module'));
         await tester.ensureVisible(card);
         await tester.tap(card);
         await tester.pump();
@@ -491,14 +504,14 @@ void main() {
       await tester.pump();
       await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();
-      for (final module in avenqoAgentRegistry.skip(2).take(7)) {
-        final card = find.byKey(ValueKey('signup-module-${module.id}'));
+      for (final module in commercialModuleKeys.skip(2).take(7)) {
+        final card = find.byKey(ValueKey('signup-module-$module'));
         await tester.ensureVisible(card);
         await tester.tap(card);
         await tester.pump();
       }
-      expect(find.text('8 / 8'), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle), findsNWidgets(8));
+      expect(find.text('5 / 5'), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle), findsNWidgets(5));
 
       backButton = find.byType(TextButton).first;
       await tester.ensureVisible(backButton);
@@ -508,8 +521,8 @@ void main() {
       await tester.pump();
       await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();
-      for (final module in avenqoAgentRegistry.skip(8)) {
-        final card = find.byKey(ValueKey('signup-module-${module.id}'));
+      for (final module in commercialModuleKeys.skip(5)) {
+        final card = find.byKey(ValueKey('signup-module-$module'));
         await tester.ensureVisible(card);
         await tester.tap(card);
         await tester.pump();

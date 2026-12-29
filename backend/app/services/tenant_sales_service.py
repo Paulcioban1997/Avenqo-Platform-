@@ -73,7 +73,7 @@ class TenantSalesService:
         base = {
             "status": snapshot.status,
             "available": source is not None,
-            "currency": snapshot.currency,
+            "currency": snapshot.effective_currency,
             "capabilities": sorted(snapshot.capabilities),
             "data_freshness": freshness.as_dict(),
             "source_context": {

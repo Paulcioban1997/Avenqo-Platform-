@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.models.billing import BillingAccount
 from backend.app.models.company import Company
-from backend.app.models.platform_notification import PlatformNotification
+from backend.app.services.commercial_event_service import record_commercial_event
 
 # Canonical lifecycle states
 ONBOARDING_IN_PROGRESS = "ONBOARDING_IN_PROGRESS"
@@ -225,7 +225,14 @@ class TrialLifecycleService:
         account.grace_ends_at = sched.grace_ends_at_utc
         account.grace_cutoff_exclusive_at = sched.grace_cutoff_exclusive_utc
         account.current_period_end = sched.trial_ends_at_utc
-        account.trial_notifications_json = dict(account.trial_notifications_json or {})
+        notifications = dict(account.trial_notifications_json or {})
+        account.trial_notifications_json = notifications
+        record_commercial_event(
+            self._db, company_id=company_id, event_type="trial_activated",
+            reference=str(account.id), plan=account.plan_code, status=TRIAL_ACTIVE,
+            interval=notifications.get("card_first_interval"),
+            effective_at=sched.activated_at_utc, ends_at=sched.trial_ends_at_utc,
+        )
         self._db.commit()
         return account
 
@@ -313,16 +320,20 @@ class TrialLifecycleService:
 
         plan_key = (account.plan_code or "professional").strip().lower()
         is_legacy = price_schedule.startswith("legacy")
-        if is_legacy and plan_key == "professional":
-            contractual_price_label = "49,99 $ CAD / mois (tarif acquis)"
-        elif is_legacy and plan_key == "base":
-            contractual_price_label = "29,99 $ CAD / mois (tarif acquis)"
-        elif plan_key == "base":
-            contractual_price_label = "39,99 $ CAD / mois"
-        elif plan_key == "enterprise":
-            contractual_price_label = "À partir de 249,99 $ CAD / mois"
-        else:
-            contractual_price_label = "89,99 $ CAD / mois"
+        from payments.master_catalog import CATALOG_VERSION
+        from payments.plans import contractual_monthly_cad, plan_for_account
+        try:
+            plan = plan_for_account(plan_key, price_schedule)
+            interval = notifs.get("verified_billing_interval") or notifs.get("card_first_interval", "month")
+            amount = plan.annual_price_cad if interval == "year" else contractual_monthly_cad(plan_key, price_schedule)
+            period_label = "an" if interval == "year" else "mois"
+            suffix = " (tarif acquis)" if is_legacy else ""
+            contractual_price_label = (f"{amount:,.2f}".replace(",", " ").replace(".", ",") + f" $ CAD / {period_label}" + suffix
+                                       if amount is not None else "Selon contrat")
+            if plan.requires_sales_contact and price_schedule != CATALOG_VERSION and amount is not None:
+                contractual_price_label = "À partir de " + contractual_price_label
+        except ValueError:
+            contractual_price_label = "Selon contrat"
 
         active_popup: str | None = None
         if state == TRIAL_ACTIVE and trial_start and reminder_at and trial_ends_at and trial_cutoff:
@@ -344,6 +355,16 @@ class TrialLifecycleService:
             if self._record_notification_once(notifs, "grace_notified", now):
                 changed = True
 
+        # Record expiration even when the first reconciliation occurs after grace.
+        if state in {TRIAL_GRACE_PERIOD, ACCESS_EXPIRED} and trial_start and trial_cutoff:
+            if not notifs.get("commercial_trial_expired_recorded"):
+                record_commercial_event(
+                    self._db, company_id=company_id, event_type="trial_expired",
+                    reference=str(account.id), plan=account.plan_code, status=state,
+                    interval=notifs.get("card_first_interval"), effective_at=trial_cutoff,
+                )
+                notifs["commercial_trial_expired_recorded"] = True
+                changed = True
         if changed:
             account.trial_notifications_json = notifs
             self._db.commit()

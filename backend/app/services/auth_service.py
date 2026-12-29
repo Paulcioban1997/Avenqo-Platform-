@@ -7,7 +7,7 @@ import re
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from backend.app.config.settings import get_settings
 from backend.app.core.security import (
@@ -36,7 +36,8 @@ from backend.app.schemas.auth import RegisterRequest
 from backend.app.services.account_notifications import AccountNotifier
 from backend.app.services.city_geocoding_service import CityGeocodingError, CityGeocodingService
 from backend.app.services.onboarding_service import OnboardingService
-from payments.plans import get_plan
+from payments.plans import plan_for_account
+from payments.master_catalog import CATALOG_VERSION
 from shared.ai_engine.contracts import TenantContext
 
 logger = logging.getLogger(__name__)
@@ -73,9 +74,26 @@ class AuthService:
     def register(self, request: RegisterRequest) -> tuple[Company, User, bool]:
         email = str(request.email).strip().lower()
         company_email = str(request.company_email).strip().lower()
-        plan = get_plan(request.plan_code)
+        settings = get_settings()
+        schedule = CATALOG_VERSION if settings.stripe_master_plan_prices else "current"
+        plan = plan_for_account(request.plan_code, schedule)
+        selected_billing_currency: str | None = None
+        if request.billing_country is not None:
+            from payments.master_local_catalog import billing_country, country_matches, local_tariff
+            country, selected_billing_currency = billing_country(request.billing_country)
+            if schedule != CATALOG_VERSION or not country_matches(country, request.country):
+                raise ValueError("Billing country must match the company country and Master catalog")
+            if request.currency_code and request.currency_code.upper() != selected_billing_currency:
+                raise ValueError("Requested currency does not match billing country")
+            if selected_billing_currency != "CAD":
+                local_tariff(settings.stripe_master_local_plan_prices, selected_billing_currency, plan.code.value,
+                             "year" if request.billing_cycle == "annual" else "month")
         selected_modules = set(request.selected_modules)
-        if not plan.allows_selection(selected_modules):
+        from modules.registry import BUSINESS_MODULES_BY_KEY
+        if not plan.allows_selection(selected_modules) or any(
+            key not in BUSINESS_MODULES_BY_KEY or not BUSINESS_MODULES_BY_KEY[key].is_available
+            for key in selected_modules
+        ):
             raise InvalidModuleSelection(
                 "La sélection de modules dépasse la limite de cette offre"
             )
@@ -86,7 +104,9 @@ class AuthService:
 
         from backend.app.core.locale_catalog import currency_for_country
 
-        settings = get_settings()
+        card_first = getattr(settings, "sandbox_card_first_signup_enabled", False) and not plan.requires_sales_contact
+        if card_first and (not request.trial_terms_accepted or "trial_terms_accepted" not in request.model_fields_set):
+            raise ValueError("Explicit acceptance of the free trial terms is required")
         coordinates = None
         if settings.city_geocoding_enabled:
             coordinates = CityGeocodingService(settings).geocode(
@@ -119,13 +139,14 @@ class AuthService:
             industry=request.industry.strip(),
             website=request.website.strip() if request.website else None,
             public_description=request.public_description.strip() if request.public_description else None,
+            business_description=request.business_description.strip() if request.business_description else None,
             platform_globe_visible=coordinates is not None,
             region=request.region.strip(),
             company_size=request.company_size.strip(),
             preferred_language=request.preferred_language.strip(),
             # Devise : valeur explicite si fournie, sinon default du PAYS (jamais
             # déduit de la langue), fallback technique USD si pays inconnu.
-            currency_code=(request.currency_code or "").strip().upper()
+            currency_code=selected_billing_currency or (request.currency_code or "").strip().upper()
             or currency_for_country(request.country),
             subscription_plan=request.plan_code,
             status=CompanyStatus.ACTIVE,
@@ -184,7 +205,7 @@ class AuthService:
                 subsector_code=request.subsector_code,
             )
         plan_code = "base" if (request.plan_code or "").lower() in {"base", "demo"} else request.plan_code
-        enterprise = plan_code == "enterprise"
+        enterprise = plan.requires_sales_contact
         now = datetime.now(timezone.utc)
         trial_days = settings.trial_duration_days
         trial_ai_credits = (
@@ -192,18 +213,30 @@ class AuthService:
             if enterprise
             else (
                 settings.trial_ai_credits_professional
-                if plan_code == "professional"
+                if plan_code in {"professional", "enterprise"}
                 else settings.trial_ai_credits_base
             )
         )
         billing_account = BillingAccount(
             company_id=company.id,
             plan_code=plan_code,
-            status="pending_contract" if enterprise else "trialing",
+            price_schedule=schedule,
+            status="pending_contract" if enterprise else ("pending_card" if card_first else "trialing"),
             cancel_at_period_end=False,
-            trial_started_at=None if enterprise else now,
-            current_period_end=None if enterprise else now + timedelta(days=trial_days),
+            billing_mode="test" if card_first else "live",
+            trial_started_at=None if enterprise or card_first else now,
+            current_period_end=None if enterprise or card_first else now + timedelta(days=trial_days),
+            trial_notifications_json={
+                "card_first_signup": True,
+                "card_first_interval": "year" if request.billing_cycle == "annual" else "month",
+            } if card_first else None,
         )
+        if selected_billing_currency is not None:
+            billing_account.trial_notifications_json = {
+                **(billing_account.trial_notifications_json or {}),
+                "master_billing_currency": selected_billing_currency,
+                "master_billing_country": request.billing_country,
+            }
         self._session.add(billing_account)
         self._session.flush()
 
@@ -211,13 +244,14 @@ class AuthService:
             "selected_plan": {
                 "plan_code": plan_code,
                 "billing_cycle": request.billing_cycle,
-                "currency": company.currency_code,
+                "currency": (selected_billing_currency or "CAD") if schedule == CATALOG_VERSION else company.currency_code,
             },
             "selected_modules": list(request.selected_modules),
             "trial_policy": {
                 "duration_days": trial_days,
-                "started_at": None if enterprise else now.isoformat(),
-                "ends_at": None if enterprise else (now + timedelta(days=trial_days)).isoformat(),
+                "started_at": None if enterprise or card_first else now.isoformat(),
+                "ends_at": None if enterprise or card_first else (now + timedelta(days=trial_days)).isoformat(),
+                "card_first_required": card_first,
                 "ai_credits_proposed_cap": trial_ai_credits,
                 "trial_terms_accepted": bool(request.trial_terms_accepted),
                 "outbound_voice_restricted": not enterprise,
@@ -239,6 +273,7 @@ class AuthService:
         onboarding = CompanyOnboarding(
             company_id=company.id,
             status=OnboardingStatus.PENDING,
+            current_step="contracts" if card_first else None,
             business_goals=request.business_goals,
             current_tools=request.current_tools,
             team_size=request.company_size,
@@ -247,10 +282,11 @@ class AuthService:
         )
         self._session.add(onboarding)
         self._session.flush()
-        OnboardingService(self._session).activate_selected_modules(
-            TenantContext(company.id),
-            tuple(request.selected_modules),
-        )
+        if not card_first:
+            OnboardingService(self._session).activate_selected_modules(
+                TenantContext(company.id),
+                tuple(request.selected_modules),
+            )
         from backend.app.services.contract_signature_service import ContractSignatureService
 
         ContractSignatureService(self._session).ensure_contracts_for_company(company)
@@ -279,6 +315,12 @@ class AuthService:
         except Exception:
             logger.warning("Enterprise config initialization skipped for new company")
         token = self._create_account_token(user, AccountTokenPurpose.EMAIL_VERIFICATION, 24)
+        from backend.app.services.commercial_event_service import record_commercial_event
+        record_commercial_event(
+            self._session, company_id=company.id, event_type="company_registered",
+            reference=str(company.id), plan=plan.code.value, status="registered",
+            effective_at=company.created_at,
+        )
         self._session.commit()
         verification_email_sent = False
         if getattr(self._notifier, "email_delivery_configured", True):
@@ -432,7 +474,11 @@ class AuthService:
             company_id = UUID(str(claims["tenant_id"]))
         except (KeyError, TypeError, ValueError) as exc:
             raise AuthenticationError("Session invalide ou expirée") from exc
-        auth_session = self._session.get(AuthSession, session_id)
+        auth_session = self._session.scalar(
+            select(AuthSession)
+            .options(joinedload(AuthSession.user))
+            .where(AuthSession.id == session_id)
+        )
         now = datetime.now(timezone.utc)
         if (
             auth_session is None
@@ -565,3 +611,4 @@ class AuthService:
     @staticmethod
     def _aware(value: datetime) -> datetime:
         return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+

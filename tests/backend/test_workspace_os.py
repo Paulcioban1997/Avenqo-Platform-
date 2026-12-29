@@ -27,10 +27,23 @@ def non_sensitive_test_password() -> str:
 
 
 def _ready(client, factory, notifier, email, name, modules=(), plan=None):
-    login = account(client, notifier, email, name)
-    with factory() as db:
-        from backend.app.models import Company
+    """Prepare a test tenant; retired features exercise historical entitlements only.
 
+    The media/legal regression scenarios predate the strict 11-module catalog.
+    A fresh account must not be able to activate these retired standalone modules.
+    Seed their actual historical entitlement rows only in this isolated test DB,
+    so existing API, RBAC, isolation and provider assertions still run unchanged.
+    """
+    from datetime import datetime, timezone
+
+    from sqlalchemy import select
+
+    from backend.app.models import BillingAccount, Company, CompanyModule, CompanyModuleStatus, Module
+    from backend.app.services.module_entitlement_service import ModuleUnavailable
+
+    login = account(client, notifier, email, name)
+    retired = frozenset({"media", "legal"})
+    with factory() as db:
         company = db.get(Company, UUID(str(login["company"]["id"])))
         if plan and company is not None:
             company.subscription_plan = plan
@@ -38,7 +51,36 @@ def _ready(client, factory, notifier, email, name, modules=(), plan=None):
         service = ModuleEntitlementService(db)
         tenant = TenantContext(UUID(str(login["company"]["id"])))
         for key in modules:
-            service.activate_module(tenant, key)
+            if key not in retired:
+                service.activate_module(tenant, key)
+                continue
+            # The ordinary purchase/activation path must remain fail-closed.
+            assert not service.can_activate_module(tenant, key)
+            with pytest.raises(ModuleUnavailable):
+                service.activate_module(tenant, key)
+            assert not service.can_use_module(tenant, key)
+
+        historical = tuple(key for key in modules if key in retired)
+        if historical:
+            billing = db.scalar(select(BillingAccount).where(BillingAccount.company_id == tenant.company_id))
+            assert billing is not None
+            billing.price_schedule = "legacy_2026"
+            for key in historical:
+                definition = BUSINESS_MODULES_BY_KEY[key]
+                module = db.scalar(select(Module).where(Module.code == key))
+                if module is None:
+                    module = Module(code=key, name=definition.display_name, description=definition.description)
+                    db.add(module)
+                    db.flush()
+                db.add(CompanyModule(
+                    company_id=tenant.company_id,
+                    module_id=module.id,
+                    activated_at=datetime.now(timezone.utc),
+                    status=CompanyModuleStatus.ACTIVE,
+                ))
+            db.flush()
+            for key in historical:
+                assert service.can_use_module(tenant, key)
         db.commit()
     return login
 
@@ -90,7 +132,7 @@ def test_tasks_and_guidance_are_tenant_scoped(auth_environment):
     ).status_code == 404
 
 
-def test_invitation_respects_user_quota(auth_environment, non_sensitive_test_password):
+def test_invitation_allows_all_employees_on_public_plan(auth_environment, non_sensitive_test_password):
     client, factory, notifier = auth_environment
     owner = _ready(client, factory, notifier, "seats@example.ca", "Seats Co")
     first = client.post(
@@ -125,9 +167,8 @@ def test_invitation_respects_user_quota(auth_environment, non_sensitive_test_pas
         headers=headers(owner),
         json={"email": "three@example.ca"},
     )
-    # Base plan: owner + 2 accepted/pending seats; the third invite is refused.
-    assert third.status_code == 409
-    assert third.json()["error"]["code"] == "plan_limit_reached"
+    # Base includes every employee; pending invitations never consume a commercial cap.
+    assert third.status_code == 201
 
 
 def test_ocr_and_legal_extract_real_text_and_stay_isolated(auth_environment, tmp_path, monkeypatch):
@@ -195,7 +236,7 @@ def test_media_generation_does_not_invent_kpis(auth_environment, monkeypatch):
     client, factory, notifier = auth_environment
     owner = _ready(client, factory, notifier, "media@example.ca", "Media Co", modules=("media",))
     generated = client.post(
-        "/api/v1/media/generations",
+        "/api/v1/media/generations?module=media",
         headers=headers(owner),
         json={"prompt": "Relancer les clients inactifs de la boutique"},
     )
@@ -211,7 +252,7 @@ def test_media_refuses_without_provider(auth_environment, monkeypatch):
     client, factory, notifier = auth_environment
     owner = _ready(client, factory, notifier, "media-empty@example.ca", "Media Empty", modules=("media",))
     generated = client.post(
-        "/api/v1/media/generations",
+        "/api/v1/media/generations?module=media",
         headers=headers(owner),
         json={"prompt": "Relancer les clients inactifs de la boutique"},
     )
@@ -224,7 +265,7 @@ def test_automation_idempotency_and_module_gate(auth_environment):
 
     from sqlalchemy import select
 
-    from backend.app.models import CompanyModule, CompanyModuleStatus, Module
+    from backend.app.models import BillingAccount, CompanyModule, CompanyModuleStatus, Module
     from backend.app.services.module_entitlement_service import ModuleUnavailable
 
     owner = _ready(client, factory, notifier, "auto@example.ca", "Auto Co")
@@ -238,8 +279,11 @@ def test_automation_idempotency_and_module_gate(auth_environment):
             service.activate_module(tenant, "workflow")
         assert "workflow" not in service.get_active_modules(tenant)
 
-        # Simulate an entitlement purchased before retirement, without
-        # bypassing the production activation guard.
+        # A stale entitlement row on a current account must not restore access
+        # to a retired commercial module.
+        billing = db.scalar(select(BillingAccount).where(BillingAccount.company_id == company_id))
+        assert billing is not None
+        assert billing.price_schedule == "current"
         module = db.scalar(select(Module).where(Module.code == "workflow"))
         if module is None:
             definition = BUSINESS_MODULES_BY_KEY["workflow"]
@@ -261,7 +305,20 @@ def test_automation_idempotency_and_module_gate(auth_environment):
         entitlement.expires_at = None
         entitlement.status = CompanyModuleStatus.ACTIVE
         db.commit()
+        assert "workflow" not in service.get_active_modules(tenant)
+        assert not service.can_use_module(tenant, "workflow")
+    assert client.get("/api/v1/automations", headers=headers(owner)).status_code == 403
+
+    # Reproduce the historical contract explicitly, in the isolated test
+    # database only. New commercial activations remain prohibited.
+    with factory() as db:
+        billing = db.scalar(select(BillingAccount).where(BillingAccount.company_id == company_id))
+        assert billing is not None
+        billing.price_schedule = "legacy_2026"
+        db.commit()
+        service = ModuleEntitlementService(db)
         assert "workflow" in service.get_active_modules(tenant)
+        assert service.can_use_module(tenant, "workflow")
     created = client.post(
         "/api/v1/automations",
         headers=headers(owner),
@@ -313,6 +370,16 @@ def test_automation_idempotency_and_module_gate(auth_environment):
         assert runs and runs[0].status == "completed"
     follow = client.get("/api/v1/workspace/tasks", headers=headers(owner)).json()
     assert any(task["title"] == "Analyser la commande" for task in follow)
+
+    # Revoking the historical entitlement must also close the HTTP gate.
+    with factory() as db:
+        service = ModuleEntitlementService(db)
+        service.deactivate_module(tenant, "workflow")
+        db.commit()
+        assert not service.can_use_module(tenant, "workflow")
+        with pytest.raises(ModuleUnavailable, match="retiré du catalogue"):
+            service.activate_module(tenant, "workflow")
+    assert client.get("/api/v1/automations", headers=headers(owner)).status_code == 403
 
 
 def test_marketplace_marks_etsy_partner_approval_and_outlook_available(auth_environment):

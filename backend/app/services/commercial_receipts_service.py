@@ -183,11 +183,18 @@ class CommercialReceiptsService:
         computed_total = total_minor if total_minor > 0 else (
             subtotal_minor - discount_minor + shipping_minor + tax_total_minor + tip_minor
         )
+        # Minor units are only comparable within the same currency. An omitted
+        # payment currency is explicitly defined by this ingestion contract as
+        # the sale currency; foreign payments need a reconciled FX settlement.
+        currency_confirmed = bool(re.fullmatch(r"[A-Z]{3}", cur)) and cur != "XXX"
         paid_sum = sum(
             int(p["amount_minor"]) for p in payments
-            if str(p.get("payment_status") or "received") in {"approved", "received", "bank_settled"}
+            if currency_confirmed
+            and str(p.get("payment_status") or "received") in {"approved", "received", "bank_settled"}
+            and str(p.get("currency") or cur).strip().upper() == cur
+            and int(p["amount_minor"]) > 0
         )
-        status = "paid" if paid_sum >= computed_total else ("partially_paid" if paid_sum > 0 else "pending")
+        status = "paid" if currency_confirmed and paid_sum >= computed_total else ("partially_paid" if paid_sum > 0 else "pending")
 
         sale = CommercialSale(
             company_id=company_id,
@@ -288,28 +295,30 @@ class CommercialReceiptsService:
         self._db.commit()
         return self.serialize_sale(sale)
 
-    def _resolve_active_historical_dataset(self, company_id: UUID):
+    def _resolve_active_historical_dataset(self, company_id: UUID, user_id: UUID | None = None):
         from backend.app.models.dataset import Dataset
+        from backend.app.models.base import DatasetStatus
         from backend.app.models.retail_active_source import RetailActiveSource
+        from backend.app.models.user_source_selection import UserSourceSelection
 
-        active_src = self._db.scalar(
-            select(RetailActiveSource).where(RetailActiveSource.company_id == company_id)
-        )
-        if active_src and active_src.dataset_id:
-            ds = self._db.get(Dataset, active_src.dataset_id)
-            if ds and ds.company_id == company_id and getattr(ds, "source", None):
-                return ds
-        candidates = self._db.scalars(
-            select(Dataset)
-            .where(Dataset.company_id == company_id)
-            .order_by(Dataset.rows_count.desc())
-            .limit(10)
-        ).all()
-        for ds in candidates:
-            name_low = (ds.name or "").lower()
-            if any(k in name_low for k in ("superstore", "order", "sale", "shopify", "woocommerce")):
-                return ds
-        return candidates[0] if candidates else None
+        selection = None
+        if user_id is not None:
+            selection = self._db.scalar(select(UserSourceSelection).where(
+                UserSourceSelection.company_id == company_id,
+                UserSourceSelection.user_id == user_id,
+            ))
+        if selection is None:
+            selection = self._db.scalar(select(RetailActiveSource).where(
+                RetailActiveSource.company_id == company_id,
+            ))
+        # No implicit largest-file, connector, or filename fallback.
+        if selection is None or selection.source_type != "dataset" or not selection.dataset_id:
+            return None
+        return self._db.scalar(select(Dataset).where(
+            Dataset.id == selection.dataset_id,
+            Dataset.company_id == company_id,
+            Dataset.status == DatasetStatus.READY,
+        ))
 
     def _load_dataset_orders(
         self,
@@ -317,115 +326,131 @@ class CommercialReceiptsService:
         company_id: UUID,
         identity_snapshot: dict[str, Any],
         dataset_id_filter: str | None = None,
+        user_id: UUID | None = None,
     ) -> list[dict[str, Any]]:
-        import csv
-        from pathlib import Path
         from backend.app.models.dataset import Dataset
+        from backend.app.models.base import DatasetStatus
+        from backend.app.dependencies.datasets import build_company_dataset_ingestion_service
+        from shared.ai_engine.contracts import TenantContext
+        from shared.ai_engine.dataset_ingestion.exceptions import DatasetIngestionError
+        from shared.ai_engine.dataset_ingestion.type_inference import _ISO_CURRENCY_CODES
 
-        ds = None
-        if dataset_id_filter:
+        if dataset_id_filter is not None:
             try:
-                cand = self._db.get(Dataset, UUID(dataset_id_filter))
-                if cand and cand.company_id == company_id:
-                    ds = cand
+                requested_id = UUID(dataset_id_filter)
             except ValueError:
-                ds = None
-        if ds is None:
-            ds = self._resolve_active_historical_dataset(company_id)
+                return []
+            ds = self._db.scalar(select(Dataset).where(
+                Dataset.id == requested_id,
+                Dataset.company_id == company_id,
+                Dataset.status == DatasetStatus.READY,
+            ))
+        else:
+            ds = self._resolve_active_historical_dataset(company_id, user_id)
         if ds is None:
             return []
 
-        src_path = Path(str(ds.source or ""))
-        if not src_path.is_file() or src_path.suffix.lower() != ".csv":
+        try:
+            prepared = build_company_dataset_ingestion_service(self._db).get_prepared_dataset(
+                TenantContext(company_id=company_id, user_id=user_id), ds.id
+            )
+        except (DatasetIngestionError, OSError):
+            return []
+        if prepared.company_id != company_id or prepared.dataset_id != ds.id:
+            return []
+        # Use the accepted semantic mapping, never a filename or generic "id".
+        roles: dict[str, list[str]] = {}
+        for column, role in prepared.canonical_columns.items():
+            roles.setdefault(role, []).append(column)
+        if any(len(roles.get(role, [])) != 1 for role in ("order_id", "total_amount", "currency")):
             return []
 
-        def _pick(row: dict[str, Any], *keys: str) -> str:
-            low_map = {str(k).strip().lower(): v for k, v in row.items()}
-            for k in keys:
-                val = low_map.get(k.lower())
-                if val is not None and str(val).strip() != "":
-                    return str(val).strip()
-            return ""
+        def _value(row: dict[str, Any], role: str) -> str:
+            columns = roles.get(role, [])
+            if len(columns) != 1:
+                return ""
+            value = row.get(columns[0])
+            return "" if value is None else str(value).strip()
 
         grouped: dict[str, dict[str, Any]] = {}
-        try:
-            with src_path.open("r", encoding="utf-8-sig", errors="replace", newline="") as fh:
-                reader = csv.DictReader(fh)
-                for row in reader:
-                    oid = _pick(row, "order id", "order_id", "order_number", "invoice", "invoice_number", "name", "id")
-                    if not oid:
-                        continue
-                    sales_raw = _pick(row, "sales", "total", "total_price", "amount", "line_total", "revenue")
-                    qty_raw = _pick(row, "quantity", "qty", "units") or "1"
-                    try:
-                        line_dec = Decimal(sales_raw.replace(",", "").replace("$", "").strip() or "0")
-                    except InvalidOperation:
-                        line_dec = Decimal("0")
-                    try:
-                        qty_num = int(float(qty_raw))
-                    except ValueError:
-                        qty_num = 1
-                    cur = _pick(row, "currency", "currency_code") or (
-                        "USD" if "superstore" in (ds.name or "").lower() or _pick(row, "country").lower() in {"united states", "us", "usa"} else "CAD"
-                    )
-                    cur = cur.upper()[:8]
-                    line_minor = to_minor(line_dec, cur)
-                    order_date = _pick(row, "order date", "order_date", "date", "created_at", "transaction_date")
-                    customer = _pick(row, "customer name", "customer_name", "customer id", "customer_id", "email")
-                    city = _pick(row, "city", "shipping_city")
-                    state = _pick(row, "state", "province", "region")
-                    country = _pick(row, "country", "shipping_country")
-                    prod = _pick(row, "product name", "product_name", "sku", "category", "title") or f"Article ({oid})"
+        rejected_orders: set[str] = set()
+        for row in prepared.rows:
+            oid = _value(row, "order_id")
+            if not oid:
+                continue
+            cur = _value(row, "currency").upper()
+            try:
+                line_dec = Decimal(_value(row, "total_amount"))
+                if not line_dec.is_finite() or cur not in _ISO_CURRENCY_CODES:
+                    raise InvalidOperation
+                line_minor = to_minor(line_dec, cur)
+            except (InvalidOperation, ValueError, OverflowError):
+                rejected_orders.add(oid)
+                continue
+            if oid in grouped and grouped[oid]["currency"] != cur:
+                rejected_orders.add(oid)
+                continue
+            qty_raw = _value(row, "quantity")
+            try:
+                qty_num = int(float(qty_raw)) if qty_raw else 1
+            except (ValueError, OverflowError):
+                qty_num = 1
+            order_date = _value(row, "order_timestamp")
+            customer = _value(row, "customer_id") or _value(row, "customer_email")
+            city = ""
+            state = _value(row, "customer_region")
+            country = _value(row, "customer_country")
+            prod = _value(row, "product_name") or _value(row, "sku") or f"Article ({oid})"
 
-                    entry = grouped.get(oid)
-                    if entry is None:
-                        entry = {
-                            "id": f"ds:{ds.id}:{oid}",
-                            "company_id": str(company_id),
-                            "source_provider": ds.name or "dataset_import",
-                            "external_sale_id": oid,
-                            "invoice_number": oid,
-                            "source_mode": "historical",
-                            "channel": "dataset_import",
-                            "establishment_name": None,
-                            "cashier_register": None,
-                            "customer_name": customer or None,
-                            "customer_email": None,
-                            "shipping_location": ", ".join(p for p in [city, state, country] if p) or None,
-                            "currency": cur,
-                            "subtotal_minor": 0,
-                            "discount_minor": 0,
-                            "shipping_minor": 0,
-                            "tax_total_minor": 0,
-                            "tip_minor": 0,
-                            "total_minor": 0,
-                            "refunded_minor": 0,
-                            "status": "imported_order",
-                            "proof_status": "missing",
-                            "document_kind_default": "order_summary",
-                            "sector_code": None,
-                            "items": [],
-                            "taxes": [],
-                            "payments": [],
-                            "company_identity_snapshot": identity_snapshot,
-                            "template_version": "order_summary_v1",
-                            "original_document_ref": None,
-                            "receipt_available": False,
-                            "occurred_at": order_date or None,
-                        }
-                        grouped[oid] = entry
-                    entry["items"].append({
-                        "name": prod,
-                        "quantity": qty_num,
-                        "unit_price_minor": int(line_minor / max(1, qty_num)),
-                        "total_minor": line_minor,
-                    })
-                    entry["subtotal_minor"] += line_minor
-                    entry["total_minor"] += line_minor
-        except OSError:
-            return []
-
-        return sorted(grouped.values(), key=lambda x: str(x.get("occurred_at") or ""), reverse=True)
+            entry = grouped.get(oid)
+            if entry is None:
+                entry = {
+                    "id": f"ds:{ds.id}:{oid}",
+                    "company_id": str(company_id),
+                    "source_provider": ds.name or "dataset_import",
+                    "external_sale_id": oid,
+                    "invoice_number": oid,
+                    "source_mode": "historical",
+                    "channel": "dataset_import",
+                    "establishment_name": None,
+                    "cashier_register": None,
+                    "customer_name": customer or None,
+                    "customer_email": None,
+                    "shipping_location": ", ".join(p for p in [city, state, country] if p) or None,
+                    "currency": cur,
+                    "subtotal_minor": 0,
+                    "discount_minor": 0,
+                    "shipping_minor": 0,
+                    "tax_total_minor": 0,
+                    "tip_minor": 0,
+                    "total_minor": 0,
+                    "refunded_minor": 0,
+                    "status": "imported_order",
+                    "proof_status": "missing",
+                    "document_kind_default": "order_summary",
+                    "sector_code": None,
+                    "items": [],
+                    "taxes": [],
+                    "payments": [],
+                    "company_identity_snapshot": identity_snapshot,
+                    "template_version": "order_summary_v1",
+                    "original_document_ref": None,
+                    "receipt_available": False,
+                    "occurred_at": order_date or None,
+                }
+                grouped[oid] = entry
+            entry["items"].append({
+                "name": prod,
+                "quantity": qty_num,
+                "unit_price_minor": int(line_minor / max(1, qty_num)),
+                "total_minor": line_minor,
+            })
+            entry["subtotal_minor"] += line_minor
+            entry["total_minor"] += line_minor
+        return sorted(
+            (row for oid, row in grouped.items() if oid not in rejected_orders),
+            key=lambda x: str(x.get("occurred_at") or ""), reverse=True,
+        )
 
     def _load_accounting_order_rows(
         self,
@@ -453,7 +478,7 @@ class CommercialReceiptsService:
             if ref in seen:
                 continue
             seen.add(ref)
-            cur = (tx.currency or "CAD").upper()
+            cur = (tx.currency or "XXX").strip().upper() or "XXX"
             amt_minor = to_minor(Decimal(str(tx.amount or 0)), cur)
             is_order = tx.entry_kind == "order"
             out.append({
@@ -497,6 +522,7 @@ class CommercialReceiptsService:
         company_id: UUID,
         source_mode: str | None = None,
         source_provider: str | None = None,
+        user_id: UUID | None = None,
         search: str | None = None,
         status: str | None = None,
         tx_type: str | None = None,
@@ -508,6 +534,8 @@ class CommercialReceiptsService:
         stmt = select(CommercialSale).where(CommercialSale.company_id == company_id)
         if source_mode in {"realtime", "historical", "demo"}:
             stmt = stmt.where(CommercialSale.source_mode == source_mode)
+        else:
+            stmt = stmt.where(CommercialSale.source_mode != "demo")
         if source_provider and source_provider != "all":
             stmt = stmt.where(CommercialSale.source_provider == source_provider)
         if status and status != "all":
@@ -555,7 +583,7 @@ class CommercialReceiptsService:
         unified: list[dict[str, Any]] = []
         seen_refs: set[str] = set()
         if source_mode in {None, "", "historical", "all"}:
-            ds_orders = self._load_dataset_orders(company_id=company_id, identity_snapshot=identity_snapshot)
+            ds_orders = self._load_dataset_orders(company_id=company_id, identity_snapshot=identity_snapshot, user_id=user_id)
             for row in ds_orders:
                 if row["external_sale_id"] not in seen_refs:
                     seen_refs.add(row["external_sale_id"])

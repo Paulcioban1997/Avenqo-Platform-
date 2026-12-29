@@ -59,9 +59,22 @@ class VoiceOnboardingService:
         if "industries" not in values or not values["industries"]:
             values["industries"] = saved_industries
         # CRM owns split shifts, dated exceptions and verification-only schedules.
-        # Never replace these with the legacy Voice weekday-only representation.
+        # Keep ONLY the schedule keys accepted by VoiceBusinessProfileRequest so extra
+        # CRM address metadata (e.g. postal_code) never triggers a ValidationError 500.
         if "weekly" in (company.business_hours or {}) or "date_overrides" in (company.business_hours or {}):
-            values["opening_hours"] = company.business_hours
+            values["opening_hours"] = {
+                k: v
+                for k, v in (company.business_hours or {}).items()
+                if k in {"weekly", "date_overrides", "verification_only"}
+            }
+        elif isinstance(values.get("opening_hours"), dict) and (
+            "weekly" in values["opening_hours"] or "date_overrides" in values["opening_hours"]
+        ):
+            values["opening_hours"] = {
+                k: v
+                for k, v in values["opening_hours"].items()
+                if k in {"weekly", "date_overrides", "verification_only"}
+            }
         values["expected_version"] = saved.get("version", 0)
         if not saved and config:
             values["bookable_service_ids"] = [str(s["crm_service_id"]) for s in config.services or [] if s.get("crm_service_id")]

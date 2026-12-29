@@ -49,6 +49,23 @@ _DASHBOARD_MAX_PREPARED_ROWS = 50_000
 _log = logging.getLogger(__name__)
 
 
+def _release_idle_read_tx(session: Session, company_id: UUID) -> None:
+    """Release an open SQLAlchemy read transaction before heavy disk/CSV parsing.
+
+    Re-applies tenant RLS context cleanly on the next statement so FORCE RLS
+    isolation is preserved without holding a pooled PG connection idle-in-tx.
+    """
+    try:
+        in_tx = getattr(session, "in_transaction", None)
+        if callable(in_tx) and in_tx():
+            # tenant_rls.after_begin restores the saved authenticated context
+            # on the next transaction; do not reopen one just to bind RLS.
+            session.commit()
+    except Exception:
+        # Never swallow a real DB error in subsequent queries; just avoid breaking read cache.
+        _log.debug("idle_read_tx_release_skipped company_id=%s", company_id, exc_info=True)
+
+
 def _safe_float(value: object | None, default: float = 0.0) -> float:
     if value is None:
         return default
@@ -84,6 +101,35 @@ class TenantAnalyticsSnapshot:
     @property
     def currency(self) -> str:
         return self.company.currency_code if self.company is not None else "USD"
+
+    @property
+    def effective_currency(self) -> str:
+        """Return the dataset's unambiguous currency (explicit or country-inferred)
+        without silently relabeling imported USD figures to the company's CAD default."""
+        base = (self.company.currency_code if self.company is not None else "USD") or "USD"
+        if not self.prepared:
+            return base
+        try:
+            from backend.app.services.dynamic_kpi_engine import SemanticDatasetFinancialAnalyzer
+            inferred: set[str] = set()
+            for prep in self.prepared:
+                rows = list(prep.rows)
+                if not rows:
+                    continue
+                cols = list(rows[0].keys())
+                detected = SemanticDatasetFinancialAnalyzer.detect_columns(
+                    cols, rows, existing_canonical=prep.canonical_columns
+                )
+                cur, _conf, prov, _found = SemanticDatasetFinancialAnalyzer.detect_currency(
+                    detected, rows, base
+                )
+                if cur and prov != "company_default_unconfirmed":
+                    inferred.add(cur.upper())
+            if len(inferred) == 1:
+                return next(iter(inferred))
+        except Exception:
+            pass
+        return base
 
     def source_for(
         self,
@@ -669,6 +715,11 @@ class TenantAnalyticsService:
                 else:
                     deferred_dataset_ids.add(dataset.id)
                 continue
+            # The ingestion service owns the versioned prepared-dataset cache.
+            # Do not cache again here: ingestion invalidates its cache on writes.
+            # Release open DB transaction BEFORE reading/parsing heavy CSV/Excel from disk
+            # so PostgreSQL's idle_in_transaction_session_timeout never terminates the request.
+            _release_idle_read_tx(self._session, tenant.company_id)
             try:
                 prep = self._ingestion.get_prepared_dataset(tenant, dataset.id)
                 if prep is None:

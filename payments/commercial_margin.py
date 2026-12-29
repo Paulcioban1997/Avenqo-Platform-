@@ -27,3 +27,33 @@ def credit_pack_cost_cad(credits: int, *, provider_multiplier: Decimal = Decimal
 
 def voice_pack_cost_cad(minutes: int) -> Decimal:
     return (Decimal(minutes) * VOICE_USD_PER_MINUTE * FX_USD_CAD).quantize(Decimal("0.0001"))
+
+
+# Owner-approved targets (2026-12-28), conditional on cost and capacity
+# certification. These are deliberately not runtime entitlements or Stripe
+# prices. Document storage is separate from the dataset import limits.
+CAPACITY_TARGETS = {
+    "base": (None, 6_500, 500, 1),
+    "professional": (None, 25_000, 2_048, 3),
+    "enterprise": (None, 50_000, 3_072, 10),
+}
+MINIMUM_TARGET_MARGIN = Decimal("0.70")
+
+
+def capacity_target_margin(
+    price_cad: Decimal, monthly_credits: int, document_storage_gib: int, *,
+    interval: str = "month", provider_multiplier: Decimal = Decimal("1"),
+) -> Decimal:
+    """Full usage estimate before hosting, support and additional services.
+
+    Annual Stripe fees are applied once to the annual payment. Neither this
+    calculation nor hitting its threshold constitutes an economic certification.
+    """
+    if interval not in {"month", "year"}:
+        raise ValueError("interval must be month or year")
+    months = Decimal(12 if interval == "year" else 1)
+    monthly_direct = (
+        credit_pack_cost_cad(monthly_credits, provider_multiplier=provider_multiplier)
+        + Decimal(document_storage_gib) * OBJECT_STORAGE_USD_PER_GIB * FX_USD_CAD * provider_multiplier
+    )
+    return gross_margin(price_cad, monthly_direct * months)

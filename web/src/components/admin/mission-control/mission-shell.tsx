@@ -42,6 +42,21 @@ function initials(name: string) {
 
 const DAY = 86_400_000;
 
+function commercialNotificationLabel(type: PlatformNotification["event_type"], t: Translate): string {
+  switch (type) {
+    case "company_registered": return t("Entreprise inscrite", "Company registered");
+    case "trial_activated": return t("Essai activé", "Trial activated");
+    case "trial_expired": return t("Essai terminé", "Trial expired");
+    case "payment_succeeded": return t("Paiement réussi", "Payment succeeded");
+    case "payment_failed": return t("Paiement échoué", "Payment failed");
+    case "subscription_renewed": return t("Abonnement renouvelé", "Subscription renewed");
+    case "subscription_cancelled": return t("Abonnement annulé", "Subscription cancelled");
+    case "subscription_changed": return t("Abonnement modifié", "Subscription changed");
+    default: return t("Abonnement créé", "Subscription created");
+  }
+}
+
+
 export function MissionTopbar({
   search,
   onSearch,
@@ -158,8 +173,8 @@ export function MissionTopbar({
             {recent > 0 && <span className="mc-badge" aria-label={`${recent} ${t("nouveaux en 24 h", "new in 24 h")}`}>{recent > 9 ? "9+" : recent}</span>}
           </button>
           {notificationsOpen && (
-            <div className="mc-menu" role="region" aria-label={t("Abonnements récents", "Recent subscriptions")}>
-              <p className="mc-alert-title" style={{ padding: "0.3em 0.5em" }}>{t("Abonnements récents", "Recent subscriptions")}</p>
+            <div className="mc-menu" role="region" aria-label={t("Événements commerciaux récents", "Recent commercial events")}>
+              <p className="mc-alert-title" style={{ padding: "0.3em 0.5em" }}>{t("Événements commerciaux récents", "Recent commercial events")}</p>
               {notificationError && <p role="alert" className="mc-note" style={{ color: "var(--mc-red)", padding: "0 0.5em 0.5em" }}>{notificationError}</p>}
               <div style={{ maxHeight: "20em", overflowY: "auto" }}>
                 {notifications.length === 0 ? (
@@ -171,8 +186,8 @@ export function MissionTopbar({
                     className="mc-menu-item"
                     onClick={() => { setNotificationsOpen(false); onOpenNotification(notification); }}
                   >
-                    <span className="mc-alert-title" style={{ display: "block" }}>{notification.company_name}</span>
-                    <span className="mc-alert-sub">{notification.plan ?? "—"} · {notification.status ?? "—"} · {dateFormat.format(new Date(notification.created_at))}</span>
+                    <span className="mc-alert-title" style={{ display: "block" }}>{notification.company_name} · {commercialNotificationLabel(notification.event_type, t)}</span>
+                    <span className="mc-alert-sub">{notification.livemode === false ? "[TEST] · " : ""}{notification.amount_cents != null && notification.currency ? `${(notification.amount_cents / 100).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${notification.currency} · ` : ""}{notification.plan ?? "—"} · {notification.status ?? "—"} · {dateFormat.format(new Date(notification.created_at))}</span>
                   </button>
                 ))}
               </div>

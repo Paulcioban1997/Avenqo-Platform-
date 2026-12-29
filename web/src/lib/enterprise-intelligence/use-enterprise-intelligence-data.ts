@@ -53,8 +53,14 @@ export function normalizeBreakdown(raw: unknown): BreakdownPayload {
   const body = object(raw);
   const conversion = object(body.conversion);
   const company = object(body.company);
+  const resolvedCurrency =
+    typeof body.currency === "string" && body.currency.trim()
+      ? body.currency
+      : typeof company.currency === "string"
+        ? company.currency
+        : undefined;
   return {
-    currency: typeof company.currency === "string" ? company.currency : undefined,
+    currency: resolvedCurrency,
     regional_split: split(body.regional_split),
     category_split: split(body.category_split),
     conversion: {

@@ -24,6 +24,7 @@ import {
 import type { AppTranslations } from "@/lib/i18n/app-dictionary";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
+import { localizeModuleName } from "@/lib/i18n/status-labels";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch, ApiRequestError } from "@/lib/api-request";
 import { RequestFailure } from "@/components/ui/request-failure";
@@ -316,7 +317,7 @@ export function CRMView({ t: propT, activeSubTab = "overview" }: CRMViewProps) {
           <div className="min-w-0 flex items-center gap-3.5">
             <Image
               src="/brand/avenqo-icon.png"
-              alt={t.crm.title}
+              alt={localizeModuleName("crm", locale)}
               width={42}
               height={42}
               className="rounded-xl object-contain shadow-sm shadow-blue-500/20 shrink-0"
@@ -329,7 +330,7 @@ export function CRMView({ t: propT, activeSubTab = "overview" }: CRMViewProps) {
                 <span className="capitalize">{formattedCurrentDate}</span>
               </div>
               <h1 className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-                {t.crm.title || "CRM AI & Planification Intelligente"}
+                {localizeModuleName("crm", locale)}
               </h1>
             </div>
           </div>
@@ -468,35 +469,44 @@ export function CRMView({ t: propT, activeSubTab = "overview" }: CRMViewProps) {
                     {isFr ? "Ouvrir le calendrier →" : "Open calendar →"}
                   </button>
                 </div>
-                {appointments.length === 0 ? (
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {isFr ? "Aucun rendez-vous planifié." : "No appointments scheduled."}
-                  </p>
-                ) : (
-                  <ul className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                    {appointments.slice(0, 6).map((apt) => (
-                      <li key={apt.id}>
-                        <button
-                          type="button"
-                          onClick={() => handleSelectAppointment(apt)}
-                          className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-lg px-2 transition"
-                        >
-                          <div className="min-w-0">
-                            <p className="font-semibold text-slate-900 dark:text-white truncate">
-                              {apt.client_name || apt.title || (isFr ? "Rendez-vous" : "Appointment")}
-                            </p>
-                            <p className="text-slate-500 dark:text-slate-400 truncate">
-                              {apt.service_name || ""}
-                            </p>
-                          </div>
-                          <span className="shrink-0 font-mono text-[11px] text-slate-600 dark:text-slate-300">
-                            {apt.start_time ? new Date(apt.start_time).toLocaleString(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—"}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                {(() => {
+                  const upcoming = appointments
+                    .filter((apt) => apt.start_time && new Date(apt.start_time).getTime() >= Date.now() - 30 * 60_000)
+                    .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())
+                    .slice(0, 6);
+                  if (upcoming.length === 0) {
+                    return (
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {isFr ? "Aucun rendez-vous à venir." : "No upcoming appointments."}
+                      </p>
+                    );
+                  }
+                  return (
+                    <ul className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                      {upcoming.map((apt) => (
+                        <li key={apt.id}>
+                          <button
+                            type="button"
+                            onClick={() => handleSelectAppointment(apt)}
+                            className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-lg px-2 transition"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-900 dark:text-white truncate">
+                                {apt.client_name || apt.title || (isFr ? "Rendez-vous" : "Appointment")}
+                              </p>
+                              <p className="text-slate-500 dark:text-slate-400 truncate">
+                                {apt.service_name || ""}
+                              </p>
+                            </div>
+                            <span className="shrink-0 font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                              {apt.start_time ? new Date(apt.start_time).toLocaleString(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—"}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  );
+                })()}
               </section>
               <CRMReportsView t={t} />
             </div>

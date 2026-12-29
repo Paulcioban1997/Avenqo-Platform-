@@ -33,12 +33,17 @@ import {
   Compass,
   HardDrive,
   Home,
+  Package,
+  FolderKanban,
+  Factory,
+  ShieldCheck,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { usePersistedPremiumTheme } from "@/lib/themes/use-persisted-premium-theme";
 import { RegionLanguageSelector } from "@/components/region-language-selector";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { dataModeLabel, globalV3Text, officialSpaceLabel } from "@/lib/i18n/global-v3-copy";
+import { localizeModuleName } from "@/lib/i18n/status-labels";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { CommandPalette } from "./command-palette";
 import { AvenqoCopilot } from "./avenqo-copilot";
@@ -56,6 +61,7 @@ import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { getWorkspaceChrome } from "@/lib/i18n/workspace-chrome-copy";
 import { WorkspaceReadinessGate } from "@/components/shell/workspace-readiness-gate";
 import { occupationTitleFromStored } from "@/lib/workspace/company-responsibilities";
+import { orderWorkspaceNavigation, workspacePriorities } from "@/lib/workspace/adaptive-navigation";
 import { IntelligenceModeProvider, dataModeHref, useIntelligenceMode, type DataMode } from "@/lib/intelligence-mode-context";
 import { PlatformConsole } from "@/components/admin/platform-console";
 
@@ -105,6 +111,22 @@ function AppShellContent({ children }: AppShellProps) {
   const session = useSession();
   const currentUser = session.identity?.user ?? null;
   const activeTenant = session.identity?.company.name ?? "";
+  const companyId = session.identity?.company.id ?? "";
+  const userId = currentUser?.id ?? "";
+  const profileScope = JSON.stringify([companyId, userId, currentUser?.job_title, currentUser?.permissions, locale]);
+  const [profileNavigation, setProfileNavigation] = useState<{scope: string; priorities: string[]} | null>(null);
+  useEffect(() => {
+    if (!companyId || !userId) return;
+    let cancelled = false;
+    void apiFetch("/api/v1/workforce/my-workspace").then(async response => {
+      if (!response.ok) return;
+      const payload: unknown = await response.json();
+      if (!cancelled) setProfileNavigation({scope: profileScope, priorities: workspacePriorities(payload, companyId, userId)});
+    }).catch(() => { /* Existing authorized navigation remains available. */ });
+    return () => { cancelled = true; };
+  }, [companyId, userId, profileScope]);
+  const priorities = profileNavigation?.scope === profileScope ? profileNavigation.priorities : [];
+
   const organizations = session.identity?.organizations ?? [];
   const catalog = getApplicationCatalog(locale);
   const [isTenantMenuOpen, setIsTenantMenuOpen] = useState(false);
@@ -135,8 +157,13 @@ function AppShellContent({ children }: AppShellProps) {
   const aiCreditsRemaining = session.credits.remaining;
   const aiCreditsLimit = session.credits.limit;
 
-  const [activeModuleKeys, setActiveModuleKeys] = useState<string[] | null>(null);
-  const [entitlementsStatus, setEntitlementsStatus] = useState<"loading" | "success" | "error">("loading");
+  // Fail closed immediately on a change of employee, tenant or permissions.
+  type EntitlementSnapshot = { scope: string; status: "loading" | "success" | "error"; keys: string[] | null };
+  const [entitlements, setEntitlements] = useState<EntitlementSnapshot | null>(null);
+  const entitlementRequest = useRef(0);
+  const scopedEntitlements = entitlements?.scope === profileScope ? entitlements : null;
+  const activeModuleKeys = scopedEntitlements?.keys ?? null;
+  const entitlementsStatus = scopedEntitlements?.status ?? "loading";
   const [tenantBrand, setTenantBrand] = useState<{
     company_logo_url?: string;
     company_emblem_url?: string;
@@ -148,22 +175,26 @@ function AppShellContent({ children }: AppShellProps) {
   } | null>(null);
 
   const loadModuleEntitlements = useCallback(async () => {
-    setEntitlementsStatus("loading");
+    const request = ++entitlementRequest.current;
+    if (!companyId || !userId) return;
+    const publish = (status: EntitlementSnapshot["status"], keys: string[] | null = null) => {
+      if (request === entitlementRequest.current) setEntitlements({ scope: profileScope, status, keys });
+    };
+    publish("loading");
     try {
       const response = await apiFetch("/api/v1/modules/entitlements");
       if (response.ok) {
         const data = await response.json();
-        if (Array.isArray(data?.active_modules)) {
-          setActiveModuleKeys(data.active_modules);
-          setEntitlementsStatus("success");
+        if (Array.isArray(data?.active_modules) && data.active_modules.every((key: unknown) => typeof key === "string")) {
+          publish("success", data.active_modules);
           return;
         }
       }
-      setEntitlementsStatus("error");
+      publish("error");
     } catch {
-      setEntitlementsStatus("error");
+      publish("error");
     }
-  }, []);
+  }, [companyId, userId, profileScope]);
 
   usePersistedPremiumTheme({
     includeCompanyBranding: true,
@@ -176,7 +207,10 @@ function AppShellContent({ children }: AppShellProps) {
       void loadModuleEntitlements();
     };
     window.addEventListener("avenqo:sources-changed", handleSourceChanged);
-    return () => window.removeEventListener("avenqo:sources-changed", handleSourceChanged);
+    return () => {
+      ++entitlementRequest.current;
+      window.removeEventListener("avenqo:sources-changed", handleSourceChanged);
+    };
   }, [loadModuleEntitlements]);
 
   const handleSwitchTenant = async (org: OrganizationItem) => {
@@ -228,12 +262,16 @@ function AppShellContent({ children }: AppShellProps) {
     { href: "/home", label: globalV3Text(locale, "Accueil", "Home"), icon: Home },
     { href: "/dashboard", label: t.navigation.dashboard, icon: LayoutDashboard, permissions: ["data:read"] },
     { href: "/enterprise-intelligence", label: officialSpaceLabel(locale, "enterprise"), icon: Gem, permissions: ["data:read", "retail:read"] },
-    { href: "/crm", label: t.navigation.crmAi, icon: Network, moduleKey: "crm", permissions: ["crm:appointments:read", "crm:clients:read"] },
-    { href: "/accounting", label: t.navigation.accountingAi, icon: ReceiptText, moduleKey: "accounting", permissions: ["accounting:read"] },
+    { href: "/retail", label: localizeModuleName("retail", locale), icon: ShoppingBag, moduleKey: "retail", permissions: ["retail:read"] },
+    { href: "/crm", label: localizeModuleName("crm", locale), icon: Network, moduleKey: "crm", permissions: ["crm:appointments:read", "crm:clients:read"] },
+    { href: "/accounting", label: localizeModuleName("accounting", locale), icon: ReceiptText, moduleKey: "accounting", permissions: ["accounting:read"] },
+    { href: "/procurement", label: localizeModuleName("procurement", locale), icon: Package, moduleKey: "procurement", permissions: ["procurement:read"] },
+    { href: "/projects", label: localizeModuleName("projects", locale), icon: FolderKanban, moduleKey: "projects", permissions: ["projects:read"] },
+    { href: "/manufacturing", label: localizeModuleName("manufacturing", locale), icon: Factory, moduleKey: "manufacturing", permissions: ["manufacturing:read"] },
   ];
 
   const filterByEntitlements = (item: NavItem) => {
-    if (granted && item.permissions && !item.permissions.some((permission) => granted.includes(permission))) return false;
+    if (item.permissions && !allows(item.permissions)) return false;
     if (!item.moduleKey) return true;
     // 2. Strict backend authorization: only show if backend explicitly returned this module key
     if (entitlementsStatus === "success" && activeModuleKeys) {
@@ -243,11 +281,11 @@ function AppShellContent({ children }: AppShellProps) {
     return false;
   };
 
-  const mainModules = allMainModules.filter(filterByEntitlements);
+  const mainModules = orderWorkspaceNavigation(allMainModules.filter(filterByEntitlements), priorities);
 
   const allAiModules: NavItem[] = [
     { href: "/marketing", label: t.navigation.marketingAi, icon: Megaphone, moduleKey: "marketing", permissions: ["marketing:read"] },
-    { href: "/voice", label: t.navigation.voiceAi, icon: Mic2, moduleKey: "voice", permissions: ["modules:manage"] },
+    { href: "/voice", label: localizeModuleName("voice", locale), icon: Mic2, moduleKey: "voice", permissions: ["modules:manage"] },
     { href: "/hr", label: hrLabel, icon: Users, moduleKey: "hr", permissions: ["data:read"] },
     { href: "/ocr", label: t.navigation.ocrAi, icon: FileScan, moduleKey: "ocr", permissions: ["ai:use"] },
     { href: "/legal", label: chrome.legal, icon: FileScan, moduleKey: "legal", permissions: ["ai:use"] },
@@ -256,19 +294,20 @@ function AppShellContent({ children }: AppShellProps) {
     { href: "/trading", label: globalV3Text(locale, "Trading", "Trading"), icon: LineChart, moduleKey: "trading", permissions: ["trading:read"] },
   ];
 
-  const aiModules = allAiModules.filter(filterByEntitlements);
+  const aiModules = orderWorkspaceNavigation(allAiModules.filter(filterByEntitlements), priorities);
 
-  const platformModules = [
+  const platformModules = orderWorkspaceNavigation([
     { href: "/my-day", label: globalV3Text(locale, "Ma journée", "My Day"), icon: Compass },
     { href: "/documents-storage", label: globalV3Text(locale, "Documents & Données", "Documents & Data"), icon: HardDrive },
     { href: "/workspace/modules", label: chrome.modules, icon: Sparkles, permissions: ["modules:manage"] },
+    { href: "/agents", label: globalV3Text(locale, "Agents autonomes", "Autonomous agents"), icon: ShieldCheck, permissions: ["ai:use"] },
     { href: "/connections", label: t.navigation.connections, icon: Plug, permissions: ["data:manage"] },
     { href: "/employees", label: t.navigation.team, icon: Users },
     { href: "/billing", label: t.navigation.billing, icon: CreditCard, permissions: ["billing:manage"] },
     { href: "/credits", label: locale.startsWith("fr") ? "Utilisation des crédits IA" : "AI credit usage", icon: CreditCard },
     { href: "/settings/contracts", label: chrome.contracts, icon: FileScan, permissions: ["billing:manage"] },
     { href: "/security", label: chrome.security, icon: ShieldAlert, permissions: ["company:manage"] },
-  ].filter((item) => !granted || !item.permissions || item.permissions.some((permission) => granted.includes(permission)));
+  ].filter((item) => !item.permissions || allows(item.permissions)), priorities);
 
   // Global Ctrl+K / Cmd+K listener
   useEffect(() => {
@@ -582,7 +621,6 @@ function AppShellContent({ children }: AppShellProps) {
               <ProfileMenu
                 locale={locale}
                 name={displayName}
-                subtitle={occupationTitleFromStored(currentUser?.job_title || currentUser?.role || chrome.memberFallback, locale)}
                 initials={initials}
                 canSettings={canAdmin}
                 settingsLabel={t.navigation.settings}
@@ -633,6 +671,7 @@ function AppShellContent({ children }: AppShellProps) {
         aria-label={copy.mobileNavAria}
         className="md:hidden fixed bottom-0 inset-x-0 z-30 grid auto-cols-fr grid-flow-col items-stretch gap-0.5 border-t border-(--pw-border) bg-[color-mix(in_srgb,var(--pw-canvas)_92%,transparent)] px-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 backdrop-blur-md"
       >
+        <BottomNavLink href="/home" active={pathname === "/home"} icon={<Home size={18} />} label={globalV3Text(locale, "Accueil", "Home")} />
         {allows(["data:read"]) && (
           <BottomNavLink
             href="/dashboard"
@@ -643,10 +682,10 @@ function AppShellContent({ children }: AppShellProps) {
           />
         )}
         {allows(["data:read", "retail:read"]) ? (
-          <BottomNavLink href="/enterprise-intelligence" active={pathname.startsWith("/enterprise-intelligence") || pathname.startsWith("/retail")} icon={<Gem size={18} />} label={officialSpaceLabel(locale, "enterprise")} />
+          <BottomNavLink href="/enterprise-intelligence" active={pathname.startsWith("/enterprise-intelligence")} icon={<Gem size={18} />} label={officialSpaceLabel(locale, "enterprise")} />
         ) : null}
         {allows(["data:read"]) ? (
-          <BottomNavLink href="/documents-storage" active={pathname.startsWith("/documents-storage") || pathname.startsWith("/data")} icon={<Database size={18} />} label={t.navigation.dataHub} />
+          <BottomNavLink href="/documents-storage" active={pathname.startsWith("/documents-storage") || pathname.startsWith("/data")} icon={<Database size={18} />} label={globalV3Text(locale, "Documents", "Documents")} />
         ) : null}
         {showCopilot && (
           <button
@@ -662,7 +701,7 @@ function AppShellContent({ children }: AppShellProps) {
           </button>
         )}
         {allows(["data:manage"]) && (
-          <BottomNavLink href="/connections" active={pathname.startsWith("/connections")} icon={<Plug size={18} />} label={t.navigation.connections} />
+          <BottomNavLink href="/connections" active={pathname.startsWith("/connections")} icon={<Plug size={18} />} label={globalV3Text(locale, "Réseaux", "Links")} />
         )}
         <button
           type="button"

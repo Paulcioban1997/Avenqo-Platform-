@@ -722,7 +722,7 @@ _SECTOR_KPI_FORMULAS: dict[str, tuple[dict[str, str], ...]] = {
 def build_sector_template(sector_code: str) -> dict[str, Any]:
     """Return a versioned, enriched sector template combining SECTOR_PROFILES + blueprints."""
     from shared.adaptive_business_engine import get_sector_blueprint
-    from shared.company_sectors import COMPANY_SECTORS
+    from shared.company_sectors import COMPANY_SECTORS, company_sector_label
     from shared.company_subsectors import COMPANY_SUBSECTORS
 
     code = (sector_code or "custom").strip().lower()
@@ -735,6 +735,10 @@ def build_sector_template(sector_code: str) -> dict[str, Any]:
         profile = get_sector_profile(sector_meta.engine_sector)
     else:
         profile = SECTOR_PROFILES_BY_ID["other_custom"]
+    # For newly declared sectors without a dedicated sector profile, preserve
+    # the actual canonical identity and the honest planned blueprint. Never
+    # advertise generic Other as the selected activity or invent an integration.
+    is_new_canonical = sector_meta is not None and code != "custom" and resolved_from_code == "other_custom"
     subsectors = [
         {"code": sub.code, "label_fr": sub.labels.get("fr", sub.code), "label_en": sub.labels.get("en", sub.code)}
         for sub in COMPANY_SUBSECTORS
@@ -753,8 +757,8 @@ def build_sector_template(sector_code: str) -> dict[str, Any]:
         "template_id": f"tpl.{code}.{TEMPLATE_ENGINE_VERSION}",
         "version": TEMPLATE_ENGINE_VERSION,
         "sector_code": code,
-        "name_fr": profile.name_fr,
-        "name_en": profile.name_en,
+        "name_fr": company_sector_label(code, "fr") if is_new_canonical else profile.name_fr,
+        "name_en": company_sector_label(code, "en") if is_new_canonical else profile.name_en,
         "description_fr": profile.description_fr,
         "description_en": profile.description_en,
         "icon_name": profile.icon_name,
@@ -769,7 +773,7 @@ def build_sector_template(sector_code: str) -> dict[str, Any]:
         "kpi_definitions": kpis_detailed,
         "verified_connectors": list(bp.connectors),
         "business_documents": list(_SECTOR_DOCUMENTS.get(code, ("Facture commerciale", "Reçu de transaction", "Justificatif interne"))),
-        "automations": list(profile.workflow_templates),
+        "automations": [] if is_new_canonical and profile.id == "other_custom" else list(profile.workflow_templates),
         "ai_context": bp.ai_context,
         "mandatory_human_validations": list(bp.human_validations),
         "constraints_fr": profile.regulatory_constraints_fr,

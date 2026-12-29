@@ -166,7 +166,7 @@ def test_commercial_live_revenue_excludes_test_and_unclassified(stats_db):
     overview = build_platform_overview(db, company_scope="all", now=now)
     assert overview["companies_count"] == 3
     assert overview["company_classifications"] == {
-        "commercial": 1, "test": 1, "demo": 0, "to_verify": 1,
+        "commercial": 1, "test": 1, "demo": 0, "internal": 0, "to_verify": 1,
     }
     assert overview["avenqo_collected_revenue"] == [{"currency": "CAD", "amount_minor": 4999}]
     assert overview["subscription_collections"] == [{"currency": "CAD", "amount_minor": 4999}]
@@ -181,6 +181,43 @@ def test_commercial_live_revenue_excludes_test_and_unclassified(stats_db):
     assert "2500" not in str(overview["avenqo_collected_revenue"])
     assert "900" not in str(overview["avenqo_collected_revenue"])
     assert "private-" not in str(overview)
+
+
+def test_internal_company_is_counted_without_inflating_commercial_live_revenue(stats_db):
+    db, now, ids = stats_db
+    db.add(PlatformCompanyClassification(company_id=ids["unverified"], classification="internal"))
+    db.commit()
+    overview = build_platform_overview(db, company_scope="all", now=now)
+    assert overview["company_classifications"] == {
+        "commercial": 1, "test": 1, "demo": 0, "internal": 1, "to_verify": 0,
+    }
+    assert overview["avenqo_collected_revenue"] == [{"currency": "CAD", "amount_minor": 4999}]
+    assert overview["subscription_collections"] == [{"currency": "CAD", "amount_minor": 4999}]
+    internal = build_platform_overview(db, company_scope="internal", now=now)
+    expected = [{"currency": "CAD", "amount_minor": 900}]
+    assert internal["scoped_companies_count"] == 1
+    assert internal["scoped_collections"]["status"] == "stored"
+    assert internal["scoped_collections"]["collected"] == expected
+    assert internal["scoped_collections"]["collected_by_period"]["month"] == expected
+    assert internal["collections_by_classification"]["internal"]["live_collections"] == expected
+    assert internal["collections_by_classification"]["internal"]["test_mode_collections"] == []
+    assert internal["excluded_provenance"]["to_verify_paid_invoices"] == 0
+    assert internal["avenqo_collected_revenue"] == [{"currency": "CAD", "amount_minor": 4999}]
+    stats = internal["statistics"]["internal_view"]
+    assert stats["classes"] == ["internal"]
+    assert stats["companies"]["total"] == 1
+    assert stats["money"]["cashed_live_non_commercial"] == expected
+    assert stats["money"]["revenue_commercial_live"] == []
+
+
+def test_internal_scope_without_accounts_does_not_fall_back_to_commercial(stats_db):
+    db, now, _ids = stats_db
+    internal = build_platform_overview(db, company_scope="internal", now=now)
+    assert internal["scoped_companies_count"] == 0
+    assert internal["scoped_collections"]["status"] == "unavailable"
+    assert internal["scoped_collections"]["collected"] == []
+    assert internal["collections_by_classification"]["internal"]["status"] == "unavailable"
+    assert internal["avenqo_collected_revenue"] == [{"currency": "CAD", "amount_minor": 4999}]
 
 
 def test_scope_filter_changes_subscription_and_plan_kpis(stats_db):
@@ -291,3 +328,4 @@ def test_pmc_mission_control_company_fields_match_the_ui_allowlist(stats_db):
     forbidden = {"email", "owner_email", "phone", "address", "customers", "documents", "transactions", "invoice_lines"}
     assert not (emitted & forbidden)
     assert "private-" not in str(overview)
+

@@ -1,38 +1,44 @@
+"""Verify all 54 runtime Voice industries across the 44 supported locales."""
 import json
+from pathlib import Path
 
-with open("web/src/lib/i18n/voice-industry-catalogs.generated.json", "r", encoding="utf-8") as f:
-    catalogs = json.load(f)
+ROOT = Path(__file__).resolve().parents[1]
+I18N = ROOT / "web/src/lib/i18n"
 
-print(f"Total locales in generated JSON: {len(catalogs)}")
+legacy = json.loads((I18N / "voice-industry-catalogs.generated.json").read_text(encoding="utf-8"))
+extension = json.loads((I18N / "voice-industry-extensions.generated.json").read_text(encoding="utf-8"))
+taxonomy = json.loads((ROOT / "web/src/lib/sectors/company-sector-taxonomy.generated.json").read_text(encoding="utf-8"))
+expected_ids = {item["code"] for item in taxonomy["sectors"]}
+assert len(expected_ids) == 54
+assert set(legacy) == set(extension["locales"]) == set(taxonomy["locales"])
+assert len(legacy) == 44
 
-en_caps_by_ind = {}
-fr_caps_by_ind = {}
-for ind_id, ind_data in catalogs["en"]["industries"].items():
-    en_caps_by_ind[ind_id] = set(ind_data["suggestedCapabilities"])
-
-for ind_id, ind_data in catalogs["fr"]["industries"].items():
-    fr_caps_by_ind[ind_id] = set(ind_data["suggestedCapabilities"])
+catalogs = {}
+for locale, catalog in legacy.items():
+    extra = extension["locales"][locale]
+    assert not set(catalog["industries"]) & set(extra), locale
+    assert set(extra) == set(extension["profiles"]), locale
+    catalogs[locale] = {**catalog["industries"], **extra}
+    assert set(catalogs[locale]) == expected_ids, locale
 
 leaks = []
-for loc, loc_data in catalogs.items():
-    if loc in ("en", "en-GB", "fr", "fr-FR"):
-        continue
-    for ind_id, ind_data in loc_data["industries"].items():
-        caps = ind_data["suggestedCapabilities"]
-        if not caps:
-            leaks.append((loc, ind_id, "EMPTY"))
+for loc, industries in catalogs.items():
+    for ind_id, item in industries.items():
+        caps = item["suggestedCapabilities"]
+        if not item["name"].strip() or not item["desc"].strip():
+            leaks.append((loc, ind_id, "EMPTY LABEL"))
+        if len(caps) < 3 or len(set(caps)) != len(caps) or not all(c.strip() for c in caps):
+            leaks.append((loc, ind_id, "INCOMPLETE CAPABILITIES"))
+        if loc in ("en", "en-GB", "fr", "fr-FR"):
             continue
-        # Check if caps match English or French exactly
-        en_matches = set(caps) & en_caps_by_ind[ind_id]
-        if en_matches:
-            leaks.append((loc, ind_id, f"EN_LEAK: {en_matches}"))
-        fr_matches = set(caps) & fr_caps_by_ind[ind_id]
-        if fr_matches:
-            leaks.append((loc, ind_id, f"FR_LEAK: {fr_matches}"))
+        for source in ("en", "fr"):
+            matches = set(caps) & set(catalogs[source][ind_id]["suggestedCapabilities"])
+            if matches:
+                leaks.append((loc, ind_id, f"{source.upper()}_LEAK: {matches}"))
 
 if leaks:
-    print(f"FAILED: Found {len(leaks)} capability leaks:")
     for leak in leaks[:20]:
-        print(" ", leak)
-else:
-    print("SUCCESS: Zero English or French capability leaks across all 40 non-EN/FR locales and 30 industries!")
+        print(leak)
+    raise SystemExit(f"FAILED: {len(leaks)} catalog quality failures")
+
+print(f"SUCCESS: 54 industries × 44 locales; no exact FR/EN capability leaks across 40 non-EN/FR locales.")

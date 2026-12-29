@@ -29,9 +29,13 @@ def test_0109_and_0110_extend_the_single_linear_chain():
     config = Config(str(ROOT / "alembic.ini"))
     config.set_main_option("script_location", str(ROOT / "alembic"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["0131_phase91_invitation_resolver_rpc"]
+    assert script.get_heads() == ["0135_master_autonomous_erp_governance"]
     chain = [r.revision for r in script.walk_revisions(base="0108_platform_statistics_provenance", head="heads")]
     assert chain == [
+        "0135_master_autonomous_erp_governance",
+        "0134_master_erp_procurement_projects_manufacturing",
+        "0133_phase93_ai_provider_controls_and_backup_grants",
+        "0132_phase92c_classification_and_ai_circuits",
         "0131_phase91_invitation_resolver_rpc", "0130_phase91_platform_ceo_rpcs_and_test_webhook_rls", "0129_phase9_recovery_workforce_trash_billing_mode",
         "0128_phase84_ai_financial_intelligence_rpc",
         "0127_fix_phase82_force_rls",
@@ -85,7 +89,7 @@ def test_downgrade_is_non_destructive_and_reupgrade_is_idempotent(sqlite_config)
     with engine.connect() as connection:
         assert connection.execute(text("SELECT count(*) FROM platform_health_probes")).scalar_one() == 1
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == (
-            "0131_phase91_invitation_resolver_rpc"
+            "0135_master_autonomous_erp_governance"
         )
 
 

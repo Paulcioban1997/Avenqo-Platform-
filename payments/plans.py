@@ -1,11 +1,12 @@
 """Catalogue des offres d'abonnement Avenqo indépendant de Stripe."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
 from modules.registry import BUSINESS_MODULE_REGISTRY
+from payments.master_catalog import CATALOG_VERSION, OFFERS_BY_CODE
 
 
 class PlanCode(StrEnum):
@@ -62,14 +63,14 @@ ALL_MODULES = frozenset(MODULE_NAMES)
 # Les abonnements déjà liés à Stripe conservent leur barème via price_schedule.
 LEGACY_MONTHLY_PRICE_CAD = {"base": 29.99, "demo": 29.99, "professional": 49.99}
 # Les équivalents internationaux (USD, EUR, GBP, etc.) sont convertis selon les devises des pays respectifs.
-PUBLIC_PLANS: tuple[SubscriptionPlan, ...] = (
+PRE_MASTER_PUBLIC_PLANS: tuple[SubscriptionPlan, ...] = (
     SubscriptionPlan(
         PlanCode.BASE,
         "Base",
         ALL_MODULES,
         max_selectable_modules=2,
         exact_modules_count=2,
-        max_users=3,
+        max_users=None,
         max_sites=1,
         max_voice_agents=1,
         max_concurrent_calls=1,
@@ -84,7 +85,7 @@ PUBLIC_PLANS: tuple[SubscriptionPlan, ...] = (
         ALL_MODULES,
         max_selectable_modules=5,
         exact_modules_count=5,
-        max_users=10,
+        max_users=None,
         max_sites=3,
         max_voice_agents=3,
         max_concurrent_calls=2,
@@ -103,23 +104,26 @@ PUBLIC_PLANS: tuple[SubscriptionPlan, ...] = (
     ),
 )
 
+PRE_MASTER_PLANS_BY_CODE = {plan.code: plan for plan in PRE_MASTER_PUBLIC_PLANS}
+
+def _master_plan(previous: SubscriptionPlan) -> SubscriptionPlan:
+    offer = OFFERS_BY_CODE[previous.code.value]
+    return replace(
+        previous,
+        max_selectable_modules=offer.modules,
+        max_sites=offer.locations,
+        monthly_price_cad=offer.monthly_cad_cents / 100,
+        monthly_price_usd=None,
+        annual_price_cad=offer.annual_cad_cents / 100,
+        monthly_ai_credits=offer.monthly_ai_credits,
+        requires_sales_contact=False,
+    )
+
+PUBLIC_PLANS = tuple(_master_plan(previous) for previous in PRE_MASTER_PUBLIC_PLANS)
+
 INTERNAL_COMPATIBILITY_PLANS: tuple[SubscriptionPlan, ...] = (
     *PUBLIC_PLANS,
-    SubscriptionPlan(
-        PlanCode.DEMO,
-        "Base",
-        ALL_MODULES,
-        max_selectable_modules=2,
-        exact_modules_count=2,
-        max_users=3,
-        max_sites=1,
-        max_voice_agents=1,
-        max_concurrent_calls=1,
-        monthly_price_usd=21.99,
-        monthly_price_cad=39.99,
-        annual_price_cad=399.99,
-        monthly_ai_credits=6_500,
-    ),
+    replace(PUBLIC_PLANS[0], code=PlanCode.DEMO),
     SubscriptionPlan(
         PlanCode.CUSTOM_ENTERPRISE,
         "Custom Enterprise",
@@ -130,6 +134,23 @@ INTERNAL_COMPATIBILITY_PLANS: tuple[SubscriptionPlan, ...] = (
 
 PLANS = PUBLIC_PLANS
 PLANS_BY_CODE = {plan.code: plan for plan in INTERNAL_COMPATIBILITY_PLANS}
+
+
+def plan_for_account(code: PlanCode | str, price_schedule: str | None) -> SubscriptionPlan:
+    """Keep the pre-Master terms for existing accounts, including negotiated Enterprise."""
+    plan = get_plan(code)
+    if price_schedule == CATALOG_VERSION:
+        return plan
+    previous = PRE_MASTER_PLANS_BY_CODE.get(PlanCode.BASE if plan.code == PlanCode.DEMO else plan.code)
+    return replace(previous, code=plan.code) if previous is not None else plan
+
+
+def contractual_monthly_cad(code: PlanCode | str, price_schedule: str | None) -> float | None:
+    plan = plan_for_account(code, price_schedule)
+    if price_schedule == "legacy_2026":
+        return LEGACY_MONTHLY_PRICE_CAD.get(plan.code.value, plan.monthly_price_cad)
+    return plan.monthly_price_cad
+
 
 
 @dataclass(frozen=True, slots=True)
@@ -286,6 +307,8 @@ def platform_catalog_view() -> dict[str, Any]:
     codes à 25 000 crédits, est un complément et ne remplace pas l'inclusion.
     """
 
+    from payments.master_catalog import master_catalog_view
+
     canonical_codes = {pack.code for pack in AI_CREDIT_PACKS}
     canonical_by_identity = {id(pack): pack.code for pack in AI_CREDIT_PACKS}
     return {
@@ -293,6 +316,7 @@ def platform_catalog_view() -> dict[str, Any]:
         "currency": "CAD",
         "read_only": True,
         "business_access": False,
+        "master_candidate": master_catalog_view(),
         "plans": [
             {
                 "code": plan.code.value,

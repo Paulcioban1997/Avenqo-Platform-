@@ -43,14 +43,22 @@ beforeEach(() => {
 });
 
 describe("canonical company sector taxonomy", () => {
-  it("covers the 30 sectors in every one of the 44 locales", () => {
-    expect(COMPANY_SECTORS).toHaveLength(30);
+  it("covers the 54 sectors in every one of the 44 locales", () => {
+    expect(COMPANY_SECTORS).toHaveLength(54);
     expect(COMPANY_SECTOR_LOCALES).toEqual(CANONICAL_LOCALES.map((item) => item.code));
     for (const sector of COMPANY_SECTORS) {
       for (const locale of COMPANY_SECTOR_LOCALES) expect(sector.labels[locale]?.trim()).toBeTruthy();
     }
     for (const locale of COMPANY_SECTOR_LOCALES) {
       expect(Object.values(companySectorCopy(locale)).every((value) => value.trim().length > 0)).toBe(true);
+    }
+  });
+
+  it("uses genuine localized extension labels in signup, not English fallback", () => {
+    expect(companySectorLabel("forestry", "es")).toBe("Silvicultura y madera");
+    expect(companySubsectorOptions("forestry", "ja")[0]?.label).toBe("伐採");
+    for (const locale of COMPANY_SECTOR_LOCALES) {
+      for (const item of companySubsectorOptions("forestry", locale)) expect(item.label.trim()).not.toBe("");
     }
   });
 
@@ -69,7 +77,7 @@ describe("canonical company sector taxonomy", () => {
     expect(companySectorLabel("auto", "fr-CA")).toBe(companySectorLabel("auto", "fr"));
     expect(companySectorLabel("auto", "xx-YY")).toBe(companySectorLabel("auto", "en"));
     const options = companySectorOptions("he");
-    expect(options).toHaveLength(30);
+    expect(options).toHaveLength(54);
     expect(options.at(-1)?.code).toBe("custom");
   });
 
@@ -91,7 +99,7 @@ describe("canonical company sector taxonomy", () => {
     expect(registrationSector(null, "en")).toEqual({ sector_code: "", industry: "" });
   });
 
-  it("nests a closed subsector list under every sector and requires an explicit choice", () => {
+  it("nests a closed subsector list under every sector and accepts an omitted subsector", () => {
     for (const sector of COMPANY_SECTORS) {
       expect(sector.subsectors.length).toBeGreaterThan(0);
       expect(companySubsectorOptions(sector.code, "fr").length).toBe(sector.subsectors.length);
@@ -183,3 +191,4 @@ describe("dashboard empty-state guidance", () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+

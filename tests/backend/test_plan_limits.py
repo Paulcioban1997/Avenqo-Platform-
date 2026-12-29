@@ -90,7 +90,7 @@ def _token(session, user: User) -> str:
 
 @pytest.mark.parametrize(
     "plan,users,sites,agents,calls",
-    [("base", 3, 1, 1, 1), ("demo", 3, 1, 1, 1), ("professional", 10, 3, 3, 2), ("enterprise", None, None, None, None)],
+    [("base", None, 1, 1, 1), ("demo", None, 1, 1, 1), ("professional", None, 3, 3, 2), ("enterprise", None, None, None, None)],
 )
 def test_catalogue_limits_per_plan(db_session, plan, users, sites, agents, calls) -> None:
     company = _company(db_session, plan)
@@ -118,7 +118,7 @@ def test_enterprise_contract_overrides_apply_and_invalid_values_are_ignored(db_s
     ))
     db_session.flush()
     limits = PlanLimitsService(db_session).limits_for(company.id)
-    assert limits.max_users == 40
+    assert limits.max_users is None
     assert limits.max_sites is None
     assert limits.max_voice_agents is None
     assert limits.max_concurrent_calls == 6
@@ -156,22 +156,18 @@ def _create(client, token, role="user"):
     )
 
 
-def test_base_plan_blocks_fourth_active_user_over_api(client, db_session) -> None:
+def test_base_plan_allows_fourth_active_user_over_api(client, db_session) -> None:
     company = _company(db_session, "base")
     owner = _user(db_session, company, UserRole.OWNER)
     token = _token(db_session, owner)
 
     assert _create(client, token).status_code == 201
     assert _create(client, token).status_code == 201
-    blocked = _create(client, token)
-    assert blocked.status_code == 409
-    error = blocked.json()["error"]
-    assert error["code"] == "plan_limit_reached"
-    assert error["details"] == {"limit_key": "max_users", "limit": 3, "plan_code": "base"}
-    assert db_session.query(User).filter(User.company_id == company.id).count() == 3
+    assert _create(client, token).status_code == 201
+    assert db_session.query(User).filter(User.company_id == company.id).count() == 4
 
 
-def test_reactivation_counts_against_the_limit(client, db_session) -> None:
+def test_reactivation_is_not_prevented_by_seat_cap(client, db_session) -> None:
     company = _company(db_session, "base")
     owner = _user(db_session, company, UserRole.OWNER)
     _user(db_session, company)
@@ -184,9 +180,9 @@ def test_reactivation_counts_against_the_limit(client, db_session) -> None:
         headers={"Authorization": f"Bearer {token}"},
         json={"is_active": True},
     )
-    assert response.status_code == 409
+    assert response.status_code == 200
     db_session.refresh(dormant)
-    assert dormant.is_active is False
+    assert dormant.is_active is True
 
 
 def test_limit_is_per_tenant(client, db_session) -> None:
@@ -204,4 +200,43 @@ def test_professional_allows_ten_users(client, db_session) -> None:
     owner = _user(db_session, company, UserRole.OWNER)
     token = _token(db_session, owner)
     statuses = [_create(client, token).status_code for _ in range(10)]
-    assert statuses == [201] * 9 + [409]
+    assert statuses == [201] * 10
+
+
+@pytest.mark.parametrize("plan,capacity", [("base", 10), ("professional", 50), ("enterprise", 200)])
+def test_public_plans_allow_employees_beyond_former_caps(db_session, plan, capacity):
+    """Former seat limits (even stale overrides) never block a public-plan employee."""
+    from backend.app.models.workspace import EmployeeInvitation
+
+    company = _company(db_session, plan)
+    other = _company(db_session, "base")
+    db_session.add(EnterpriseOverride(company_id=company.id, quota_overrides={"max_users": capacity}))
+    owner = _user(db_session, company, UserRole.OWNER)
+    db_session.add(CompanyMembership(user_id=owner.id, company_id=company.id, role=UserRole.OWNER, is_active=True))
+    for _ in range(capacity - 2):
+        _user(db_session, company)
+    _user(db_session, company, active=False)
+    _user(db_session, other)
+    db_session.flush()
+    service = PlanLimitsService(db_session)
+    assert len(service.active_user_ids(company.id)) == capacity - 1
+    service.ensure_user_capacity(company.id)
+    now = datetime.now(timezone.utc)
+    invitation = EmployeeInvitation(
+        company_id=company.id, invited_by_user_id=owner.id,
+        email=f"{uuid4().hex}@example.com", token_hash=uuid4().hex,
+        expires_at=now + timedelta(days=1),
+    )
+    db_session.add(invitation)
+    db_session.flush()
+    assert service.pending_invitation_count(company.id) == 1
+    service.ensure_user_capacity(company.id)
+    _user(db_session, company)
+    _user(db_session, company)
+    db_session.flush()
+    assert len(service.active_user_ids(company.id)) == capacity + 1
+    service.ensure_user_capacity(company.id, adding=0)
+    invitation.revoked_at = now
+    db_session.flush()
+    service.ensure_user_capacity(company.id)
+    assert service.limits_for(other.id).max_users is None

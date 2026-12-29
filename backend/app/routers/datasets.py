@@ -549,6 +549,7 @@ async def upload_company_dataset(
 @router.get("/{dataset_id}/profile", response_model=CompanyDatasetProfileResponse)
 def get_company_dataset_profile(
     dataset_id: UUID,
+    _: CurrentIdentity = Depends(require_dataset_read),
     tenant: TenantContext = Depends(get_tenant_context),
     service: CompanyDatasetIngestionService = Depends(get_company_dataset_ingestion_service),
 ) -> CompanyDatasetProfileResponse:
@@ -623,6 +624,7 @@ def get_company_dataset_profile(
 def submit_company_dataset_mapping(
     dataset_id: UUID,
     payload: MappingOverrideRequest,
+    _: CurrentIdentity = Depends(require_dataset_manage),
     tenant: TenantContext = Depends(get_tenant_context),
     service: CompanyDatasetIngestionService = Depends(get_company_dataset_ingestion_service),
 ) -> MappingOverrideResponse:

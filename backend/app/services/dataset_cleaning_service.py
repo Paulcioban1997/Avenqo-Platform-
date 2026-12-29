@@ -143,15 +143,7 @@ class DatasetCleaningService:
 
         source_provider = metadata.get("source_provider")
         if not source_provider:
-            lower_name = dataset.name.lower()
-            if "woocommerce" in lower_name:
-                source_provider = "WooCommerce Retail Data"
-            elif "shopify" in lower_name:
-                source_provider = "Shopify Retail Data"
-            elif "superstore" in lower_name:
-                source_provider = "Retail Benchmark (Superstore)"
-            else:
-                source_provider = "Import Fichier"
+            source_provider = "Import Fichier"
 
         header = {
             "name": dataset.name,

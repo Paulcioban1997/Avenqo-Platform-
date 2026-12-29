@@ -1,0 +1,23 @@
+# AVENQO Master — Global Intelligence / Transactions & Receipts
+Date 2026-12-29. Same Master lineage after #329, PR #330. User's seven reference screens are **design targets**, not real transaction evidence. No fake transactions, demo data, geographic points, delivery paths, city counts, revenue, or receipts are imported from them.
+
+Existing implementation inspected at #330: `business-global-intelligence.tsx` already uses two exclusive modes, one historical dataset or authorized live connector; EarthGlobe, UrbanSatelliteView, geographic markers and source-specific operations; local clock/season controls; receipt/detail links. `transactions-receipts-workspace.tsx` already has filters, receipt/detail/payment/history inspector, PDF output and original document reference. Preserve these and current RLS/RBAC.
+
+## Changes in this candidate
+- Public selector labels/groups independently corrected and locally verified: 44 locale entries × 249 unique country codes.
+- Prevent unsupported/missing event currency from being relabelled CAD in Global Intelligence SSE frontend and API snapshot. Display actual source currency in locale format; mark unknown currency explicitly. Do not use a billing country or language selection to alter the currency of an existing operation.
+- Operation timestamps in row and selected timeline use the recorded IANA zone, including DST; missing/invalid zone uses UTC explicitly; offset-less source dates stay verbatim rather than guessed.
+- Commercial receipt inspector no longer sums accepted payment amounts across currency units; if differently denominated payments exist, display reconciliation-required notice, no invented balance. The backend ingestion marks paid/partially paid only on confirmed payments in the sale currency. This does not implement automatic FX reconciliation; no change to prior ledger entries. Existing persisted minor unit convention remains unchanged (JPY/KRW/VND/CLP/ISK zero, others two); genuine ISO three-decimal support requires a versioned ingestion/PDF/migration audit, not silently reinterpreting old records.
+- Thermal PDF payment rows now render the payment's currency, matching A4. Local actual PDF generation and text extraction for 58 mm, 80 mm and A4 passed with 10.00 CAD total, 2.00 CAD payment, 9000 JPY payment and no false 90.00 CAD amount.
+- Local strict TypeScript compile of money helper, operational currency/reconciliation and winter/summer timezone assertions, TSX syntax checks and Python compilation passed. DB integration and browser/hosted certification remain pending CI and Sandbox. Do not claim commercial readiness from these tests.
+
+## User's seven visual targets — acceptance gates
+1. Geographic transaction explorer: city popup + side panel + period/type filters; drilldown only through authorized transaction queries, source-linked counts, currency-preserving totals, receipts/payments/deliveries with exact status.
+2. Global transactions globe: source/period/mode, globe focus, usable KPI cards, recent events with location, timestamps, source and explicit data provenance. Historical vs live never mixed; no hard-coded KPI values.
+3. Documents archive: POS and e-commerce source/store/type/time filters; selection export, archived original vs generated white-label copy vs credit note, customer/merchant copy only if supported; authorization at both API and download.
+4. Retail real-time transactions: gross/refunds/net/transaction count from same authorized source/time/confirmed currency; source-scoped event stream, invoices and receipts, no fake connected indicator.
+5. Urban map: existing high-resolution source, world→country→region→city, compass/scale/time/season, geographic pins and actual recorded route only; simulated path clearly labelled if explicitly demo. No geolocation inferred from personal device.
+6. Historical global operations: one selected dataset, period and exact row/coordinate counts; stored source data with no mock dates or currencies.
+7. Live global operations: connected source with authenticated current events only; no connection means honest empty state; demo explicit and segregated; notification-to-map and transaction/receipt detail links preserve source and permissions.
+
+No additional commercial module counted for Global Intelligence. Current engine still enforces event currency matches company reporting currency where FX conversion is not configured; this protection is preserved. Broader multi-currency ingestion, exact FX reconciliation, verified connector positions/delivery routes and all-locale receipt translations need explicit implementation and end-to-end proof. No invented local compliance. No production release.

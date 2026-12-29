@@ -38,7 +38,8 @@ from backend.app.schemas.onboarding import (
     OnboardingSubmitRequest,
 )
 from backend.app.services.company_sector_profile import CompanySectorError, declare_company_sectors
-from shared.company_sectors import is_company_sector_code
+from shared.iana_timezone import validate_iana_timezone
+from shared.company_sectors import is_company_sector_code, validate_custom_sector_name
 from .contract_signature_service import (
     REQUIRED_POST_TRIAL_CONTRACTS,
     REQUIRED_SAAS_CONTRACTS,
@@ -49,7 +50,9 @@ from backend.app.services.module_entitlement_service import (
     ModuleEntitlementService,
 )
 from modules.registry import BUSINESS_MODULES_BY_KEY, BUSINESS_MODULE_REGISTRY
-from payments.plans import PLANS, PLANS_BY_CODE, PlanCode
+from payments.plans import PLANS, plan_for_account
+from payments.master_catalog import CATALOG_VERSION
+from payments.master_local_catalog import country_matches
 from shared.ai_engine.contracts import TenantContext
 from shared.themes.theme_catalog import (
     DEFAULT_THEME_ID,
@@ -88,7 +91,9 @@ class OnboardingService:
         text = str(industry or "").strip()
         code = str(sector_code or "").strip().lower()
         if not is_company_sector_code(code):
-            return
+            raise ValueError("Unknown sector code")
+        if code == "custom":
+            text = validate_custom_sector_name(text)
         try:
             declare_company_sectors(
                 self._session,
@@ -244,7 +249,6 @@ class OnboardingService:
         service.ensure_contracts_for_company(company)
         saas_accepted = service.required_saas_accepted(company.id)
         stripe_confirmed = self._stripe_confirmed_for(company.id)
-        enterprise = str(company.subscription_plan or "").lower() == "enterprise"
         account = self._session.scalar(select(BillingAccount).where(BillingAccount.company_id == company.id))
         now = datetime.now(timezone.utc)
         trial_started_at = account.trial_started_at if account is not None else None
@@ -274,7 +278,10 @@ class OnboardingService:
         post_trial_contracts = service.post_trial_contracts_status(company.id)
         legacy = (not trial_active and not trial_expired) and self._legacy_operating_session(tenant, company)
         selected = draft.get("selected_modules") or list(self._active_module_codes(tenant))
-        enterprise_ready = enterprise and saas_accepted and record.status == OnboardingStatus.COMPLETED
+        from payments.master_catalog import CATALOG_VERSION
+        negotiated_enterprise = (str(company.subscription_plan or "").lower() == "enterprise"
+                                 and (account is None or account.price_schedule != CATALOG_VERSION))
+        enterprise_ready = negotiated_enterprise and saas_accepted and record.status == OnboardingStatus.COMPLETED
         restricted_allowed_paths = [
             "/settings/contracts",
             "/settings",
@@ -283,7 +290,16 @@ class OnboardingService:
             "/data",
         ]
 
-        if invited_member or legacy or (saas_accepted and stripe_confirmed) or enterprise_ready:
+        card_first = bool(account and (account.trial_notifications_json or {}).get("card_first_signup"))
+        if card_first and record.status != OnboardingStatus.COMPLETED:
+            workspace_open = False
+            activation_state = "contracts_pending"
+            next_path = (
+                "/settings/contracts" if not saas_accepted
+                else "/onboarding/complete" if stripe_confirmed
+                else "/onboarding/checkout"
+            )
+        elif invited_member or legacy or (saas_accepted and stripe_confirmed) or enterprise_ready:
             next_path = "/dashboard"
             workspace_open = True
             activation_state = "commercial_active"
@@ -452,10 +468,10 @@ class OnboardingService:
             "sector_code": company.sector_code if company and is_company_sector_code(company.sector_code) else (
                 stored_company_info.get("sector_code") if is_company_sector_code(stored_company_info.get("sector_code")) else None
             ),
-            "subsector_code": company.subsector_code if company and company.subsector_code else stored_company_info.get("subsector_code"),
+            "subsector_code": company.subsector_code if company else stored_company_info.get("subsector_code"),
             "team_size": stored_company_info.get("team_size") or record.team_size or (company.company_size if company else "1-10"),
             "website": stored_company_info.get("website") or (company.website if company else ""),
-            "description": stored_company_info.get("description") or (record.business_goals[0] if record.business_goals else ""),
+            "description": ((company.business_description if company else None) or "") if "description" in stored_company_info else ((company.business_description if company else None) or (record.business_goals[0] if record.business_goals else "")),
             "authorized_rep_first_name": stored_company_info.get("authorized_rep_first_name") or (owner.first_name if owner else ""),
             "authorized_rep_last_name": stored_company_info.get("authorized_rep_last_name") or (owner.last_name if owner else ""),
             "authorized_rep_title": stored_company_info.get("authorized_rep_title") or "Dirigeant",
@@ -514,12 +530,15 @@ class OnboardingService:
         subscription_account = self._session.scalar(
             select(BillingAccount).where(BillingAccount.company_id == tenant.company_id)
         )
+        master_billing = (subscription_account.trial_notifications_json or {}) if subscription_account and subscription_account.price_schedule == CATALOG_VERSION else None
+        locked_billing_country = master_billing.get("master_billing_country") if master_billing is not None else None
+        locked_currency = (master_billing.get("master_billing_currency") or "CAD") if master_billing is not None else None
         subscription_status = subscription_account.status if subscription_account else "inactive"
         stripe_confirmed = self._stripe_confirmed(subscription_account)
 
         # Check completed steps
-        completed_steps = []
-        if company_info.get("commercial_name") and company_info.get("authorized_rep_first_name"):
+        completed_steps = ["account"]
+        if company_info.get("commercial_name") and company_info.get("authorized_rep_first_name") and is_company_sector_code(company_info.get("sector_code")):
             completed_steps.append("company")
         if selected_modules:
             completed_steps.append("modules")
@@ -539,7 +558,7 @@ class OnboardingService:
         if current_step not in ONBOARDING_STEPS_ORDER:
             current_step = "company"
 
-        progress_percent = int((len(completed_steps) / len(ONBOARDING_STEPS_ORDER)) * 100)
+        progress_percent = int((len(completed_steps) / (len(ONBOARDING_STEPS_ORDER) + 1)) * 100)
 
         missing_requirements = []
         if "company" not in completed_steps:
@@ -589,7 +608,8 @@ class OnboardingService:
             subscription={
                 "selected_plan": plan_code,
                 "billing_cycle": draft.get("selected_plan", {}).get("billing_cycle") or "monthly",
-                "currency": draft.get("selected_plan", {}).get("currency") or (company.currency_code if company else "CAD"),
+                "currency": locked_currency or draft.get("selected_plan", {}).get("currency") or (company.currency_code if company else "CAD"),
+                "billing_country": locked_billing_country,
                 "status": subscription_status,
                 "stripe_confirmed": stripe_confirmed,
                 "plans": [
@@ -599,11 +619,12 @@ class OnboardingService:
                         "max_selectable_modules": p.max_selectable_modules,
                         "monthly_price_cad": p.monthly_price_cad,
                         "monthly_price_usd": p.monthly_price_usd,
+                        "annual_price_cad": p.annual_price_cad,
                         "monthly_ai_credits": p.monthly_ai_credits,
                         "max_users": p.max_users,
                         "requires_sales_contact": p.requires_sales_contact,
                     }
-                    for p in PLANS
+                    for p in (plan_for_account(public.code, subscription_account.price_schedule if subscription_account else "current") for public in PLANS)
                 ],
             },
             candidate_themes=get_all_candidate_themes(),
@@ -618,9 +639,20 @@ class OnboardingService:
         draft = dict(record.draft_payload or {})
 
         record.current_step = step_id
+        account = self._session.scalar(select(BillingAccount).where(BillingAccount.company_id == tenant.company_id)) if step_id in {"company", "subscription"} else None
+        master_billing = (account.trial_notifications_json or {}) if account and account.price_schedule == CATALOG_VERSION else None
 
         if step_id == "company":
             company_info = data.get("company_info") or data
+            locked_country = master_billing.get("master_billing_country") if master_billing is not None else None
+            if locked_country and company_info.get("country") and not country_matches(locked_country, str(company_info["country"])):
+                raise ValueError("Billing country cannot be changed during onboarding")
+            if "sector_code" in company_info and not is_company_sector_code(company_info["sector_code"]):
+                raise ValueError("A valid primary sector is required")
+            if "description" in company_info and len(str(company_info["description"] or "").strip()) > 2000:
+                raise ValueError("Business description exceeds 2000 characters")
+            if "timezone" in company_info and company_info["timezone"]:
+                company_info = {**company_info, "timezone": validate_iana_timezone(company_info["timezone"])}
             draft["company_info"] = company_info
             if company:
                 if company_info.get("commercial_name"):
@@ -650,8 +682,8 @@ class OnboardingService:
                     cleaned_team_size = str(company_info["team_size"]).strip()
                     record.team_size = cleaned_team_size
                     company.company_size = cleaned_team_size
-                if company_info.get("description"):
-                    record.business_goals = [str(company_info["description"]).strip()]
+                if "description" in company_info:
+                    company.business_description = str(company_info["description"] or "").strip() or None
 
             # Sync legal profile if rep info provided
             legal_profile = self._session.scalar(
@@ -698,6 +730,11 @@ class OnboardingService:
 
         elif step_id == "subscription":
             sub_data = data.get("subscription") or data
+            if master_billing is not None:
+                currency = str(master_billing.get("master_billing_currency") or "CAD")
+                if sub_data.get("currency") and str(sub_data["currency"]).upper() != currency:
+                    raise ValueError("Billing currency cannot be changed during onboarding")
+                sub_data = {**sub_data, "currency": currency}
             draft["selected_plan"] = sub_data
             if company and sub_data.get("plan_code"):
                 company.subscription_plan = str(sub_data["plan_code"]).lower()
@@ -721,6 +758,9 @@ class OnboardingService:
         selected_modules = draft.get("selected_modules") or []
         plan_code = (draft.get("selected_plan", {}).get("plan_code") or company.subscription_plan or "base").lower()
         legacy = self._legacy_operating_session(tenant, company)
+        account = self._session.scalar(select(BillingAccount).where(BillingAccount.company_id == company.id))
+        if account and (account.trial_notifications_json or {}).get("card_first_signup"):
+            legacy = record.status == OnboardingStatus.COMPLETED and legacy
         contract_service = ContractSignatureService(self._session)
         if not legacy:
             if not contract_service.required_saas_accepted(company.id):
@@ -728,17 +768,31 @@ class OnboardingService:
                     "Les accords SaaS requis doivent être signés avant l'ouverture de l'espace. "
                     "La licence privée n'est pas exigée. L'accord de confidentialité en révision ne se signe pas."
                 )
-            enterprise = str(plan_code).lower() == "enterprise"
-            if not enterprise and not self._stripe_confirmed_for(company.id):
+            from payments.master_catalog import CATALOG_VERSION
+            negotiated_enterprise = (str(plan_code).lower() == "enterprise" and
+                                     (account is None or account.price_schedule != CATALOG_VERSION))
+            if not negotiated_enterprise and not self._stripe_confirmed_for(company.id):
                 raise ValueError("Le paiement n'est enregistré que lorsque Stripe confirme l'abonnement d'essai.")
 
-        # Reconcile modules with plan limit
-        plan_def = PLANS_BY_CODE.get(PlanCode(plan_code)) if plan_code in [p.value for p in PlanCode] else None
-        if plan_def and plan_def.max_selectable_modules:
-            selected_modules = selected_modules[:plan_def.max_selectable_modules]
-
         if not legacy:
-            self.activate_selected_modules(tenant, tuple(selected_modules))
+            entitlements = ModuleEntitlementService(self._session)
+            selected = tuple(dict.fromkeys(selected_modules))
+            plan_def = entitlements.get_company_plan(tenant)
+            limit = entitlements.get_module_limit(tenant)
+            if any(
+                key not in BUSINESS_MODULES_BY_KEY
+                or not BUSINESS_MODULES_BY_KEY[key].is_available
+                or not plan_def.allows_module(key)
+                for key in selected
+            ):
+                raise ValueError("Un module sélectionné n'est pas disponible pour ce forfait.")
+            if limit is not None and len(set(selected) | set(entitlements.get_active_modules(tenant))) > limit:
+                raise ValueError(f"Ce forfait permet au maximum {limit} modules actifs. Ajustez votre sélection.")
+            # Roll back the entire selection if a concurrent activation consumes a slot.
+            with self._session.begin_nested():
+                unavailable = self.activate_selected_modules(tenant, selected)
+                if unavailable:
+                    raise ValueError("Certains modules ne peuvent pas être activés. Ajustez votre sélection.")
 
         # Mark onboarding completed
         record.status = OnboardingStatus.COMPLETED
@@ -751,11 +805,22 @@ class OnboardingService:
         # Start the exact second-accurate 7-day free trial idempotently (ONLY for new non-legacy activations)
         if not legacy:
             from backend.app.services.trial_lifecycle_service import TrialLifecycleService
-            TrialLifecycleService(self._session).activate_trial_idempotent(
+            trial_account = TrialLifecycleService(self._session).activate_trial_idempotent(
                 company.id,
                 plan_code=plan_code,
                 tz_name=company.timezone or "UTC",
             )
+            # Stripe/card-first may already have populated trial_started_at.
+            # Publish the activation only after the existing completion gates.
+            if trial_account.status == "trialing" and trial_account.trial_started_at:
+                from backend.app.services.commercial_event_service import record_commercial_event
+                record_commercial_event(
+                    self._session, company_id=company.id, event_type="trial_activated",
+                    reference=str(trial_account.id), plan=trial_account.plan_code, status="TRIAL_ACTIVE",
+                    interval="year" if draft.get("selected_plan", {}).get("billing_cycle") == "annual" else "month",
+                    effective_at=trial_account.trial_started_at,
+                    ends_at=trial_account.trial_ends_at or trial_account.current_period_end,
+                )
 
         self._session.commit()
 
@@ -845,3 +910,4 @@ class OnboardingService:
         record.draft_payload = draft
         self._session.commit()
         return self.get_tenant_branding(tenant)
+

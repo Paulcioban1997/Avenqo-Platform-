@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { PlatformConsole } from "@/components/admin/platform-console";
+import { monthlyMoneySeries } from "@/components/admin/mission-control/mission-model";
+import type { PlatformStatistics } from "@/components/admin/platform-types";
 import { companySectorLabel } from "@/lib/sectors/company-sectors";
 
 vi.mock("@/lib/i18n/locale-context", () => ({ useLocale: () => ({ locale: "fr" }) }));
@@ -116,8 +118,8 @@ const catalogFixture = {
   read_only: true as const,
   business_access: false as const,
   plans: [
-    { code: "base", name: "Base", monthly_price_cad: 39.99, included_monthly_credits: 6500, max_selectable_modules: 2, max_users: 3, max_sites: 1, max_voice_agents: 1, max_concurrent_calls: 1, requires_sales_contact: false },
-    { code: "professional", name: "Professional", monthly_price_cad: 89.99, included_monthly_credits: 25000, max_selectable_modules: 5, max_users: 10, max_sites: 3, max_voice_agents: 3, max_concurrent_calls: 2, requires_sales_contact: false },
+    { code: "base", name: "Base", monthly_price_cad: 39.99, included_monthly_credits: 6500, max_selectable_modules: 2, max_users: null, max_sites: 1, max_voice_agents: 1, max_concurrent_calls: 1, requires_sales_contact: false },
+    { code: "professional", name: "Professional", monthly_price_cad: 89.99, included_monthly_credits: 25000, max_selectable_modules: 5, max_users: null, max_sites: 3, max_voice_agents: 3, max_concurrent_calls: 2, requires_sales_contact: false },
     { code: "enterprise", name: "Enterprise", monthly_price_cad: 249.99, included_monthly_credits: null, max_selectable_modules: null, max_users: null, max_sites: null, max_voice_agents: null, max_concurrent_calls: null, requires_sales_contact: true },
   ],
   credit_add_ons: [
@@ -205,6 +207,28 @@ it("reloads overview when switching commercial and test cohort filters", async (
     expect.anything(),
   ));
   expect(screen.getByRole("button", { name: "Test" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Interne" }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith(
+    expect.stringContaining("/api/v1/platform/overview?company_scope=internal"),
+    expect.anything(),
+  ));
+  expect(screen.getByRole("button", { name: "Interne" })).toHaveAttribute("aria-pressed", "true");
+});
+
+it("uses only internal collections in the internal trend and never falls back to test or commercial", () => {
+  const row = (commercial: number, nonCommercial: number) => ({
+    month: "2026-12", currency: "CAD", revenue_commercial_live: commercial,
+    revenue_subscriptions: commercial, revenue_credit_packs: 0,
+    cashed_live_non_commercial: nonCommercial, stripe_test_mode: 0, unknown_mode: 0,
+  });
+  const stats = {
+    months: ["2026-12"],
+    views: { commercial: { monthly: [row(4999, 0)] }, test: { monthly: [row(0, 2500)] } },
+    internal_view: { companies: { total: 1 }, monthly: [row(0, 900)] },
+    recurring: { mrr: [] },
+  } as unknown as PlatformStatistics;
+  expect(monthlyMoneySeries(stats, "internal", 1)).toMatchObject({ revenue: [0], testMode: [900] });
+  expect(monthlyMoneySeries({ ...stats, internal_view: undefined }, "internal", 1)).toBeNull();
 });
 
 it("keeps Mission Control and Platform Management in one Super Admin space", async () => {
@@ -233,7 +257,7 @@ it("keeps Mission Control and Platform Management in one Super Admin space", asy
 it("shows the canonical catalog as read-only and labels the 25000 pack as an add-on", async () => {
   vi.stubGlobal("fetch", vi.fn(platformFetch));
   render(<PlatformConsole />);
-  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Entreprises" }));
+  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Facturation SaaS" }));
 
   const catalog = await screen.findByRole("region", { name: "Catalogue commercial" });
   const plans = await within(catalog).findByRole("table", { name: "Forfaits mensuels" });
@@ -247,6 +271,7 @@ it("shows the canonical catalog as read-only and labels the 25000 pack as an add
   expect(normalizeSpaces(professional.textContent)).toContain("89,99 CAD");
   expect(normalizeSpaces(professional.textContent)).toContain("25 000");
   expect(enterprise).toHaveTextContent("249,99");
+  for (const plan of [base, professional, enterprise]) expect(plan).toHaveTextContent("Illimités");
   expect(enterprise.textContent).toContain("CAD");
   const currentPack = within(addons).getByRole("row", { name: /credits_25000/ });
   const legacyPack = within(addons).getByRole("row", { name: /professional_25000/ });
@@ -272,7 +297,7 @@ it("refuses a catalog that still presents 20000 as the Professional monthly incl
       : overview,
   )));
   render(<PlatformConsole />);
-  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Entreprises" }));
+  fireEvent.click(within(await screen.findByRole("navigation", { name: "Navigation plateforme" })).getByRole("button", { name: "Facturation SaaS" }));
 
   const catalog = await screen.findByRole("region", { name: "Catalogue commercial" });
   expect(await within(catalog).findByRole("alert")).toHaveTextContent("ne correspond pas");
@@ -521,7 +546,9 @@ it("shows a popup for a newly persisted subscription and keeps its history", asy
   expect(toast).toHaveTextContent("Nouvel abonnement");
   expect(toast).toHaveTextContent("Synthetic Alpha");
   fireEvent.click(screen.getByRole("button", { name: "Historique des notifications" }));
-  expect(screen.getByText("Abonnements récents")).toBeInTheDocument();
+  const history = screen.getByRole("region", { name: "Événements commerciaux récents" });
+  expect(within(history).getByText("Événements commerciaux récents")).toBeInTheDocument();
+  expect(within(history).getByRole("button", { name: /Synthetic Alpha.*Abonnement créé/ })).toBeInTheDocument();
 });
 
 interface PlatformNotificationFixture {

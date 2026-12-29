@@ -12,6 +12,27 @@ from sqlalchemy.orm import Session
 
 from backend.app.ai.llm.exceptions import AIProvidersUnavailableError, LLMProviderError
 from backend.app.models import MediaGeneration, User
+from backend.app.models.base import UserRole
+from backend.app.core.permission_grants import effective_permissions
+
+
+# Existing String(32) column retains the origin with a bounded, server-derived
+# namespace. Unattributed legacy rows are preserved, but never guessed into a
+# module's history (both modules formerly wrote the same kinds).
+_GENERATION_KINDS = {
+    "marketing": frozenset({"marketing_text", "campaign", "email", "email_campaign", "social_post", "text"}),
+    "media": frozenset({"marketing_text", "social_post", "email_campaign", "email", "product_description", "text"}),
+}
+
+
+def scoped_generation_kind(module: str, kind: str, *, grounded: bool = False) -> str:
+    if kind not in _GENERATION_KINDS.get(module, frozenset()):
+        raise ValueError("Type de génération non autorisé pour ce module")
+    return f"{module}:g:{kind}" if grounded and module == "marketing" else f"{module}:{kind}"
+
+
+def generation_kind(stored_kind: str) -> str:
+    return stored_kind.rsplit(":", 1)[-1]
 
 
 class MediaUnavailableError(RuntimeError):
@@ -72,7 +93,9 @@ class MediaGenerationService:
         self._session = session
         self._llm = llm
 
-    def generate(self, actor: User, prompt: str, kind: str = "marketing_text", *, period_key: str = "all", date_from: date | None = None, date_to: date | None = None) -> MediaGeneration:
+    def generate(self, actor: User, prompt: str, kind: str = "marketing_text", *, module: str, period_key: str = "all", date_from: date | None = None, date_to: date | None = None) -> MediaGeneration:
+        grounded = module == "marketing" and actor.role == UserRole.OWNER and "data:read" in effective_permissions(actor)
+        stored_kind = scoped_generation_kind(module, kind, grounded=grounded)
         cleaned = prompt.strip()
         if len(cleaned) < 8:
             raise ValueError("La consigne est trop courte")
@@ -82,21 +105,26 @@ class MediaGenerationService:
                 "Aucun fournisseur IA n'est configuré pour Media AI. "
                 "Aucune campagne n'a été inventée."
             )
-        from shared.ai_engine.contracts import TenantContext
-        from backend.app.services.tenant_customers_service import InvalidCustomerQuery
-        try:
-            analysis = resolve_media_analytics(self._session).build(
-                TenantContext(company_id=actor.company_id, user_id=actor.id),
-                period_key=period_key, date_from=date_from, date_to=date_to, page_size=1)
-        except InvalidCustomerQuery as exc:
-            raise ValueError("Période d’analyse invalide") from exc
-        except Exception as exc:
-            raise MediaUnavailableError("Les données de l’entreprise ne sont pas disponibles. Aucun texte n’a été généré.") from exc
-        context = json.dumps({"available": analysis["available"], "source": analysis.get("source_context", {}),
-            "period": period_key, "date_from": str(date_from) if date_from else None,
-            "date_to": str(date_to) if date_to else None, "summary": analysis.get("summary"),
-            "segments": analysis.get("segments", [])[:25], "currency": analysis.get("currency")}, ensure_ascii=False)
-        request_id = f"media:{actor.company_id}:{uuid.uuid4()}"
+        # Only the owner with explicit data-read permission may use tenant-wide
+        # aggregates. No reliable site-level aggregate filter exists here yet.
+        # All other users and the content module receive prompt-only drafting.
+        context = json.dumps({"available": False}, ensure_ascii=False)
+        if grounded:
+            from shared.ai_engine.contracts import TenantContext
+            from backend.app.services.tenant_customers_service import InvalidCustomerQuery
+            try:
+                analysis = resolve_media_analytics(self._session).build(
+                    TenantContext(company_id=actor.company_id, user_id=actor.id),
+                    period_key=period_key, date_from=date_from, date_to=date_to, page_size=1)
+            except InvalidCustomerQuery as exc:
+                raise ValueError("Période d’analyse invalide") from exc
+            except Exception as exc:
+                raise MediaUnavailableError("Les données de l’entreprise ne sont pas disponibles. Aucun texte n’a été généré.") from exc
+            context = json.dumps({"available": analysis["available"], "source": analysis.get("source_context", {}),
+                "period": period_key, "date_from": str(date_from) if date_from else None,
+                "date_to": str(date_to) if date_to else None, "summary": analysis.get("summary"),
+                "segments": analysis.get("segments", [])[:25], "currency": analysis.get("currency")}, ensure_ascii=False)
+        request_id = f"{module}:{actor.company_id}:{uuid.uuid4()}"
         credits_used = 0
         usage = None
         reserved = False
@@ -150,7 +178,7 @@ class MediaGenerationService:
         row = MediaGeneration(
             company_id=actor.company_id,
             created_by_user_id=actor.id,
-            kind=kind if kind in {"marketing_text", "campaign", "email", "product_description", "text"} else "text",
+            kind=stored_kind,
             prompt=cleaned,
             output_text=output,
             status="completed",
@@ -161,11 +189,16 @@ class MediaGenerationService:
         self._session.commit()
         return row
 
-    def history(self, actor: User) -> list[MediaGeneration]:
+    def history(self, actor: User, *, module: str) -> list[MediaGeneration]:
+        kinds = tuple(scoped_generation_kind(module, kind) for kind in _GENERATION_KINDS.get(module, frozenset()))
+        if module == "marketing" and actor.role == UserRole.OWNER and "data:read" in effective_permissions(actor):
+            kinds += tuple(scoped_generation_kind(module, kind, grounded=True) for kind in _GENERATION_KINDS["marketing"])
         return list(
             self._session.scalars(
                 select(MediaGeneration)
-                .where(MediaGeneration.company_id == actor.company_id)
+                .where(MediaGeneration.company_id == actor.company_id,
+                       MediaGeneration.created_by_user_id == actor.id,
+                       MediaGeneration.kind.in_(kinds))
                 .order_by(MediaGeneration.created_at.desc())
             )
         )

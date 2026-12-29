@@ -6,13 +6,14 @@ import { SidebarCredits } from "@/components/premium/workspace-chrome";
 
 describe("Phase 6.1 / Phase 7 Wave 1 commercial parity & storage", () => {
   it("exposes unified Enterprise monthly/annual pricing and storage limits", () => {
-    expect(COMMERCIAL_PREVIEW.enterprise.monthly).toBe(249.99);
-    expect(COMMERCIAL_PREVIEW.enterprise.annual).toBe(2499.99);
-    expect(COMMERCIAL_PREVIEW.base.maxUsers).toBe(3);
-    expect(COMMERCIAL_PREVIEW.professional.maxUsers).toBe(10);
-    expect(COMMERCIAL_PREVIEW.base.storageLabelFr).toContain("500 Go");
-    expect(COMMERCIAL_PREVIEW.professional.storageLabelFr).toContain("2 To");
-    expect(COMMERCIAL_PREVIEW.enterprise.storageLabelFr).toContain("100 To");
+    expect(COMMERCIAL_PREVIEW.enterprise.monthly).toBe(449.99);
+    expect(COMMERCIAL_PREVIEW.enterprise.annual).toBe(4799.99);
+    expect(COMMERCIAL_PREVIEW.base.maxUsers).toBeNull();
+    expect(COMMERCIAL_PREVIEW.professional.maxUsers).toBeNull();
+    expect(COMMERCIAL_PREVIEW.enterprise.maxUsers).toBeNull();
+    expect(COMMERCIAL_PREVIEW.base.storageLabelFr).toContain("100 Go");
+    expect(COMMERCIAL_PREVIEW.professional.storageLabelFr).toContain("300 Go");
+    expect(COMMERCIAL_PREVIEW.enterprise.storageLabelFr).toContain("1 To");
   });
 
   it("formats commercial byte units in Mo/Go/To (FR) and MB/GB/TB (EN)", () => {
@@ -40,6 +41,7 @@ describe("Phase 6.1 / Phase 7 Wave 1 commercial parity & storage", () => {
       />,
     );
     expect(screen.getByTestId("sidebar-credits").textContent).toContain("100%");
+    expect(screen.getByTestId("sidebar-credits").querySelector("circle")).toBeNull();
     expect(screen.getByTestId("sidebar-extra-credits").textContent).toContain("1");
     expect(screen.getByTestId("sidebar-extra-credits").textContent).toContain("500");
   });

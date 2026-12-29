@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from uuid import UUID
+from shared.iana_timezone import validate_iana_timezone
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
@@ -51,6 +52,7 @@ class RegisterRequest(BaseModel):
     secondary_sector_codes: list[str] = Field(default_factory=list, max_length=4)
     website: str | None = Field(default=None, max_length=255)
     public_description: str | None = Field(default=None, max_length=500)
+    business_description: str | None = Field(default=None, max_length=2000)
     region: str = Field(default="North America", min_length=2, max_length=100)
     company_size: str = Field(default="1-10", min_length=1, max_length=50)
     trade_name: str | None = Field(default=None, max_length=255)
@@ -61,6 +63,7 @@ class RegisterRequest(BaseModel):
     trial_terms_accepted: bool = Field(default=True)
     preferred_language: str = Field(default="fr", min_length=2, max_length=10)
     currency_code: str | None = Field(default=None, min_length=3, max_length=3)
+    billing_country: str | None = Field(default=None, pattern="^[A-Z]{2}$")
     billing_email: EmailStr | None = None
     job_title: str = Field(default="Owner", min_length=1, max_length=120)
     phone: str | None = Field(default=None, max_length=32)
@@ -73,6 +76,11 @@ class RegisterRequest(BaseModel):
     # Phase 8.2: 18+ default eligibility confirmation (minimal data: optional birth_year only)
     is_adult_18_plus: bool = Field(default=True)
     birth_year: int | None = Field(default=None, ge=1900, le=2100)
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        return validate_iana_timezone(value)
 
     @field_validator("company_logo_data_url", mode="before")
     @classmethod
@@ -126,7 +134,10 @@ class RegisterRequest(BaseModel):
     @model_validator(mode="after")
     def validate_subsector_belongs_to_sector(self) -> RegisterRequest:
         from shared.company_subsectors import is_company_subsector_code
+        from shared.company_sectors import validate_custom_sector_name
 
+        if self.sector_code == "custom":
+            self.industry = validate_custom_sector_name(self.industry)
         if self.subsector_code and self.sector_code and not is_company_subsector_code(self.subsector_code, self.sector_code):
             raise ValueError("Subsector does not belong to the selected sector")
         return self
@@ -295,3 +306,4 @@ class MessageResponse(BaseModel):
     # Frontend must not claim an email was sent when SMTP isn't configured
     # (LoggingAccountNotifier only logs locally, never delivers).
     email_delivery_configured: bool = False
+

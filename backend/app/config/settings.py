@@ -205,6 +205,8 @@ class Settings(BaseSettings):
     ai_monthly_budget_cad: Decimal | None = Field(default=None, gt=0, alias="AI_MONTHLY_BUDGET_CAD")
     anthropic_model: str = Field(default="claude-sonnet-4-6", alias="ANTHROPIC_MODEL")
     gemini_model: str = Field(default="gemini-3.5-flash-lite", alias="GEMINI_MODEL")
+    xai_model: str = Field(default="grok-4.3", alias="XAI_MODEL")
+    xai_base_url: str = Field(default="https://api.x.ai/v1", alias="XAI_BASE_URL")
     vertex_enabled: bool = Field(default=False, alias="VERTEX_ENABLED")
     vertex_project: str = Field(default="", alias="VERTEX_PROJECT")
     vertex_location: str = Field(default="", alias="VERTEX_LOCATION")
@@ -216,6 +218,7 @@ class Settings(BaseSettings):
     openai_api_key: str | None = Field(default=None, alias="OPENAI_API_KEY")
     anthropic_api_key: str | None = Field(default=None, alias="ANTHROPIC_API_KEY")
     google_ai_api_key: str | None = Field(default=None, alias="GOOGLE_AI_API_KEY")
+    xai_api_key: str | None = Field(default=None, alias="XAI_API_KEY")
     auth_access_minutes: int = Field(default=15, alias="AUTH_ACCESS_MINUTES")
     auth_refresh_days: int = Field(default=30, alias="AUTH_REFRESH_DAYS")
     auth_jwt_secret: str = Field(
@@ -300,6 +303,15 @@ class Settings(BaseSettings):
     stripe_prices_by_currency: Annotated[dict[str, dict[str, str]], NoDecode] = Field(
         default_factory=dict,
         alias="STRIPE_PRICES_BY_CURRENCY",
+    )
+    # Six owner-approved CAD prices. Keep old price variables for historical
+    # subscriptions, reconciliation, and pre-Master checkout attempts.
+    stripe_master_plan_prices: Annotated[dict[str, str], NoDecode] = Field(
+        default_factory=dict, alias="STRIPE_MASTER_PLAN_PRICES",
+    )
+    # Explicit immutable foreign-currency Master prices, disabled unless configured.
+    stripe_master_local_plan_prices: Annotated[dict[str, dict[str, dict[str, str | int]]], NoDecode] = Field(
+        default_factory=dict, alias="STRIPE_MASTER_LOCAL_PLAN_PRICES",
     )
     # Historical Stripe prices are recognized on incoming webhooks only.
     # They must never be selected by a new checkout.
@@ -491,6 +503,8 @@ class Settings(BaseSettings):
     ai_quota_limits: dict[str, dict[str, int]] = Field(default_factory=dict, alias="AI_QUOTA_LIMITS")
     # Essai gratuit de 7 jours (configurable, sans affecter les clients existants).
     trial_duration_days: int = Field(default=7, ge=1, le=30, alias="TRIAL_DURATION_DAYS")
+    # Isolated opt-in candidate; never enable in LIVE or change existing tenants.
+    sandbox_card_first_signup_enabled: bool = Field(default=False, alias="SANDBOX_CARD_FIRST_SIGNUP_ENABLED")
     trial_ai_credits_base: int = Field(default=1500, ge=0, le=50000, alias="TRIAL_AI_CREDITS_BASE")
     trial_ai_credits_professional: int = Field(default=5000, ge=0, le=100000, alias="TRIAL_AI_CREDITS_PROFESSIONAL")
     # Politique de fraîcheur des modèles/prédictions (Phase 31.1) : défaut TECHNIQUE
@@ -586,8 +600,8 @@ class Settings(BaseSettings):
         default=5, ge=1, alias="RATE_LIMIT_SIGNING_CHALLENGE_PER_MINUTE"
     )
     rate_limit_default_per_minute: int = Field(default=120, ge=1, alias="RATE_LIMIT_DEFAULT_PER_MINUTE")
-    db_pool_size: int = Field(default=10, ge=1, le=100, alias="AVENQO_DB_POOL_SIZE")
-    db_max_overflow: int = Field(default=20, ge=0, le=100, alias="AVENQO_DB_MAX_OVERFLOW")
+    db_pool_size: int = Field(default=6, ge=1, le=100, alias="AVENQO_DB_POOL_SIZE")
+    db_max_overflow: int = Field(default=12, ge=0, le=100, alias="AVENQO_DB_MAX_OVERFLOW")
     db_pool_timeout: float = Field(default=5.0, ge=1.0, le=60.0, alias="AVENQO_DB_POOL_TIMEOUT")
     # statement_timeout applies only to running SQL, not to LLM HTTP awaits.
     # After Central AI releases the pooled connection, a slow model cannot trip it.
@@ -664,6 +678,28 @@ class Settings(BaseSettings):
             return parsed if isinstance(parsed, dict) else {}
         return {}
 
+    @field_validator("stripe_master_plan_prices", mode="before")
+    @classmethod
+    def parse_stripe_master_plan_prices(cls, value: object) -> object:
+        if value in (None, "", {}):
+            return {}
+        if isinstance(value, str):
+            value = json.loads(value)
+        if value == {}:
+            return {}
+        keys = {f"{plan}:{interval}" for plan in ("base", "professional", "enterprise") for interval in ("month", "year")}
+        if not isinstance(value, dict) or set(value) != keys or len(set(value.values())) != len(keys):
+            raise ValueError("STRIPE_MASTER_PLAN_PRICES requires six distinct plan/interval prices")
+        if any(not isinstance(price_id, str) or not price_id.startswith("price_") for price_id in value.values()):
+            raise ValueError("Invalid Master Stripe price ID")
+        return value
+
+    @field_validator("stripe_master_local_plan_prices", mode="before")
+    @classmethod
+    def validate_local_plan_prices(cls, value: object) -> object:
+        from payments.master_local_catalog import parse_local_tariffs
+        return parse_local_tariffs(value)
+
     @field_validator("stripe_legacy_plan_prices", mode="before")
     @classmethod
     def parse_stripe_legacy_plan_prices(cls, value: object) -> object:
@@ -704,7 +740,7 @@ class Settings(BaseSettings):
             return [item.strip() for item in stripped.split(",") if item.strip()]
         return value
 
-    @field_validator("openai_api_key", "anthropic_api_key", "google_ai_api_key", mode="before")
+    @field_validator("openai_api_key", "anthropic_api_key", "google_ai_api_key", "xai_api_key", mode="before")
     @classmethod
     def normalize_ai_api_key(cls, value: object) -> object:
         # A copied trailing newline makes HTTP authorization headers invalid.
@@ -716,6 +752,7 @@ class Settings(BaseSettings):
         "email_api_key", "smtp_host", "smtp_username", "smtp_password",
         "stripe_secret_key", "stripe_webhook_secret", "stripe_price_base",
         "stripe_price_demo", "stripe_price_professional", "stripe_price_enterprise",
+        "stripe_price_base_annual", "stripe_price_professional_annual", "stripe_price_enterprise_annual",
         "stripe_price_credit_demo", "stripe_price_credit_professional",
         "stripe_price_credit_6500", "stripe_price_credit_25000",
         "stripe_price_credit_65000",
@@ -779,6 +816,16 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_auth(self) -> "Settings":
         env = self.environment.lower()
+        local_ids = {str(entry["price_id"]) for offers in self.stripe_master_local_plan_prices.values() for entry in offers.values()}
+        if local_ids and (not self.stripe_master_plan_prices or local_ids.intersection(self.stripe_master_plan_prices.values()) or local_ids.intersection(self.stripe_legacy_plan_prices)):
+            raise ValueError("Local Master prices require distinct, configured CAD anchor prices and cannot reuse legacy prices")
+        if self.sandbox_card_first_signup_enabled and (
+            env != "sandbox"
+            or not (self.stripe_secret_key or "").startswith("sk_test_")
+            or not (self.stripe_webhook_secret or "").strip()
+            or self.trial_duration_days != 7
+        ):
+            raise ValueError("Card-first signup requires Sandbox, Stripe Test, a webhook secret and seven trial days")
         if env in {"production", "prod"}:
             missing: list[str] = []
             if not self.database_url.strip() or self.database_url == "sqlite:///./var/avenqo.db":
@@ -1008,6 +1055,15 @@ class Settings(BaseSettings):
         return self.app_name
 
     def stripe_price_id(self, plan_code: str, currency_code: str | None = None, interval: str = "month") -> str | None:
+        # Enterprise is CAD-only until other currency tariffs are explicitly approved.
+        # Mapping a price does not itself bypass the sales-contact entitlement gate.
+        if plan_code.strip().lower() == "enterprise":
+            if (currency_code or "CAD").strip().upper() != "CAD":
+                return None
+            return {
+                "month": self.stripe_price_enterprise,
+                "year": self.stripe_price_enterprise_annual,
+            }.get(interval)
         if interval == "year":
             normalized_plan = plan_code.strip().lower()
             if normalized_plan == "demo":
@@ -1036,7 +1092,23 @@ class Settings(BaseSettings):
             "professional": self.stripe_price_professional,
         }.get(normalized_plan)
 
+    def stripe_master_price_id(self, plan_code: str, interval: str, currency: str = "CAD") -> str | None:
+        code = "base" if plan_code.strip().lower() == "demo" else plan_code.strip().lower()
+        if currency == "CAD":
+            return self.stripe_master_plan_prices.get(f"{code}:{interval}")
+        entry = self.stripe_master_local_plan_prices.get(currency, {}).get(f"{code}:{interval}")
+        return str(entry["price_id"]) if entry else None
+
+    def stripe_master_plan_code(self, price_id: str) -> str | None:
+        cad = next((key.split(":", 1)[0] for key, value in self.stripe_master_plan_prices.items() if value == price_id), None)
+        if cad is not None:
+            return cad
+        return next((key.split(":", 1)[0] for offers in self.stripe_master_local_plan_prices.values() for key, entry in offers.items() if entry["price_id"] == price_id), None)
+
     def stripe_plan_code(self, price_id: str) -> str | None:
+        master = self.stripe_master_plan_code(price_id)
+        if master is not None:
+            return master
         base_price = self.stripe_price_base or self.stripe_price_demo
         prices = {
             base_price: "base",
@@ -1044,6 +1116,8 @@ class Settings(BaseSettings):
             self.stripe_price_professional: "professional",
             self.stripe_price_base_annual: "base",
             self.stripe_price_professional_annual: "professional",
+            self.stripe_price_enterprise: "enterprise",
+            self.stripe_price_enterprise_annual: "enterprise",
         }
         for plans in self.stripe_prices_by_currency.values():
             for plan_code, configured_price_id in plans.items():

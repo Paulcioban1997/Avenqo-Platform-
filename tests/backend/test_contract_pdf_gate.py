@@ -26,7 +26,7 @@ from backend.app.services.contract_signature_service import (
 from backend.app.services.onboarding_service import OnboardingService
 from backend.app.services.signing_challenge_service import SigningChallengeService
 from fastapi import HTTPException
-from payments.plans import PLANS_BY_CODE, PlanCode
+from payments.plans import PlanCode, get_plan, plan_for_account
 from shared.ai_engine.contracts import TenantContext
 
 
@@ -253,8 +253,10 @@ def test_invalid_expired_and_reused_codes_do_not_sign(db_session, tmp_path):
 
 
 def test_private_license_is_not_required_and_prices_stay_put(db_session, tmp_path):
-    assert PLANS_BY_CODE[PlanCode.BASE].monthly_price_cad == 39.99
-    assert PLANS_BY_CODE[PlanCode.PROFESSIONAL].monthly_price_cad == 89.99
+    assert plan_for_account(PlanCode.BASE, "current").monthly_price_cad == 39.99
+    assert plan_for_account(PlanCode.PROFESSIONAL, "current").monthly_price_cad == 89.99
+    assert get_plan(PlanCode.BASE).monthly_price_cad == 69.99
+    assert get_plan(PlanCode.PROFESSIONAL).monthly_price_cad == 199.99
     company = _company(db_session, plan="base")
     owner = _user(db_session, company)
     service = ContractSignatureService(db_session, settings=_settings(tmp_path))

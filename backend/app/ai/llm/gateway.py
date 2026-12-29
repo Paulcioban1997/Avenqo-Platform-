@@ -155,15 +155,59 @@ class AvenqoAIGateway(LLMProvider):
             self._routing_context.reset(token)
 
     def _ordered_providers(self, operation: str) -> list[LLMProvider]:
+        from backend.app.ai.llm.provider_controls import get_provider_controls
+
         context = self._routing_context.get() or LLMRoutingContext(
             requires_tool_calling=operation == "generate_with_tools",
         )
         if operation == "generate_with_tools" and not context.requires_tool_calling:
             context = replace(context, requires_tool_calling=True)
+
+        controls = get_provider_controls()
+        enabled_providers: list[LLMProvider] = []
+        for provider in self._providers:
+            if not controls.is_enabled(provider.name):
+                logger.info(
+                    "ai_gateway_provider_disabled_by_governance provider=%s operation=%s",
+                    provider.name,
+                    operation,
+                )
+                continue
+            approved = controls.approved_models(provider.name)
+            model_id = self._candidate_id(provider).partition(":")[2]
+            if approved and model_id and model_id not in approved:
+                logger.info(
+                    "ai_gateway_model_excluded_by_governance provider=%s model=%s operation=%s",
+                    provider.name,
+                    model_id,
+                    operation,
+                )
+                continue
+            enabled_providers.append(provider)
+
+        if not enabled_providers:
+            logger.warning("ai_gateway_no_enabled_providers operation=%s", operation)
+            return []
+
+        custom_priority = controls.has_custom_priority()
         if self._router is None:
-            return list(self._providers)
-        decision = self._router.decide(self._providers, context)
+            if not custom_priority:
+                return enabled_providers
+            return sorted(enabled_providers, key=lambda p: controls.priority_rank(p.name))
+
+        decision = self._router.decide(enabled_providers, context)
         self._last_router_decision = decision
+        ranked = self._router.rank(enabled_providers, context)
+        # The Smart Router (quality/cost/latency/health) stays authoritative by
+        # default. An explicit Super Admin priority override reorders providers
+        # while preserving router order within equal ranks.
+        ranked_with_gov = ranked if not custom_priority else [
+            provider
+            for _, provider in sorted(
+                enumerate(ranked),
+                key=lambda item: (controls.priority_rank(item[1].name), item[0]),
+            )
+        ]
         logger.info(
             "ai_router_decision operation=%s selected_provider=%s selected_model=%s reason=%s candidates=%s",
             operation,
@@ -172,7 +216,7 @@ class AvenqoAIGateway(LLMProvider):
             decision.reason,
             ",".join(f"{provider}:{model}" for provider, model in decision.eligible_candidates),
         )
-        return self._router.rank(self._providers, context)
+        return ranked_with_gov
 
     def _retry_policy(self, provider: LLMProvider) -> tuple[int, float, float]:
         if self._rate_card is None:
@@ -385,7 +429,7 @@ class AvenqoAIGateway(LLMProvider):
                     except LLMProviderError as exc:
                         category = classify_exception(exc.__cause__ or exc)
                         latency_ms = round((perf_counter() - started) * 1000)
-                        self._breaker.record_failure(candidate_id)
+                        self._breaker.record_failure(candidate_id, category.value)
                         self._health.record_failure(candidate_id, category, latency_ms)
                         last_error = exc
                         usage = exc.usage or self._empty_usage(provider)
@@ -496,6 +540,7 @@ class AvenqoAIGateway(LLMProvider):
         last_error: Exception | None = None
         attempts: list[LLMProviderAttempt] = []
         attempt_number = 0
+        accumulated_text: list[str] = []
         for provider in self._ordered_providers("stream"):
             candidate_id = self._candidate_id(provider)
             model_id = candidate_id.partition(":")[2]
@@ -510,22 +555,33 @@ class AvenqoAIGateway(LLMProvider):
             for retry_index in range(max_retries + 1):
                 attempt_number += 1
                 started = perf_counter()
-                emitted_content = False
+                emitted_this_attempt = False
                 usage: LLMUsage | None = None
+                effective_prompt = prompt
+                if accumulated_text:
+                    prefix = "".join(accumulated_text)
+                    effective_prompt = (
+                        f"{prompt}\n\n"
+                        "[INTERNAL CONTINUATION: The prefix below was already streamed before a transient "
+                        "provider interruption. Continue seamlessly from the EXACT next character without "
+                        "repeating any text already emitted.]\n"
+                        f"<already_emitted>\n{prefix}\n</already_emitted>"
+                    )
                 try:
                     async for event in provider.stream_events(
                         system_instruction=system_instruction,
-                        prompt=prompt,
+                        prompt=effective_prompt,
                     ):
                         if event.usage is not None:
                             usage = event.usage
                         if event.content:
-                            emitted_content = True
+                            emitted_this_attempt = True
+                            accumulated_text.append(event.content)
                             yield LLMStreamChunk(content=event.content)
                 except LLMProviderError as exc:
                     category = classify_exception(exc.__cause__ or exc)
                     latency_ms = round((perf_counter() - started) * 1000)
-                    self._breaker.record_failure(candidate_id)
+                    self._breaker.record_failure(candidate_id, category.value)
                     self._health.record_failure(candidate_id, category, latency_ms)
                     last_error = exc
                     failed_usage = exc.usage or usage or self._empty_usage(provider)
@@ -540,16 +596,23 @@ class AvenqoAIGateway(LLMProvider):
                         fallback_reason=category.value,
                         request_status="usage_unavailable" if category.value == "usage_unavailable" else "failed",
                     ))
-                    if emitted_content or not is_fallback_eligible(category):
+                    if not is_fallback_eligible(category):
                         exc.attempts = tuple(attempts)
                         raise
-                    if is_retryable(category) and retry_index < max_retries:
+                    if not emitted_this_attempt and is_retryable(category) and retry_index < max_retries:
                         await self._retry_delay(
                             retry_index,
                             base_delay=base_delay,
                             max_delay=max_delay,
                         )
                         continue
+                    logger.warning(
+                        "ai_gateway_stream_failover provider=%s model=%s category=%s prefix_chars=%d",
+                        provider.name,
+                        model_id,
+                        category.value,
+                        sum(len(c) for c in accumulated_text),
+                    )
                     break
                 else:
                     latency_ms = round((perf_counter() - started) * 1000)

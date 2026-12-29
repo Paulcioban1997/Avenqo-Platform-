@@ -1,0 +1,3978 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-12-28",
+  "sources": [
+    {
+      "data": "ISO 3166-1 codes",
+      "source": "https://github.com/pycountry/pycountry/blob/main/src/pycountry/databases/iso3166-1.json",
+      "blob_sha": "ee48a43ecb73808e5acbdc839cbe17f7cc32664b"
+    },
+    {
+      "data": "Current tender currencies",
+      "source": "https://github.com/unicode-org/cldr/blob/main/common/supplemental/supplementalData.xml",
+      "license": "https://www.unicode.org/copyright.html",
+      "blob_sha": "77a277f8cf03713c62e7f9cb571295067b608e8b"
+    }
+  ],
+  "countries": [
+    {
+      "code": "AD",
+      "alpha3": "AND",
+      "numeric": "020",
+      "name": "Andorra",
+      "value": "Andorre",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Andorra",
+        "Andorre"
+      ]
+    },
+    {
+      "code": "AE",
+      "alpha3": "ARE",
+      "numeric": "784",
+      "name": "United Arab Emirates",
+      "value": "Émirats arabes unis",
+      "currency": "AED",
+      "currencies": [
+        "AED"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "United Arab Emirates",
+        "Émirats arabes unis"
+      ]
+    },
+    {
+      "code": "AF",
+      "alpha3": "AFG",
+      "numeric": "004",
+      "name": "Afghanistan",
+      "value": "Afghanistan",
+      "currency": "AFN",
+      "currencies": [
+        "AFN"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Afghanistan"
+      ]
+    },
+    {
+      "code": "AG",
+      "alpha3": "ATG",
+      "numeric": "028",
+      "name": "Antigua & Barbuda",
+      "value": "Antigua-et-Barbuda",
+      "currency": "XCD",
+      "currencies": [
+        "XCD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Antigua & Barbuda",
+        "Antigua-et-Barbuda",
+        "Antigua and Barbuda"
+      ]
+    },
+    {
+      "code": "AI",
+      "alpha3": "AIA",
+      "numeric": "660",
+      "name": "Anguilla",
+      "value": "Anguilla",
+      "currency": "XCD",
+      "currencies": [
+        "XCD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Anguilla"
+      ]
+    },
+    {
+      "code": "AL",
+      "alpha3": "ALB",
+      "numeric": "008",
+      "name": "Albania",
+      "value": "Albanie",
+      "currency": "ALL",
+      "currencies": [
+        "ALL"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Albania",
+        "Albanie"
+      ]
+    },
+    {
+      "code": "AM",
+      "alpha3": "ARM",
+      "numeric": "051",
+      "name": "Armenia",
+      "value": "Armenia",
+      "currency": "AMD",
+      "currencies": [
+        "AMD"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Armenia",
+        "Arménie"
+      ]
+    },
+    {
+      "code": "AO",
+      "alpha3": "AGO",
+      "numeric": "024",
+      "name": "Angola",
+      "value": "Angola",
+      "currency": "AOA",
+      "currencies": [
+        "AOA"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Angola"
+      ]
+    },
+    {
+      "code": "AQ",
+      "alpha3": "ATA",
+      "numeric": "010",
+      "name": "Antarctica",
+      "value": "Antarctique",
+      "currency": "XXX",
+      "currencies": [],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Antarctica",
+        "Antarctique"
+      ]
+    },
+    {
+      "code": "AR",
+      "alpha3": "ARG",
+      "numeric": "032",
+      "name": "Argentina",
+      "value": "Argentine",
+      "currency": "ARS",
+      "currencies": [
+        "ARS"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Argentina",
+        "Argentine"
+      ]
+    },
+    {
+      "code": "AS",
+      "alpha3": "ASM",
+      "numeric": "016",
+      "name": "American Samoa",
+      "value": "Samoa américaines",
+      "currency": "USD",
+      "currencies": [
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "American Samoa",
+        "Samoa américaines"
+      ]
+    },
+    {
+      "code": "AT",
+      "alpha3": "AUT",
+      "numeric": "040",
+      "name": "Austria",
+      "value": "Autriche",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Austria",
+        "Autriche"
+      ]
+    },
+    {
+      "code": "AU",
+      "alpha3": "AUS",
+      "numeric": "036",
+      "name": "Australia",
+      "value": "Australie",
+      "currency": "AUD",
+      "currencies": [
+        "AUD"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Australia",
+        "Australie"
+      ]
+    },
+    {
+      "code": "AW",
+      "alpha3": "ABW",
+      "numeric": "533",
+      "name": "Aruba",
+      "value": "Aruba",
+      "currency": "AWG",
+      "currencies": [
+        "AWG"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Aruba"
+      ]
+    },
+    {
+      "code": "AX",
+      "alpha3": "ALA",
+      "numeric": "248",
+      "name": "Åland Islands",
+      "value": "Îles Åland",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Åland Islands",
+        "Îles Åland"
+      ]
+    },
+    {
+      "code": "AZ",
+      "alpha3": "AZE",
+      "numeric": "031",
+      "name": "Azerbaijan",
+      "value": "Azerbaïdjan",
+      "currency": "AZN",
+      "currencies": [
+        "AZN"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Azerbaijan",
+        "Azerbaïdjan"
+      ]
+    },
+    {
+      "code": "BA",
+      "alpha3": "BIH",
+      "numeric": "070",
+      "name": "Bosnia & Herzegovina",
+      "value": "Bosnie-Herzégovine",
+      "currency": "BAM",
+      "currencies": [
+        "BAM"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Bosnia & Herzegovina",
+        "Bosnie-Herzégovine",
+        "Bosnia and Herzegovina"
+      ]
+    },
+    {
+      "code": "BB",
+      "alpha3": "BRB",
+      "numeric": "052",
+      "name": "Barbados",
+      "value": "Barbade",
+      "currency": "BBD",
+      "currencies": [
+        "BBD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Barbados",
+        "Barbade"
+      ]
+    },
+    {
+      "code": "BD",
+      "alpha3": "BGD",
+      "numeric": "050",
+      "name": "Bangladesh",
+      "value": "Bangladesh",
+      "currency": "BDT",
+      "currencies": [
+        "BDT"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Bangladesh"
+      ]
+    },
+    {
+      "code": "BE",
+      "alpha3": "BEL",
+      "numeric": "056",
+      "name": "Belgium",
+      "value": "Belgique",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Belgium",
+        "Belgique"
+      ]
+    },
+    {
+      "code": "BF",
+      "alpha3": "BFA",
+      "numeric": "854",
+      "name": "Burkina Faso",
+      "value": "Burkina Faso",
+      "currency": "XOF",
+      "currencies": [
+        "XOF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Burkina Faso"
+      ]
+    },
+    {
+      "code": "BG",
+      "alpha3": "BGR",
+      "numeric": "100",
+      "name": "Bulgaria",
+      "value": "Bulgarie",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Bulgaria",
+        "Bulgarie"
+      ]
+    },
+    {
+      "code": "BH",
+      "alpha3": "BHR",
+      "numeric": "048",
+      "name": "Bahrain",
+      "value": "Bahreïn",
+      "currency": "BHD",
+      "currencies": [
+        "BHD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Bahrain",
+        "Bahreïn"
+      ]
+    },
+    {
+      "code": "BI",
+      "alpha3": "BDI",
+      "numeric": "108",
+      "name": "Burundi",
+      "value": "Burundi",
+      "currency": "BIF",
+      "currencies": [
+        "BIF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Burundi"
+      ]
+    },
+    {
+      "code": "BJ",
+      "alpha3": "BEN",
+      "numeric": "204",
+      "name": "Benin",
+      "value": "Bénin",
+      "currency": "XOF",
+      "currencies": [
+        "XOF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Benin",
+        "Bénin"
+      ]
+    },
+    {
+      "code": "BL",
+      "alpha3": "BLM",
+      "numeric": "652",
+      "name": "St. Barthélemy",
+      "value": "Saint-Barthélemy",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "St. Barthélemy",
+        "Saint-Barthélemy",
+        "Saint Barthélemy"
+      ]
+    },
+    {
+      "code": "BM",
+      "alpha3": "BMU",
+      "numeric": "060",
+      "name": "Bermuda",
+      "value": "Bermudes",
+      "currency": "BMD",
+      "currencies": [
+        "BMD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Bermuda",
+        "Bermudes"
+      ]
+    },
+    {
+      "code": "BN",
+      "alpha3": "BRN",
+      "numeric": "096",
+      "name": "Brunei",
+      "value": "Brunei",
+      "currency": "BND",
+      "currencies": [
+        "BND"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Brunei",
+        "Brunei Darussalam"
+      ]
+    },
+    {
+      "code": "BO",
+      "alpha3": "BOL",
+      "numeric": "068",
+      "name": "Bolivia",
+      "value": "Bolivie",
+      "currency": "BOB",
+      "currencies": [
+        "BOB"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Bolivia",
+        "Bolivie",
+        "Bolivia, Plurinational State of"
+      ]
+    },
+    {
+      "code": "BQ",
+      "alpha3": "BES",
+      "numeric": "535",
+      "name": "Caribbean Netherlands",
+      "value": "Pays-Bas caribéens",
+      "currency": "USD",
+      "currencies": [
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Caribbean Netherlands",
+        "Pays-Bas caribéens",
+        "Bonaire, Sint Eustatius and Saba"
+      ]
+    },
+    {
+      "code": "BR",
+      "alpha3": "BRA",
+      "numeric": "076",
+      "name": "Brazil",
+      "value": "Brésil",
+      "currency": "BRL",
+      "currencies": [
+        "BRL"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Brazil",
+        "Brésil"
+      ]
+    },
+    {
+      "code": "BS",
+      "alpha3": "BHS",
+      "numeric": "044",
+      "name": "Bahamas",
+      "value": "Bahamas",
+      "currency": "BSD",
+      "currencies": [
+        "BSD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Bahamas"
+      ]
+    },
+    {
+      "code": "BT",
+      "alpha3": "BTN",
+      "numeric": "064",
+      "name": "Bhutan",
+      "value": "Bhoutan",
+      "currency": "BTN",
+      "currencies": [
+        "BTN",
+        "INR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Bhutan",
+        "Bhoutan"
+      ]
+    },
+    {
+      "code": "BV",
+      "alpha3": "BVT",
+      "numeric": "074",
+      "name": "Bouvet Island",
+      "value": "Île Bouvet",
+      "currency": "NOK",
+      "currencies": [
+        "NOK"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Bouvet Island",
+        "Île Bouvet"
+      ]
+    },
+    {
+      "code": "BW",
+      "alpha3": "BWA",
+      "numeric": "072",
+      "name": "Botswana",
+      "value": "Botswana",
+      "currency": "BWP",
+      "currencies": [
+        "BWP"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Botswana"
+      ]
+    },
+    {
+      "code": "BY",
+      "alpha3": "BLR",
+      "numeric": "112",
+      "name": "Belarus",
+      "value": "Biélorussie",
+      "currency": "BYN",
+      "currencies": [
+        "BYN"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Belarus",
+        "Biélorussie"
+      ]
+    },
+    {
+      "code": "BZ",
+      "alpha3": "BLZ",
+      "numeric": "084",
+      "name": "Belize",
+      "value": "Belize",
+      "currency": "BZD",
+      "currencies": [
+        "BZD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Belize"
+      ]
+    },
+    {
+      "code": "CA",
+      "alpha3": "CAN",
+      "numeric": "124",
+      "name": "Canada",
+      "value": "Canada",
+      "currency": "CAD",
+      "currencies": [
+        "CAD"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Canada"
+      ]
+    },
+    {
+      "code": "CC",
+      "alpha3": "CCK",
+      "numeric": "166",
+      "name": "Cocos (Keeling) Islands",
+      "value": "Îles Cocos",
+      "currency": "AUD",
+      "currencies": [
+        "AUD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Cocos (Keeling) Islands",
+        "Îles Cocos"
+      ]
+    },
+    {
+      "code": "CD",
+      "alpha3": "COD",
+      "numeric": "180",
+      "name": "Congo - Kinshasa",
+      "value": "Congo-Kinshasa",
+      "currency": "CDF",
+      "currencies": [
+        "CDF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Congo - Kinshasa",
+        "Congo-Kinshasa",
+        "Congo, The Democratic Republic of the"
+      ]
+    },
+    {
+      "code": "CF",
+      "alpha3": "CAF",
+      "numeric": "140",
+      "name": "Central African Republic",
+      "value": "République centrafricaine",
+      "currency": "XAF",
+      "currencies": [
+        "XAF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Central African Republic",
+        "République centrafricaine"
+      ]
+    },
+    {
+      "code": "CG",
+      "alpha3": "COG",
+      "numeric": "178",
+      "name": "Congo - Brazzaville",
+      "value": "Congo-Brazzaville",
+      "currency": "XAF",
+      "currencies": [
+        "XAF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Congo - Brazzaville",
+        "Congo-Brazzaville",
+        "Congo"
+      ]
+    },
+    {
+      "code": "CH",
+      "alpha3": "CHE",
+      "numeric": "756",
+      "name": "Switzerland",
+      "value": "Suisse",
+      "currency": "CHF",
+      "currencies": [
+        "CHF"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Switzerland",
+        "Suisse"
+      ]
+    },
+    {
+      "code": "CI",
+      "alpha3": "CIV",
+      "numeric": "384",
+      "name": "Côte d’Ivoire",
+      "value": "Côte d’Ivoire",
+      "currency": "XOF",
+      "currencies": [
+        "XOF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Côte d’Ivoire",
+        "Côte d'Ivoire"
+      ]
+    },
+    {
+      "code": "CK",
+      "alpha3": "COK",
+      "numeric": "184",
+      "name": "Cook Islands",
+      "value": "Îles Cook",
+      "currency": "NZD",
+      "currencies": [
+        "NZD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Cook Islands",
+        "Îles Cook"
+      ]
+    },
+    {
+      "code": "CL",
+      "alpha3": "CHL",
+      "numeric": "152",
+      "name": "Chile",
+      "value": "Chili",
+      "currency": "CLP",
+      "currencies": [
+        "CLP"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Chile",
+        "Chili"
+      ]
+    },
+    {
+      "code": "CM",
+      "alpha3": "CMR",
+      "numeric": "120",
+      "name": "Cameroon",
+      "value": "Cameroun",
+      "currency": "XAF",
+      "currencies": [
+        "XAF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Cameroon",
+        "Cameroun"
+      ]
+    },
+    {
+      "code": "CN",
+      "alpha3": "CHN",
+      "numeric": "156",
+      "name": "China",
+      "value": "China",
+      "currency": "CNY",
+      "currencies": [
+        "CNY"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "China",
+        "Chine"
+      ]
+    },
+    {
+      "code": "CO",
+      "alpha3": "COL",
+      "numeric": "170",
+      "name": "Colombia",
+      "value": "Colombie",
+      "currency": "COP",
+      "currencies": [
+        "COP"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Colombia",
+        "Colombie"
+      ]
+    },
+    {
+      "code": "CR",
+      "alpha3": "CRI",
+      "numeric": "188",
+      "name": "Costa Rica",
+      "value": "Costa Rica",
+      "currency": "CRC",
+      "currencies": [
+        "CRC"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Costa Rica"
+      ]
+    },
+    {
+      "code": "CU",
+      "alpha3": "CUB",
+      "numeric": "192",
+      "name": "Cuba",
+      "value": "Cuba",
+      "currency": "CUP",
+      "currencies": [
+        "CUP"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Cuba"
+      ]
+    },
+    {
+      "code": "CV",
+      "alpha3": "CPV",
+      "numeric": "132",
+      "name": "Cape Verde",
+      "value": "Cap-Vert",
+      "currency": "CVE",
+      "currencies": [
+        "CVE"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Cape Verde",
+        "Cap-Vert",
+        "Cabo Verde"
+      ]
+    },
+    {
+      "code": "CW",
+      "alpha3": "CUW",
+      "numeric": "531",
+      "name": "Curaçao",
+      "value": "Curaçao",
+      "currency": "XCG",
+      "currencies": [
+        "XCG"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Curaçao"
+      ]
+    },
+    {
+      "code": "CX",
+      "alpha3": "CXR",
+      "numeric": "162",
+      "name": "Christmas Island",
+      "value": "Île Christmas",
+      "currency": "AUD",
+      "currencies": [
+        "AUD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Christmas Island",
+        "Île Christmas"
+      ]
+    },
+    {
+      "code": "CY",
+      "alpha3": "CYP",
+      "numeric": "196",
+      "name": "Cyprus",
+      "value": "Chypre",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Cyprus",
+        "Chypre"
+      ]
+    },
+    {
+      "code": "CZ",
+      "alpha3": "CZE",
+      "numeric": "203",
+      "name": "Czech Republic",
+      "value": "Czech Republic",
+      "currency": "CZK",
+      "currencies": [
+        "CZK"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Czech Republic",
+        "Czechia",
+        "Tchéquie"
+      ]
+    },
+    {
+      "code": "DE",
+      "alpha3": "DEU",
+      "numeric": "276",
+      "name": "Germany",
+      "value": "Allemagne",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Germany",
+        "Allemagne"
+      ]
+    },
+    {
+      "code": "DJ",
+      "alpha3": "DJI",
+      "numeric": "262",
+      "name": "Djibouti",
+      "value": "Djibouti",
+      "currency": "DJF",
+      "currencies": [
+        "DJF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Djibouti"
+      ]
+    },
+    {
+      "code": "DK",
+      "alpha3": "DNK",
+      "numeric": "208",
+      "name": "Denmark",
+      "value": "Danemark",
+      "currency": "DKK",
+      "currencies": [
+        "DKK"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Denmark",
+        "Danemark"
+      ]
+    },
+    {
+      "code": "DM",
+      "alpha3": "DMA",
+      "numeric": "212",
+      "name": "Dominica",
+      "value": "Dominique",
+      "currency": "XCD",
+      "currencies": [
+        "XCD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Dominica",
+        "Dominique"
+      ]
+    },
+    {
+      "code": "DO",
+      "alpha3": "DOM",
+      "numeric": "214",
+      "name": "Dominican Republic",
+      "value": "République dominicaine",
+      "currency": "DOP",
+      "currencies": [
+        "DOP"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Dominican Republic",
+        "République dominicaine"
+      ]
+    },
+    {
+      "code": "DZ",
+      "alpha3": "DZA",
+      "numeric": "012",
+      "name": "Algeria",
+      "value": "Algérie",
+      "currency": "DZD",
+      "currencies": [
+        "DZD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Algeria",
+        "Algérie"
+      ]
+    },
+    {
+      "code": "EC",
+      "alpha3": "ECU",
+      "numeric": "218",
+      "name": "Ecuador",
+      "value": "Équateur",
+      "currency": "USD",
+      "currencies": [
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Ecuador",
+        "Équateur"
+      ]
+    },
+    {
+      "code": "EE",
+      "alpha3": "EST",
+      "numeric": "233",
+      "name": "Estonia",
+      "value": "Estonie",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Estonia",
+        "Estonie"
+      ]
+    },
+    {
+      "code": "EG",
+      "alpha3": "EGY",
+      "numeric": "818",
+      "name": "Egypt",
+      "value": "Egypt",
+      "currency": "EGP",
+      "currencies": [
+        "EGP"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Egypt",
+        "Égypte"
+      ]
+    },
+    {
+      "code": "EH",
+      "alpha3": "ESH",
+      "numeric": "732",
+      "name": "Western Sahara",
+      "value": "Sahara occidental",
+      "currency": "MAD",
+      "currencies": [
+        "MAD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Western Sahara",
+        "Sahara occidental"
+      ]
+    },
+    {
+      "code": "ER",
+      "alpha3": "ERI",
+      "numeric": "232",
+      "name": "Eritrea",
+      "value": "Érythrée",
+      "currency": "ERN",
+      "currencies": [
+        "ERN"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Eritrea",
+        "Érythrée"
+      ]
+    },
+    {
+      "code": "ES",
+      "alpha3": "ESP",
+      "numeric": "724",
+      "name": "Spain",
+      "value": "Espagne",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Spain",
+        "Espagne"
+      ]
+    },
+    {
+      "code": "ET",
+      "alpha3": "ETH",
+      "numeric": "231",
+      "name": "Ethiopia",
+      "value": "Ethiopia",
+      "currency": "ETB",
+      "currencies": [
+        "ETB"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Ethiopia",
+        "Éthiopie"
+      ]
+    },
+    {
+      "code": "FI",
+      "alpha3": "FIN",
+      "numeric": "246",
+      "name": "Finland",
+      "value": "Finlande",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Finland",
+        "Finlande"
+      ]
+    },
+    {
+      "code": "FJ",
+      "alpha3": "FJI",
+      "numeric": "242",
+      "name": "Fiji",
+      "value": "Fidji",
+      "currency": "FJD",
+      "currencies": [
+        "FJD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Fiji",
+        "Fidji"
+      ]
+    },
+    {
+      "code": "FK",
+      "alpha3": "FLK",
+      "numeric": "238",
+      "name": "Falkland Islands (Islas Malvinas)",
+      "value": "Îles Malouines (Îles Falkland)",
+      "currency": "FKP",
+      "currencies": [
+        "FKP"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Falkland Islands (Islas Malvinas)",
+        "Îles Malouines (Îles Falkland)",
+        "Falkland Islands (Malvinas)"
+      ]
+    },
+    {
+      "code": "FM",
+      "alpha3": "FSM",
+      "numeric": "583",
+      "name": "Micronesia",
+      "value": "Micronésie",
+      "currency": "USD",
+      "currencies": [
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Micronesia",
+        "Micronésie",
+        "Micronesia, Federated States of"
+      ]
+    },
+    {
+      "code": "FO",
+      "alpha3": "FRO",
+      "numeric": "234",
+      "name": "Faroe Islands",
+      "value": "Îles Féroé",
+      "currency": "DKK",
+      "currencies": [
+        "DKK"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Faroe Islands",
+        "Îles Féroé"
+      ]
+    },
+    {
+      "code": "FR",
+      "alpha3": "FRA",
+      "numeric": "250",
+      "name": "France",
+      "value": "France",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "France"
+      ]
+    },
+    {
+      "code": "GA",
+      "alpha3": "GAB",
+      "numeric": "266",
+      "name": "Gabon",
+      "value": "Gabon",
+      "currency": "XAF",
+      "currencies": [
+        "XAF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Gabon"
+      ]
+    },
+    {
+      "code": "GB",
+      "alpha3": "GBR",
+      "numeric": "826",
+      "name": "United Kingdom",
+      "value": "Royaume-Uni",
+      "currency": "GBP",
+      "currencies": [
+        "GBP"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "United Kingdom",
+        "Royaume-Uni"
+      ]
+    },
+    {
+      "code": "GD",
+      "alpha3": "GRD",
+      "numeric": "308",
+      "name": "Grenada",
+      "value": "Grenade",
+      "currency": "XCD",
+      "currencies": [
+        "XCD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Grenada",
+        "Grenade"
+      ]
+    },
+    {
+      "code": "GE",
+      "alpha3": "GEO",
+      "numeric": "268",
+      "name": "Georgia",
+      "value": "Georgia",
+      "currency": "GEL",
+      "currencies": [
+        "GEL"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Georgia",
+        "Géorgie"
+      ]
+    },
+    {
+      "code": "GF",
+      "alpha3": "GUF",
+      "numeric": "254",
+      "name": "French Guiana",
+      "value": "Guyane française",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "French Guiana",
+        "Guyane française"
+      ]
+    },
+    {
+      "code": "GG",
+      "alpha3": "GGY",
+      "numeric": "831",
+      "name": "Guernsey",
+      "value": "Guernesey",
+      "currency": "GBP",
+      "currencies": [
+        "GBP"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Guernsey",
+        "Guernesey"
+      ]
+    },
+    {
+      "code": "GH",
+      "alpha3": "GHA",
+      "numeric": "288",
+      "name": "Ghana",
+      "value": "Ghana",
+      "currency": "GHS",
+      "currencies": [
+        "GHS"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Ghana"
+      ]
+    },
+    {
+      "code": "GI",
+      "alpha3": "GIB",
+      "numeric": "292",
+      "name": "Gibraltar",
+      "value": "Gibraltar",
+      "currency": "GIP",
+      "currencies": [
+        "GIP"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Gibraltar"
+      ]
+    },
+    {
+      "code": "GL",
+      "alpha3": "GRL",
+      "numeric": "304",
+      "name": "Greenland",
+      "value": "Groenland",
+      "currency": "DKK",
+      "currencies": [
+        "DKK"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Greenland",
+        "Groenland"
+      ]
+    },
+    {
+      "code": "GM",
+      "alpha3": "GMB",
+      "numeric": "270",
+      "name": "Gambia",
+      "value": "Gambie",
+      "currency": "GMD",
+      "currencies": [
+        "GMD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Gambia",
+        "Gambie"
+      ]
+    },
+    {
+      "code": "GN",
+      "alpha3": "GIN",
+      "numeric": "324",
+      "name": "Guinea",
+      "value": "Guinée",
+      "currency": "GNF",
+      "currencies": [
+        "GNF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Guinea",
+        "Guinée"
+      ]
+    },
+    {
+      "code": "GP",
+      "alpha3": "GLP",
+      "numeric": "312",
+      "name": "Guadeloupe",
+      "value": "Guadeloupe",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Guadeloupe"
+      ]
+    },
+    {
+      "code": "GQ",
+      "alpha3": "GNQ",
+      "numeric": "226",
+      "name": "Equatorial Guinea",
+      "value": "Guinée équatoriale",
+      "currency": "XAF",
+      "currencies": [
+        "XAF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Equatorial Guinea",
+        "Guinée équatoriale"
+      ]
+    },
+    {
+      "code": "GR",
+      "alpha3": "GRC",
+      "numeric": "300",
+      "name": "Greece",
+      "value": "Greece",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Greece",
+        "Grèce"
+      ]
+    },
+    {
+      "code": "GS",
+      "alpha3": "SGS",
+      "numeric": "239",
+      "name": "South Georgia & South Sandwich Islands",
+      "value": "Géorgie du Sud-et-les Îles Sandwich du Sud",
+      "currency": "GBP",
+      "currencies": [
+        "GBP"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "South Georgia & South Sandwich Islands",
+        "Géorgie du Sud-et-les Îles Sandwich du Sud",
+        "South Georgia and the South Sandwich Islands"
+      ]
+    },
+    {
+      "code": "GT",
+      "alpha3": "GTM",
+      "numeric": "320",
+      "name": "Guatemala",
+      "value": "Guatemala",
+      "currency": "GTQ",
+      "currencies": [
+        "GTQ"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Guatemala"
+      ]
+    },
+    {
+      "code": "GU",
+      "alpha3": "GUM",
+      "numeric": "316",
+      "name": "Guam",
+      "value": "Guam",
+      "currency": "USD",
+      "currencies": [
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Guam"
+      ]
+    },
+    {
+      "code": "GW",
+      "alpha3": "GNB",
+      "numeric": "624",
+      "name": "Guinea-Bissau",
+      "value": "Guinée-Bissau",
+      "currency": "XOF",
+      "currencies": [
+        "XOF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Guinea-Bissau",
+        "Guinée-Bissau"
+      ]
+    },
+    {
+      "code": "GY",
+      "alpha3": "GUY",
+      "numeric": "328",
+      "name": "Guyana",
+      "value": "Guyana",
+      "currency": "GYD",
+      "currencies": [
+        "GYD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Guyana"
+      ]
+    },
+    {
+      "code": "HK",
+      "alpha3": "HKG",
+      "numeric": "344",
+      "name": "Hong Kong",
+      "value": "Hong Kong",
+      "currency": "HKD",
+      "currencies": [
+        "HKD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Hong Kong"
+      ]
+    },
+    {
+      "code": "HM",
+      "alpha3": "HMD",
+      "numeric": "334",
+      "name": "Heard & McDonald Islands",
+      "value": "Îles Heard-et-MacDonald",
+      "currency": "AUD",
+      "currencies": [
+        "AUD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Heard & McDonald Islands",
+        "Îles Heard-et-MacDonald",
+        "Heard Island and McDonald Islands"
+      ]
+    },
+    {
+      "code": "HN",
+      "alpha3": "HND",
+      "numeric": "340",
+      "name": "Honduras",
+      "value": "Honduras",
+      "currency": "HNL",
+      "currencies": [
+        "HNL"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Honduras"
+      ]
+    },
+    {
+      "code": "HR",
+      "alpha3": "HRV",
+      "numeric": "191",
+      "name": "Croatia",
+      "value": "Croatie",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Croatia",
+        "Croatie"
+      ]
+    },
+    {
+      "code": "HT",
+      "alpha3": "HTI",
+      "numeric": "332",
+      "name": "Haiti",
+      "value": "Haïti",
+      "currency": "HTG",
+      "currencies": [
+        "HTG",
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Haiti",
+        "Haïti"
+      ]
+    },
+    {
+      "code": "HU",
+      "alpha3": "HUN",
+      "numeric": "348",
+      "name": "Hungary",
+      "value": "Hongrie",
+      "currency": "HUF",
+      "currencies": [
+        "HUF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Hungary",
+        "Hongrie"
+      ]
+    },
+    {
+      "code": "ID",
+      "alpha3": "IDN",
+      "numeric": "360",
+      "name": "Indonesia",
+      "value": "Indonesia",
+      "currency": "IDR",
+      "currencies": [
+        "IDR"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Indonesia",
+        "Indonésie"
+      ]
+    },
+    {
+      "code": "IE",
+      "alpha3": "IRL",
+      "numeric": "372",
+      "name": "Ireland",
+      "value": "Irlande",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Ireland",
+        "Irlande"
+      ]
+    },
+    {
+      "code": "IL",
+      "alpha3": "ISR",
+      "numeric": "376",
+      "name": "Israel",
+      "value": "Israel",
+      "currency": "ILS",
+      "currencies": [
+        "ILS"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Israel",
+        "Israël"
+      ]
+    },
+    {
+      "code": "IM",
+      "alpha3": "IMN",
+      "numeric": "833",
+      "name": "Isle of Man",
+      "value": "Île de Man",
+      "currency": "GBP",
+      "currencies": [
+        "GBP"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Isle of Man",
+        "Île de Man"
+      ]
+    },
+    {
+      "code": "IN",
+      "alpha3": "IND",
+      "numeric": "356",
+      "name": "India",
+      "value": "India",
+      "currency": "INR",
+      "currencies": [
+        "INR"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "India",
+        "Inde"
+      ]
+    },
+    {
+      "code": "IO",
+      "alpha3": "IOT",
+      "numeric": "086",
+      "name": "British Indian Ocean Territory",
+      "value": "Territoire britannique de l’océan Indien",
+      "currency": "USD",
+      "currencies": [
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "British Indian Ocean Territory",
+        "Territoire britannique de l’océan Indien"
+      ]
+    },
+    {
+      "code": "IQ",
+      "alpha3": "IRQ",
+      "numeric": "368",
+      "name": "Iraq",
+      "value": "Irak",
+      "currency": "IQD",
+      "currencies": [
+        "IQD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Iraq",
+        "Irak"
+      ]
+    },
+    {
+      "code": "IR",
+      "alpha3": "IRN",
+      "numeric": "364",
+      "name": "Iran",
+      "value": "Iran",
+      "currency": "IRR",
+      "currencies": [
+        "IRR"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Iran",
+        "Iran, Islamic Republic of"
+      ]
+    },
+    {
+      "code": "IS",
+      "alpha3": "ISL",
+      "numeric": "352",
+      "name": "Iceland",
+      "value": "Islande",
+      "currency": "ISK",
+      "currencies": [
+        "ISK"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Iceland",
+        "Islande"
+      ]
+    },
+    {
+      "code": "IT",
+      "alpha3": "ITA",
+      "numeric": "380",
+      "name": "Italy",
+      "value": "Italie",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Italy",
+        "Italie"
+      ]
+    },
+    {
+      "code": "JE",
+      "alpha3": "JEY",
+      "numeric": "832",
+      "name": "Jersey",
+      "value": "Jersey",
+      "currency": "GBP",
+      "currencies": [
+        "GBP"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Jersey"
+      ]
+    },
+    {
+      "code": "JM",
+      "alpha3": "JAM",
+      "numeric": "388",
+      "name": "Jamaica",
+      "value": "Jamaïque",
+      "currency": "JMD",
+      "currencies": [
+        "JMD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Jamaica",
+        "Jamaïque"
+      ]
+    },
+    {
+      "code": "JO",
+      "alpha3": "JOR",
+      "numeric": "400",
+      "name": "Jordan",
+      "value": "Jordanie",
+      "currency": "JOD",
+      "currencies": [
+        "JOD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Jordan",
+        "Jordanie"
+      ]
+    },
+    {
+      "code": "JP",
+      "alpha3": "JPN",
+      "numeric": "392",
+      "name": "Japan",
+      "value": "Japon",
+      "currency": "JPY",
+      "currencies": [
+        "JPY"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Japan",
+        "Japon"
+      ]
+    },
+    {
+      "code": "KE",
+      "alpha3": "KEN",
+      "numeric": "404",
+      "name": "Kenya",
+      "value": "Kenya",
+      "currency": "KES",
+      "currencies": [
+        "KES"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Kenya"
+      ]
+    },
+    {
+      "code": "KG",
+      "alpha3": "KGZ",
+      "numeric": "417",
+      "name": "Kyrgyzstan",
+      "value": "Kirghizstan",
+      "currency": "KGS",
+      "currencies": [
+        "KGS"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Kyrgyzstan",
+        "Kirghizstan"
+      ]
+    },
+    {
+      "code": "KH",
+      "alpha3": "KHM",
+      "numeric": "116",
+      "name": "Cambodia",
+      "value": "Cambodia",
+      "currency": "KHR",
+      "currencies": [
+        "KHR"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Cambodia",
+        "Cambodge"
+      ]
+    },
+    {
+      "code": "KI",
+      "alpha3": "KIR",
+      "numeric": "296",
+      "name": "Kiribati",
+      "value": "Kiribati",
+      "currency": "AUD",
+      "currencies": [
+        "AUD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Kiribati"
+      ]
+    },
+    {
+      "code": "KM",
+      "alpha3": "COM",
+      "numeric": "174",
+      "name": "Comoros",
+      "value": "Comores",
+      "currency": "KMF",
+      "currencies": [
+        "KMF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Comoros",
+        "Comores"
+      ]
+    },
+    {
+      "code": "KN",
+      "alpha3": "KNA",
+      "numeric": "659",
+      "name": "St. Kitts & Nevis",
+      "value": "Saint-Christophe-et-Niévès",
+      "currency": "XCD",
+      "currencies": [
+        "XCD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "St. Kitts & Nevis",
+        "Saint-Christophe-et-Niévès",
+        "Saint Kitts and Nevis"
+      ]
+    },
+    {
+      "code": "KP",
+      "alpha3": "PRK",
+      "numeric": "408",
+      "name": "North Korea",
+      "value": "Corée du Nord",
+      "currency": "KPW",
+      "currencies": [
+        "KPW"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "North Korea",
+        "Corée du Nord",
+        "Korea, Democratic People's Republic of"
+      ]
+    },
+    {
+      "code": "KR",
+      "alpha3": "KOR",
+      "numeric": "410",
+      "name": "South Korea",
+      "value": "South Korea",
+      "currency": "KRW",
+      "currencies": [
+        "KRW"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "South Korea",
+        "Corée du Sud",
+        "Korea, Republic of"
+      ]
+    },
+    {
+      "code": "KW",
+      "alpha3": "KWT",
+      "numeric": "414",
+      "name": "Kuwait",
+      "value": "Koweït",
+      "currency": "KWD",
+      "currencies": [
+        "KWD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Kuwait",
+        "Koweït"
+      ]
+    },
+    {
+      "code": "KY",
+      "alpha3": "CYM",
+      "numeric": "136",
+      "name": "Cayman Islands",
+      "value": "Îles Caïmans",
+      "currency": "KYD",
+      "currencies": [
+        "KYD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Cayman Islands",
+        "Îles Caïmans"
+      ]
+    },
+    {
+      "code": "KZ",
+      "alpha3": "KAZ",
+      "numeric": "398",
+      "name": "Kazakhstan",
+      "value": "Kazakhstan",
+      "currency": "KZT",
+      "currencies": [
+        "KZT"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Kazakhstan"
+      ]
+    },
+    {
+      "code": "LA",
+      "alpha3": "LAO",
+      "numeric": "418",
+      "name": "Laos",
+      "value": "Laos",
+      "currency": "LAK",
+      "currencies": [
+        "LAK"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Laos",
+        "Lao People's Democratic Republic"
+      ]
+    },
+    {
+      "code": "LB",
+      "alpha3": "LBN",
+      "numeric": "422",
+      "name": "Lebanon",
+      "value": "Liban",
+      "currency": "LBP",
+      "currencies": [
+        "LBP"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Lebanon",
+        "Liban"
+      ]
+    },
+    {
+      "code": "LC",
+      "alpha3": "LCA",
+      "numeric": "662",
+      "name": "St. Lucia",
+      "value": "Sainte-Lucie",
+      "currency": "XCD",
+      "currencies": [
+        "XCD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "St. Lucia",
+        "Sainte-Lucie",
+        "Saint Lucia"
+      ]
+    },
+    {
+      "code": "LI",
+      "alpha3": "LIE",
+      "numeric": "438",
+      "name": "Liechtenstein",
+      "value": "Liechtenstein",
+      "currency": "CHF",
+      "currencies": [
+        "CHF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Liechtenstein"
+      ]
+    },
+    {
+      "code": "LK",
+      "alpha3": "LKA",
+      "numeric": "144",
+      "name": "Sri Lanka",
+      "value": "Sri Lanka",
+      "currency": "LKR",
+      "currencies": [
+        "LKR"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Sri Lanka"
+      ]
+    },
+    {
+      "code": "LR",
+      "alpha3": "LBR",
+      "numeric": "430",
+      "name": "Liberia",
+      "value": "Liberia",
+      "currency": "LRD",
+      "currencies": [
+        "LRD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Liberia"
+      ]
+    },
+    {
+      "code": "LS",
+      "alpha3": "LSO",
+      "numeric": "426",
+      "name": "Lesotho",
+      "value": "Lesotho",
+      "currency": "ZAR",
+      "currencies": [
+        "ZAR",
+        "LSL"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Lesotho"
+      ]
+    },
+    {
+      "code": "LT",
+      "alpha3": "LTU",
+      "numeric": "440",
+      "name": "Lithuania",
+      "value": "Lituanie",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Lithuania",
+        "Lituanie"
+      ]
+    },
+    {
+      "code": "LU",
+      "alpha3": "LUX",
+      "numeric": "442",
+      "name": "Luxembourg",
+      "value": "Luxembourg",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Luxembourg"
+      ]
+    },
+    {
+      "code": "LV",
+      "alpha3": "LVA",
+      "numeric": "428",
+      "name": "Latvia",
+      "value": "Lettonie",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Latvia",
+        "Lettonie"
+      ]
+    },
+    {
+      "code": "LY",
+      "alpha3": "LBY",
+      "numeric": "434",
+      "name": "Libya",
+      "value": "Libye",
+      "currency": "LYD",
+      "currencies": [
+        "LYD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Libya",
+        "Libye"
+      ]
+    },
+    {
+      "code": "MA",
+      "alpha3": "MAR",
+      "numeric": "504",
+      "name": "Morocco",
+      "value": "Maroc",
+      "currency": "MAD",
+      "currencies": [
+        "MAD"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Morocco",
+        "Maroc"
+      ]
+    },
+    {
+      "code": "MC",
+      "alpha3": "MCO",
+      "numeric": "492",
+      "name": "Monaco",
+      "value": "Monaco",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Monaco"
+      ]
+    },
+    {
+      "code": "MD",
+      "alpha3": "MDA",
+      "numeric": "498",
+      "name": "Moldova",
+      "value": "Moldavie",
+      "currency": "MDL",
+      "currencies": [
+        "MDL"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Moldova",
+        "Moldavie",
+        "Moldova, Republic of"
+      ]
+    },
+    {
+      "code": "ME",
+      "alpha3": "MNE",
+      "numeric": "499",
+      "name": "Montenegro",
+      "value": "Monténégro",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Montenegro",
+        "Monténégro"
+      ]
+    },
+    {
+      "code": "MF",
+      "alpha3": "MAF",
+      "numeric": "663",
+      "name": "St. Martin",
+      "value": "Saint-Martin",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "St. Martin",
+        "Saint-Martin",
+        "Saint Martin (French part)"
+      ]
+    },
+    {
+      "code": "MG",
+      "alpha3": "MDG",
+      "numeric": "450",
+      "name": "Madagascar",
+      "value": "Madagascar",
+      "currency": "MGA",
+      "currencies": [
+        "MGA"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Madagascar"
+      ]
+    },
+    {
+      "code": "MH",
+      "alpha3": "MHL",
+      "numeric": "584",
+      "name": "Marshall Islands",
+      "value": "Îles Marshall",
+      "currency": "USD",
+      "currencies": [
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Marshall Islands",
+        "Îles Marshall"
+      ]
+    },
+    {
+      "code": "MK",
+      "alpha3": "MKD",
+      "numeric": "807",
+      "name": "North Macedonia",
+      "value": "Macédoine du Nord",
+      "currency": "MKD",
+      "currencies": [
+        "MKD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "North Macedonia",
+        "Macédoine du Nord"
+      ]
+    },
+    {
+      "code": "ML",
+      "alpha3": "MLI",
+      "numeric": "466",
+      "name": "Mali",
+      "value": "Mali",
+      "currency": "XOF",
+      "currencies": [
+        "XOF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Mali"
+      ]
+    },
+    {
+      "code": "MM",
+      "alpha3": "MMR",
+      "numeric": "104",
+      "name": "Myanmar",
+      "value": "Myanmar",
+      "currency": "MMK",
+      "currencies": [
+        "MMK"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Myanmar",
+        "Myanmar (Burma)",
+        "Myanmar (Birmanie)"
+      ]
+    },
+    {
+      "code": "MN",
+      "alpha3": "MNG",
+      "numeric": "496",
+      "name": "Mongolia",
+      "value": "Mongolia",
+      "currency": "MNT",
+      "currencies": [
+        "MNT"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Mongolia",
+        "Mongolie"
+      ]
+    },
+    {
+      "code": "MO",
+      "alpha3": "MAC",
+      "numeric": "446",
+      "name": "Macao",
+      "value": "Macao",
+      "currency": "MOP",
+      "currencies": [
+        "MOP"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Macao"
+      ]
+    },
+    {
+      "code": "MP",
+      "alpha3": "MNP",
+      "numeric": "580",
+      "name": "Northern Mariana Islands",
+      "value": "Îles Mariannes du Nord",
+      "currency": "USD",
+      "currencies": [
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Northern Mariana Islands",
+        "Îles Mariannes du Nord"
+      ]
+    },
+    {
+      "code": "MQ",
+      "alpha3": "MTQ",
+      "numeric": "474",
+      "name": "Martinique",
+      "value": "Martinique",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Martinique"
+      ]
+    },
+    {
+      "code": "MR",
+      "alpha3": "MRT",
+      "numeric": "478",
+      "name": "Mauritania",
+      "value": "Mauritanie",
+      "currency": "MRU",
+      "currencies": [
+        "MRU"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Mauritania",
+        "Mauritanie"
+      ]
+    },
+    {
+      "code": "MS",
+      "alpha3": "MSR",
+      "numeric": "500",
+      "name": "Montserrat",
+      "value": "Montserrat",
+      "currency": "XCD",
+      "currencies": [
+        "XCD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Montserrat"
+      ]
+    },
+    {
+      "code": "MT",
+      "alpha3": "MLT",
+      "numeric": "470",
+      "name": "Malta",
+      "value": "Malte",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Malta",
+        "Malte"
+      ]
+    },
+    {
+      "code": "MU",
+      "alpha3": "MUS",
+      "numeric": "480",
+      "name": "Mauritius",
+      "value": "Maurice",
+      "currency": "MUR",
+      "currencies": [
+        "MUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Mauritius",
+        "Maurice"
+      ]
+    },
+    {
+      "code": "MV",
+      "alpha3": "MDV",
+      "numeric": "462",
+      "name": "Maldives",
+      "value": "Maldives",
+      "currency": "MVR",
+      "currencies": [
+        "MVR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Maldives"
+      ]
+    },
+    {
+      "code": "MW",
+      "alpha3": "MWI",
+      "numeric": "454",
+      "name": "Malawi",
+      "value": "Malawi",
+      "currency": "MWK",
+      "currencies": [
+        "MWK"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Malawi"
+      ]
+    },
+    {
+      "code": "MX",
+      "alpha3": "MEX",
+      "numeric": "484",
+      "name": "Mexico",
+      "value": "Mexique",
+      "currency": "MXN",
+      "currencies": [
+        "MXN"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Mexico",
+        "Mexique"
+      ]
+    },
+    {
+      "code": "MY",
+      "alpha3": "MYS",
+      "numeric": "458",
+      "name": "Malaysia",
+      "value": "Malaysia",
+      "currency": "MYR",
+      "currencies": [
+        "MYR"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Malaysia",
+        "Malaisie"
+      ]
+    },
+    {
+      "code": "MZ",
+      "alpha3": "MOZ",
+      "numeric": "508",
+      "name": "Mozambique",
+      "value": "Mozambique",
+      "currency": "MZN",
+      "currencies": [
+        "MZN"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Mozambique"
+      ]
+    },
+    {
+      "code": "NA",
+      "alpha3": "NAM",
+      "numeric": "516",
+      "name": "Namibia",
+      "value": "Namibie",
+      "currency": "NAD",
+      "currencies": [
+        "NAD",
+        "ZAR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Namibia",
+        "Namibie"
+      ]
+    },
+    {
+      "code": "NC",
+      "alpha3": "NCL",
+      "numeric": "540",
+      "name": "New Caledonia",
+      "value": "Nouvelle-Calédonie",
+      "currency": "XPF",
+      "currencies": [
+        "XPF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "New Caledonia",
+        "Nouvelle-Calédonie"
+      ]
+    },
+    {
+      "code": "NE",
+      "alpha3": "NER",
+      "numeric": "562",
+      "name": "Niger",
+      "value": "Niger",
+      "currency": "XOF",
+      "currencies": [
+        "XOF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Niger"
+      ]
+    },
+    {
+      "code": "NF",
+      "alpha3": "NFK",
+      "numeric": "574",
+      "name": "Norfolk Island",
+      "value": "Île Norfolk",
+      "currency": "AUD",
+      "currencies": [
+        "AUD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Norfolk Island",
+        "Île Norfolk"
+      ]
+    },
+    {
+      "code": "NG",
+      "alpha3": "NGA",
+      "numeric": "566",
+      "name": "Nigeria",
+      "value": "Nigeria",
+      "currency": "NGN",
+      "currencies": [
+        "NGN"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Nigeria"
+      ]
+    },
+    {
+      "code": "NI",
+      "alpha3": "NIC",
+      "numeric": "558",
+      "name": "Nicaragua",
+      "value": "Nicaragua",
+      "currency": "NIO",
+      "currencies": [
+        "NIO"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Nicaragua"
+      ]
+    },
+    {
+      "code": "NL",
+      "alpha3": "NLD",
+      "numeric": "528",
+      "name": "Netherlands",
+      "value": "Pays-Bas",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Netherlands",
+        "Pays-Bas"
+      ]
+    },
+    {
+      "code": "NO",
+      "alpha3": "NOR",
+      "numeric": "578",
+      "name": "Norway",
+      "value": "Norvège",
+      "currency": "NOK",
+      "currencies": [
+        "NOK"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Norway",
+        "Norvège"
+      ]
+    },
+    {
+      "code": "NP",
+      "alpha3": "NPL",
+      "numeric": "524",
+      "name": "Nepal",
+      "value": "Nepal",
+      "currency": "NPR",
+      "currencies": [
+        "NPR"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Nepal",
+        "Népal"
+      ]
+    },
+    {
+      "code": "NR",
+      "alpha3": "NRU",
+      "numeric": "520",
+      "name": "Nauru",
+      "value": "Nauru",
+      "currency": "AUD",
+      "currencies": [
+        "AUD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Nauru"
+      ]
+    },
+    {
+      "code": "NU",
+      "alpha3": "NIU",
+      "numeric": "570",
+      "name": "Niue",
+      "value": "Niue",
+      "currency": "NZD",
+      "currencies": [
+        "NZD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Niue"
+      ]
+    },
+    {
+      "code": "NZ",
+      "alpha3": "NZL",
+      "numeric": "554",
+      "name": "New Zealand",
+      "value": "Nouvelle-Zélande",
+      "currency": "NZD",
+      "currencies": [
+        "NZD"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "New Zealand",
+        "Nouvelle-Zélande"
+      ]
+    },
+    {
+      "code": "OM",
+      "alpha3": "OMN",
+      "numeric": "512",
+      "name": "Oman",
+      "value": "Oman",
+      "currency": "OMR",
+      "currencies": [
+        "OMR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Oman"
+      ]
+    },
+    {
+      "code": "PA",
+      "alpha3": "PAN",
+      "numeric": "591",
+      "name": "Panama",
+      "value": "Panama",
+      "currency": "PAB",
+      "currencies": [
+        "PAB",
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Panama"
+      ]
+    },
+    {
+      "code": "PE",
+      "alpha3": "PER",
+      "numeric": "604",
+      "name": "Peru",
+      "value": "Pérou",
+      "currency": "PEN",
+      "currencies": [
+        "PEN"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Peru",
+        "Pérou"
+      ]
+    },
+    {
+      "code": "PF",
+      "alpha3": "PYF",
+      "numeric": "258",
+      "name": "French Polynesia",
+      "value": "Polynésie française",
+      "currency": "XPF",
+      "currencies": [
+        "XPF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "French Polynesia",
+        "Polynésie française"
+      ]
+    },
+    {
+      "code": "PG",
+      "alpha3": "PNG",
+      "numeric": "598",
+      "name": "Papua New Guinea",
+      "value": "Papouasie-Nouvelle-Guinée",
+      "currency": "PGK",
+      "currencies": [
+        "PGK"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Papua New Guinea",
+        "Papouasie-Nouvelle-Guinée"
+      ]
+    },
+    {
+      "code": "PH",
+      "alpha3": "PHL",
+      "numeric": "608",
+      "name": "Philippines",
+      "value": "Philippines",
+      "currency": "PHP",
+      "currencies": [
+        "PHP"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Philippines"
+      ]
+    },
+    {
+      "code": "PK",
+      "alpha3": "PAK",
+      "numeric": "586",
+      "name": "Pakistan",
+      "value": "Pakistan",
+      "currency": "PKR",
+      "currencies": [
+        "PKR"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Pakistan"
+      ]
+    },
+    {
+      "code": "PL",
+      "alpha3": "POL",
+      "numeric": "616",
+      "name": "Poland",
+      "value": "Poland",
+      "currency": "PLN",
+      "currencies": [
+        "PLN"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Poland",
+        "Pologne"
+      ]
+    },
+    {
+      "code": "PM",
+      "alpha3": "SPM",
+      "numeric": "666",
+      "name": "St. Pierre & Miquelon",
+      "value": "Saint-Pierre-et-Miquelon",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "St. Pierre & Miquelon",
+        "Saint-Pierre-et-Miquelon",
+        "Saint Pierre and Miquelon"
+      ]
+    },
+    {
+      "code": "PN",
+      "alpha3": "PCN",
+      "numeric": "612",
+      "name": "Pitcairn Islands",
+      "value": "Îles Pitcairn",
+      "currency": "NZD",
+      "currencies": [
+        "NZD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Pitcairn Islands",
+        "Îles Pitcairn",
+        "Pitcairn"
+      ]
+    },
+    {
+      "code": "PR",
+      "alpha3": "PRI",
+      "numeric": "630",
+      "name": "Puerto Rico",
+      "value": "Porto Rico",
+      "currency": "USD",
+      "currencies": [
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Puerto Rico",
+        "Porto Rico"
+      ]
+    },
+    {
+      "code": "PS",
+      "alpha3": "PSE",
+      "numeric": "275",
+      "name": "Palestine",
+      "value": "Palestine",
+      "currency": "ILS",
+      "currencies": [
+        "ILS",
+        "JOD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Palestine",
+        "Palestine, State of"
+      ]
+    },
+    {
+      "code": "PT",
+      "alpha3": "PRT",
+      "numeric": "620",
+      "name": "Portugal",
+      "value": "Portugal",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Portugal"
+      ]
+    },
+    {
+      "code": "PW",
+      "alpha3": "PLW",
+      "numeric": "585",
+      "name": "Palau",
+      "value": "Palaos",
+      "currency": "USD",
+      "currencies": [
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Palau",
+        "Palaos"
+      ]
+    },
+    {
+      "code": "PY",
+      "alpha3": "PRY",
+      "numeric": "600",
+      "name": "Paraguay",
+      "value": "Paraguay",
+      "currency": "PYG",
+      "currencies": [
+        "PYG"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Paraguay"
+      ]
+    },
+    {
+      "code": "QA",
+      "alpha3": "QAT",
+      "numeric": "634",
+      "name": "Qatar",
+      "value": "Qatar",
+      "currency": "QAR",
+      "currencies": [
+        "QAR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Qatar"
+      ]
+    },
+    {
+      "code": "RE",
+      "alpha3": "REU",
+      "numeric": "638",
+      "name": "Réunion",
+      "value": "La Réunion",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Réunion",
+        "La Réunion"
+      ]
+    },
+    {
+      "code": "RO",
+      "alpha3": "ROU",
+      "numeric": "642",
+      "name": "Romania",
+      "value": "Roumanie",
+      "currency": "RON",
+      "currencies": [
+        "RON"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Romania",
+        "Roumanie"
+      ]
+    },
+    {
+      "code": "RS",
+      "alpha3": "SRB",
+      "numeric": "688",
+      "name": "Serbia",
+      "value": "Serbie",
+      "currency": "RSD",
+      "currencies": [
+        "RSD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Serbia",
+        "Serbie"
+      ]
+    },
+    {
+      "code": "RU",
+      "alpha3": "RUS",
+      "numeric": "643",
+      "name": "Russia",
+      "value": "Russia",
+      "currency": "RUB",
+      "currencies": [
+        "RUB"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Russia",
+        "Russie",
+        "Russian Federation"
+      ]
+    },
+    {
+      "code": "RW",
+      "alpha3": "RWA",
+      "numeric": "646",
+      "name": "Rwanda",
+      "value": "Rwanda",
+      "currency": "RWF",
+      "currencies": [
+        "RWF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Rwanda"
+      ]
+    },
+    {
+      "code": "SA",
+      "alpha3": "SAU",
+      "numeric": "682",
+      "name": "Saudi Arabia",
+      "value": "Saudi Arabia",
+      "currency": "SAR",
+      "currencies": [
+        "SAR"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Saudi Arabia",
+        "Arabie saoudite"
+      ]
+    },
+    {
+      "code": "SB",
+      "alpha3": "SLB",
+      "numeric": "090",
+      "name": "Solomon Islands",
+      "value": "Îles Salomon",
+      "currency": "SBD",
+      "currencies": [
+        "SBD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Solomon Islands",
+        "Îles Salomon"
+      ]
+    },
+    {
+      "code": "SC",
+      "alpha3": "SYC",
+      "numeric": "690",
+      "name": "Seychelles",
+      "value": "Seychelles",
+      "currency": "SCR",
+      "currencies": [
+        "SCR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Seychelles"
+      ]
+    },
+    {
+      "code": "SD",
+      "alpha3": "SDN",
+      "numeric": "729",
+      "name": "Sudan",
+      "value": "Soudan",
+      "currency": "SDG",
+      "currencies": [
+        "SDG"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Sudan",
+        "Soudan"
+      ]
+    },
+    {
+      "code": "SE",
+      "alpha3": "SWE",
+      "numeric": "752",
+      "name": "Sweden",
+      "value": "Sweden",
+      "currency": "SEK",
+      "currencies": [
+        "SEK"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Sweden",
+        "Suède"
+      ]
+    },
+    {
+      "code": "SG",
+      "alpha3": "SGP",
+      "numeric": "702",
+      "name": "Singapore",
+      "value": "Singapour",
+      "currency": "SGD",
+      "currencies": [
+        "SGD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Singapore",
+        "Singapour"
+      ]
+    },
+    {
+      "code": "SH",
+      "alpha3": "SHN",
+      "numeric": "654",
+      "name": "St. Helena",
+      "value": "Sainte-Hélène",
+      "currency": "SHP",
+      "currencies": [
+        "SHP"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "St. Helena",
+        "Sainte-Hélène",
+        "Saint Helena, Ascension and Tristan da Cunha"
+      ]
+    },
+    {
+      "code": "SI",
+      "alpha3": "SVN",
+      "numeric": "705",
+      "name": "Slovenia",
+      "value": "Slovénie",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Slovenia",
+        "Slovénie"
+      ]
+    },
+    {
+      "code": "SJ",
+      "alpha3": "SJM",
+      "numeric": "744",
+      "name": "Svalbard & Jan Mayen",
+      "value": "Svalbard et Jan Mayen",
+      "currency": "NOK",
+      "currencies": [
+        "NOK"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Svalbard & Jan Mayen",
+        "Svalbard et Jan Mayen",
+        "Svalbard and Jan Mayen"
+      ]
+    },
+    {
+      "code": "SK",
+      "alpha3": "SVK",
+      "numeric": "703",
+      "name": "Slovakia",
+      "value": "Slovaquie",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Slovakia",
+        "Slovaquie"
+      ]
+    },
+    {
+      "code": "SL",
+      "alpha3": "SLE",
+      "numeric": "694",
+      "name": "Sierra Leone",
+      "value": "Sierra Leone",
+      "currency": "SLE",
+      "currencies": [
+        "SLE"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Sierra Leone"
+      ]
+    },
+    {
+      "code": "SM",
+      "alpha3": "SMR",
+      "numeric": "674",
+      "name": "San Marino",
+      "value": "Saint-Marin",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "San Marino",
+        "Saint-Marin"
+      ]
+    },
+    {
+      "code": "SN",
+      "alpha3": "SEN",
+      "numeric": "686",
+      "name": "Senegal",
+      "value": "Sénégal",
+      "currency": "XOF",
+      "currencies": [
+        "XOF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Senegal",
+        "Sénégal"
+      ]
+    },
+    {
+      "code": "SO",
+      "alpha3": "SOM",
+      "numeric": "706",
+      "name": "Somalia",
+      "value": "Somalie",
+      "currency": "SOS",
+      "currencies": [
+        "SOS"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Somalia",
+        "Somalie"
+      ]
+    },
+    {
+      "code": "SR",
+      "alpha3": "SUR",
+      "numeric": "740",
+      "name": "Suriname",
+      "value": "Suriname",
+      "currency": "SRD",
+      "currencies": [
+        "SRD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Suriname"
+      ]
+    },
+    {
+      "code": "SS",
+      "alpha3": "SSD",
+      "numeric": "728",
+      "name": "South Sudan",
+      "value": "Soudan du Sud",
+      "currency": "SSP",
+      "currencies": [
+        "SSP"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "South Sudan",
+        "Soudan du Sud"
+      ]
+    },
+    {
+      "code": "ST",
+      "alpha3": "STP",
+      "numeric": "678",
+      "name": "São Tomé & Príncipe",
+      "value": "Sao Tomé-et-Principe",
+      "currency": "STN",
+      "currencies": [
+        "STN"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "São Tomé & Príncipe",
+        "Sao Tomé-et-Principe",
+        "Sao Tome and Principe"
+      ]
+    },
+    {
+      "code": "SV",
+      "alpha3": "SLV",
+      "numeric": "222",
+      "name": "El Salvador",
+      "value": "Salvador",
+      "currency": "USD",
+      "currencies": [
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "El Salvador",
+        "Salvador"
+      ]
+    },
+    {
+      "code": "SX",
+      "alpha3": "SXM",
+      "numeric": "534",
+      "name": "Sint Maarten",
+      "value": "Saint-Martin (partie néerlandaise)",
+      "currency": "XCG",
+      "currencies": [
+        "XCG"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Sint Maarten",
+        "Saint-Martin (partie néerlandaise)",
+        "Sint Maarten (Dutch part)"
+      ]
+    },
+    {
+      "code": "SY",
+      "alpha3": "SYR",
+      "numeric": "760",
+      "name": "Syria",
+      "value": "Syrie",
+      "currency": "SYP",
+      "currencies": [
+        "SYP"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Syria",
+        "Syrie",
+        "Syrian Arab Republic"
+      ]
+    },
+    {
+      "code": "SZ",
+      "alpha3": "SWZ",
+      "numeric": "748",
+      "name": "Eswatini",
+      "value": "Eswatini",
+      "currency": "SZL",
+      "currencies": [
+        "SZL"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Eswatini"
+      ]
+    },
+    {
+      "code": "TC",
+      "alpha3": "TCA",
+      "numeric": "796",
+      "name": "Turks & Caicos Islands",
+      "value": "Îles Turques-et-Caïques",
+      "currency": "USD",
+      "currencies": [
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Turks & Caicos Islands",
+        "Îles Turques-et-Caïques",
+        "Turks and Caicos Islands"
+      ]
+    },
+    {
+      "code": "TD",
+      "alpha3": "TCD",
+      "numeric": "148",
+      "name": "Chad",
+      "value": "Tchad",
+      "currency": "XAF",
+      "currencies": [
+        "XAF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Chad",
+        "Tchad"
+      ]
+    },
+    {
+      "code": "TF",
+      "alpha3": "ATF",
+      "numeric": "260",
+      "name": "French Southern Territories",
+      "value": "Terres australes françaises",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "French Southern Territories",
+        "Terres australes françaises"
+      ]
+    },
+    {
+      "code": "TG",
+      "alpha3": "TGO",
+      "numeric": "768",
+      "name": "Togo",
+      "value": "Togo",
+      "currency": "XOF",
+      "currencies": [
+        "XOF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Togo"
+      ]
+    },
+    {
+      "code": "TH",
+      "alpha3": "THA",
+      "numeric": "764",
+      "name": "Thailand",
+      "value": "Thailand",
+      "currency": "THB",
+      "currencies": [
+        "THB"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Thailand",
+        "Thaïlande"
+      ]
+    },
+    {
+      "code": "TJ",
+      "alpha3": "TJK",
+      "numeric": "762",
+      "name": "Tajikistan",
+      "value": "Tadjikistan",
+      "currency": "TJS",
+      "currencies": [
+        "TJS"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Tajikistan",
+        "Tadjikistan"
+      ]
+    },
+    {
+      "code": "TK",
+      "alpha3": "TKL",
+      "numeric": "772",
+      "name": "Tokelau",
+      "value": "Tokelau",
+      "currency": "NZD",
+      "currencies": [
+        "NZD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Tokelau"
+      ]
+    },
+    {
+      "code": "TL",
+      "alpha3": "TLS",
+      "numeric": "626",
+      "name": "Timor-Leste",
+      "value": "Timor oriental",
+      "currency": "USD",
+      "currencies": [
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Timor-Leste",
+        "Timor oriental"
+      ]
+    },
+    {
+      "code": "TM",
+      "alpha3": "TKM",
+      "numeric": "795",
+      "name": "Turkmenistan",
+      "value": "Turkménistan",
+      "currency": "TMT",
+      "currencies": [
+        "TMT"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Turkmenistan",
+        "Turkménistan"
+      ]
+    },
+    {
+      "code": "TN",
+      "alpha3": "TUN",
+      "numeric": "788",
+      "name": "Tunisia",
+      "value": "Tunisie",
+      "currency": "TND",
+      "currencies": [
+        "TND"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Tunisia",
+        "Tunisie"
+      ]
+    },
+    {
+      "code": "TO",
+      "alpha3": "TON",
+      "numeric": "776",
+      "name": "Tonga",
+      "value": "Tonga",
+      "currency": "TOP",
+      "currencies": [
+        "TOP"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Tonga"
+      ]
+    },
+    {
+      "code": "TR",
+      "alpha3": "TUR",
+      "numeric": "792",
+      "name": "Turkey",
+      "value": "Turkey",
+      "currency": "TRY",
+      "currencies": [
+        "TRY"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Turkey",
+        "Türkiye",
+        "Turquie"
+      ]
+    },
+    {
+      "code": "TT",
+      "alpha3": "TTO",
+      "numeric": "780",
+      "name": "Trinidad & Tobago",
+      "value": "Trinité-et-Tobago",
+      "currency": "TTD",
+      "currencies": [
+        "TTD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Trinidad & Tobago",
+        "Trinité-et-Tobago",
+        "Trinidad and Tobago"
+      ]
+    },
+    {
+      "code": "TV",
+      "alpha3": "TUV",
+      "numeric": "798",
+      "name": "Tuvalu",
+      "value": "Tuvalu",
+      "currency": "AUD",
+      "currencies": [
+        "AUD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Tuvalu"
+      ]
+    },
+    {
+      "code": "TW",
+      "alpha3": "TWN",
+      "numeric": "158",
+      "name": "Taiwan",
+      "value": "Taïwan",
+      "currency": "TWD",
+      "currencies": [
+        "TWD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Taiwan",
+        "Taïwan",
+        "Taiwan, Province of China"
+      ]
+    },
+    {
+      "code": "TZ",
+      "alpha3": "TZA",
+      "numeric": "834",
+      "name": "Tanzania",
+      "value": "Tanzanie",
+      "currency": "TZS",
+      "currencies": [
+        "TZS"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Tanzania",
+        "Tanzanie",
+        "Tanzania, United Republic of"
+      ]
+    },
+    {
+      "code": "UA",
+      "alpha3": "UKR",
+      "numeric": "804",
+      "name": "Ukraine",
+      "value": "Ukraine",
+      "currency": "UAH",
+      "currencies": [
+        "UAH"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Ukraine"
+      ]
+    },
+    {
+      "code": "UG",
+      "alpha3": "UGA",
+      "numeric": "800",
+      "name": "Uganda",
+      "value": "Ouganda",
+      "currency": "UGX",
+      "currencies": [
+        "UGX"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Uganda",
+        "Ouganda"
+      ]
+    },
+    {
+      "code": "UM",
+      "alpha3": "UMI",
+      "numeric": "581",
+      "name": "U.S. Outlying Islands",
+      "value": "Îles mineures éloignées des États-Unis",
+      "currency": "USD",
+      "currencies": [
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "U.S. Outlying Islands",
+        "Îles mineures éloignées des États-Unis",
+        "United States Minor Outlying Islands"
+      ]
+    },
+    {
+      "code": "US",
+      "alpha3": "USA",
+      "numeric": "840",
+      "name": "United States",
+      "value": "États-Unis",
+      "currency": "USD",
+      "currencies": [
+        "USD"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "United States",
+        "États-Unis"
+      ]
+    },
+    {
+      "code": "UY",
+      "alpha3": "URY",
+      "numeric": "858",
+      "name": "Uruguay",
+      "value": "Uruguay",
+      "currency": "UYU",
+      "currencies": [
+        "UYU"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Uruguay"
+      ]
+    },
+    {
+      "code": "UZ",
+      "alpha3": "UZB",
+      "numeric": "860",
+      "name": "Uzbekistan",
+      "value": "Ouzbékistan",
+      "currency": "UZS",
+      "currencies": [
+        "UZS"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Uzbekistan",
+        "Ouzbékistan"
+      ]
+    },
+    {
+      "code": "VA",
+      "alpha3": "VAT",
+      "numeric": "336",
+      "name": "Vatican City",
+      "value": "État de la Cité du Vatican",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Vatican City",
+        "État de la Cité du Vatican",
+        "Holy See (Vatican City State)"
+      ]
+    },
+    {
+      "code": "VC",
+      "alpha3": "VCT",
+      "numeric": "670",
+      "name": "St. Vincent & Grenadines",
+      "value": "Saint-Vincent-et-les Grenadines",
+      "currency": "XCD",
+      "currencies": [
+        "XCD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "St. Vincent & Grenadines",
+        "Saint-Vincent-et-les Grenadines",
+        "Saint Vincent and the Grenadines"
+      ]
+    },
+    {
+      "code": "VE",
+      "alpha3": "VEN",
+      "numeric": "862",
+      "name": "Venezuela",
+      "value": "Venezuela",
+      "currency": "VES",
+      "currencies": [
+        "VES"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Venezuela",
+        "Venezuela, Bolivarian Republic of"
+      ]
+    },
+    {
+      "code": "VG",
+      "alpha3": "VGB",
+      "numeric": "092",
+      "name": "British Virgin Islands",
+      "value": "Îles Vierges britanniques",
+      "currency": "USD",
+      "currencies": [
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "British Virgin Islands",
+        "Îles Vierges britanniques",
+        "Virgin Islands, British"
+      ]
+    },
+    {
+      "code": "VI",
+      "alpha3": "VIR",
+      "numeric": "850",
+      "name": "U.S. Virgin Islands",
+      "value": "Îles Vierges des États-Unis",
+      "currency": "USD",
+      "currencies": [
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "U.S. Virgin Islands",
+        "Îles Vierges des États-Unis",
+        "Virgin Islands, U.S."
+      ]
+    },
+    {
+      "code": "VN",
+      "alpha3": "VNM",
+      "numeric": "704",
+      "name": "Vietnam",
+      "value": "Vietnam",
+      "currency": "VND",
+      "currencies": [
+        "VND"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "Vietnam",
+        "Viêt Nam",
+        "Viet Nam"
+      ]
+    },
+    {
+      "code": "VU",
+      "alpha3": "VUT",
+      "numeric": "548",
+      "name": "Vanuatu",
+      "value": "Vanuatu",
+      "currency": "VUV",
+      "currencies": [
+        "VUV"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Vanuatu"
+      ]
+    },
+    {
+      "code": "WF",
+      "alpha3": "WLF",
+      "numeric": "876",
+      "name": "Wallis & Futuna",
+      "value": "Wallis-et-Futuna",
+      "currency": "XPF",
+      "currencies": [
+        "XPF"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Wallis & Futuna",
+        "Wallis-et-Futuna",
+        "Wallis and Futuna"
+      ]
+    },
+    {
+      "code": "WS",
+      "alpha3": "WSM",
+      "numeric": "882",
+      "name": "Samoa",
+      "value": "Samoa",
+      "currency": "WST",
+      "currencies": [
+        "WST"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Samoa"
+      ]
+    },
+    {
+      "code": "YE",
+      "alpha3": "YEM",
+      "numeric": "887",
+      "name": "Yemen",
+      "value": "Yémen",
+      "currency": "YER",
+      "currencies": [
+        "YER"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Yemen",
+        "Yémen"
+      ]
+    },
+    {
+      "code": "YT",
+      "alpha3": "MYT",
+      "numeric": "175",
+      "name": "Mayotte",
+      "value": "Mayotte",
+      "currency": "EUR",
+      "currencies": [
+        "EUR"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Mayotte"
+      ]
+    },
+    {
+      "code": "ZA",
+      "alpha3": "ZAF",
+      "numeric": "710",
+      "name": "South Africa",
+      "value": "Afrique du Sud",
+      "currency": "ZAR",
+      "currencies": [
+        "ZAR"
+      ],
+      "commercialReviewRequired": false,
+      "legacyAliases": [
+        "South Africa",
+        "Afrique du Sud"
+      ]
+    },
+    {
+      "code": "ZM",
+      "alpha3": "ZMB",
+      "numeric": "894",
+      "name": "Zambia",
+      "value": "Zambie",
+      "currency": "ZMW",
+      "currencies": [
+        "ZMW"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Zambia",
+        "Zambie"
+      ]
+    },
+    {
+      "code": "ZW",
+      "alpha3": "ZWE",
+      "numeric": "716",
+      "name": "Zimbabwe",
+      "value": "Zimbabwe",
+      "currency": "ZWG",
+      "currencies": [
+        "ZWG",
+        "USD"
+      ],
+      "commercialReviewRequired": true,
+      "legacyAliases": [
+        "Zimbabwe"
+      ]
+    }
+  ]
+}

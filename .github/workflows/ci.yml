@@ -121,7 +121,7 @@ jobs:
       - name: Run backend validation suite
         timeout-minutes: 15
         run: |
-          python -m pytest tests/backend/test_sales_date_regressions.py tests/backend/test_product_portfolio_scaling.py tests/backend/test_tenant_business_pages.py tests/backend/test_crm_suite.py tests/backend/test_central_ai.py tests/backend/test_llm_pool_release.py tests/backend/test_ai_execution_security.py tests/backend/test_assistant_framework.py tests/backend/test_ai_chat.py tests/backend/test_phase30_tool_calling.py tests/backend/test_phase30_1_sse_tool_calling.py tests/backend/test_ai_credit_economics.py tests/backend/test_phase32_ai_gateway.py tests/backend/test_phase1_llm_usage.py tests/backend/test_phase2_credit_economics.py tests/backend/test_phase6_voice.py tests/backend/test_phase6_voice_usage_accounting.py tests/backend/test_phase34_migrations.py tests/backend/test_shopify_connector.py tests/backend/test_commerce_connection_service.py tests/backend/test_commerce_router.py tests/backend/test_commerce_sync_service.py tests/backend/test_commerce_sync_runner.py tests/backend/test_retail_active_source.py tests/backend/test_sandbox_password_reset_links.py tests/backend/test_crm_copilot_route.py tests/backend/test_data_source_isolation.py tests/backend/test_connector_ai_evaluation_service.py tests/backend/test_internal_connector_ai.py tests/backend/test_security_center.py tests/backend/test_included_central.py tests/backend/test_voice_pin_setup_api.py tests/backend/test_credit_history_integrity.py tests/backend/test_claude_cache_cost.py tests/backend/test_voice_preview_integrity.py tests/backend/test_release_identity.py tests/backend/test_production_subscriptions_and_modules.py -vv --durations=15 --timeout=120 --timeout-method=thread -o faulthandler_timeout=60
+          python -m pytest tests/backend/test_sales_date_regressions.py tests/backend/test_product_portfolio_scaling.py tests/backend/test_tenant_business_pages.py tests/backend/test_crm_suite.py tests/backend/test_central_ai.py tests/backend/test_llm_pool_release.py tests/backend/test_ai_execution_security.py tests/backend/test_assistant_framework.py tests/backend/test_ai_chat.py tests/backend/test_phase30_tool_calling.py tests/backend/test_phase30_1_sse_tool_calling.py tests/backend/test_ai_credit_economics.py tests/backend/test_phase32_ai_gateway.py tests/backend/test_phase92e_scalability_and_ai_governance.py tests/backend/test_master_erp_and_autonomous_agents.py tests/backend/test_phase7_model_router.py tests/backend/test_phase1_llm_usage.py tests/backend/test_phase2_credit_economics.py tests/backend/test_phase6_voice.py tests/backend/test_phase6_voice_usage_accounting.py tests/backend/test_phase34_migrations.py tests/backend/test_shopify_connector.py tests/backend/test_commerce_connection_service.py tests/backend/test_commerce_router.py tests/backend/test_commerce_sync_service.py tests/backend/test_commerce_sync_runner.py tests/backend/test_retail_active_source.py tests/backend/test_sandbox_password_reset_links.py tests/backend/test_crm_copilot_route.py tests/backend/test_data_source_isolation.py tests/backend/test_connector_ai_evaluation_service.py tests/backend/test_internal_connector_ai.py tests/backend/test_security_center.py tests/backend/test_included_central.py tests/backend/test_voice_pin_setup_api.py tests/backend/test_credit_history_integrity.py tests/backend/test_claude_cache_cost.py tests/backend/test_voice_preview_integrity.py tests/backend/test_release_identity.py tests/backend/test_unified_release_gate.py tests/backend/test_production_subscriptions_and_modules.py -vv --durations=15 --timeout=120 --timeout-method=thread -o faulthandler_timeout=60
         env:
           PYTHONPATH: .
           ENVIRONMENT: test
@@ -162,6 +162,7 @@ jobs:
           PYTHONPATH: .
           ENVIRONMENT: test
           DATABASE_URL: "sqlite:///:memory:"
+          AVENQO_TEST_POSTGRES_URL: "postgresql+psycopg2://postgres:test-only-password@localhost:5432/availability_test"
 
       - name: Run security regression suite
         run: >-
@@ -184,7 +185,8 @@ jobs:
           DATABASE_URL: "sqlite:///:memory:"
 
       - name: Run Voice Master contract suite
-        timeout-minutes: 15
+        # Full regression suite took 901.71s on CI #1483; retain per-test timeouts.
+        timeout-minutes: 25
         run: >-
           python -m pytest
           tests/backend/test_voice_agent.py
@@ -221,6 +223,9 @@ jobs:
           tests/backend/test_data_freshness_service.py
           tests/backend/test_phase33_billing_admin.py
           tests/backend/test_billing.py
+          tests/backend/test_sandbox_billing_repair.py
+          tests/backend/test_sandbox_trial_checkout.py
+          tests/backend/test_phase4_onboarding_trial_quotas.py
           tests/backend/test_stripe_sdk_price_shape.py
           tests/backend/test_cursor_invoice_tax_compatibility.py
           tests/backend/test_invoice_tax.py
@@ -253,7 +258,12 @@ jobs:
           tests/backend/test_dashboard_source_scoped_kpis.py
           tests/backend/test_source_module_bridge.py
           tests/backend/test_sector_company_dashboard.py
+          tests/backend/test_sector_kpi_coverage.py
+          tests/backend/test_phase5_sector_engine_transport_pharmacy.py
+          tests/backend/test_sector_resolution_universal.py
+          tests/backend/test_phase5a_enterprise_config_my_day.py
           tests/backend/test_company_sector_profile.py
+          tests/backend/test_worldwide_catalogs_and_sector_ai.py
           tests/backend/test_tenant_dashboard.py
           tests/backend/test_live_business_intelligence_engine.py
           tests/backend/test_live_security_regressions.py

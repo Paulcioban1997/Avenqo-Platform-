@@ -30,6 +30,17 @@ describe("public signup messaging", () => {
     }
   });
 
+  it("keeps demo labels tied to the commercial catalog and removes stale offers", () => {
+    const preview = readSource("components/dashboard-preview.tsx");
+    const demo = readSource("components/live-experience/avenqo-live-experience.tsx");
+    expect(preview).toContain("localizeModuleName(key, locale, label)");
+    expect(demo).toContain("localizeModuleName(modKey, locale");
+    expect(demo).toContain("localizeModuleName(mKey, locale");
+    expect(demo).toContain("localizeModuleName(currentStep?.activeModule, locale");
+    expect(demo).not.toMatch(/6 (?:official modules|modules officiels)/i);
+    expect(demo).not.toMatch(forbiddenClaims);
+  });
+
   it("contains no unsupported trial or no-card claims in public catalogs", () => {
     expect(JSON.stringify(TRANSLATIONS)).not.toMatch(forbiddenClaims);
   });

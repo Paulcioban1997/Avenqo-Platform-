@@ -64,7 +64,7 @@ def register_user(client: TestClient, notifier: RecordingNotifier, email: str, c
 
 
 
-def _record_server_commercial_state(factory, email, *, contracts=False, payment=False):
+def _record_server_commercial_state(factory, email, *, contracts=False, payment=False, confirmed_plan=None):
     """Synthetic persisted outcomes from the signature / payment services.
 
     Client checkboxes and checkout_status must never authorize workspace access.
@@ -85,6 +85,8 @@ def _record_server_commercial_state(factory, email, *, contracts=False, payment=
             account = session.scalar(select(BillingAccount).where(BillingAccount.company_id == user.company_id))
             assert account is not None
             account.status = "active"
+            if confirmed_plan is not None:
+                account.plan_code = confirmed_plan
             account.stripe_subscription_id = "sub_synthetic_onboarding_test"
         session.commit()
 
@@ -404,6 +406,10 @@ def test_full_8_step_transactional_journey(multistep_env):
     assert client.post("/api/v1/onboarding/finalize", headers=headers).status_code == 400
     _record_server_commercial_state(multistep_env[2], "directeur@innovations-quebec.ca", payment=True)
     assert "checkout" in client.get("/api/v1/onboarding/state", headers=headers).json()["completed_steps"]
+
+    # The browser's Professional selection is not a Stripe-confirmed upgrade.
+    assert client.post("/api/v1/onboarding/finalize", headers=headers).status_code == 400
+    _record_server_commercial_state(multistep_env[2], "directeur@innovations-quebec.ca", payment=True, confirmed_plan="professional")
 
     # Étape 8 : Finalisation et activation de l'espace (/finalize)
     fin_res = client.post("/api/v1/onboarding/finalize", headers=headers)

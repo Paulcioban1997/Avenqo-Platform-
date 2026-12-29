@@ -17,7 +17,8 @@ from modules.registry import (
     BusinessModuleDefinition,
     ModuleAvailability,
 )
-from payments import SubscriptionPlan, get_plan
+from payments import SubscriptionPlan
+from payments.plans import plan_for_account
 from shared.ai_engine.contracts import TenantContext
 
 
@@ -76,28 +77,39 @@ class ModuleEntitlementService:
         session: Session,
         *,
         registry: tuple[BusinessModuleDefinition, ...] = BUSINESS_MODULE_REGISTRY,
-        additional_module_slots: int = 0,
     ) -> None:
         self._session = session
         self._registry = registry
         self._by_key = {module.key: module for module in registry}
-        self._additional_module_slots = max(additional_module_slots, 0)
 
     def get_company_plan(self, tenant: TenantContext) -> SubscriptionPlan:
         company = self._company(tenant)
         account = self._session.scalar(
             select(BillingAccount).execution_options(populate_existing=True).where(BillingAccount.company_id == tenant.company_id)
         )
-        return get_plan(account.plan_code if account is not None else company.subscription_plan)
+        return plan_for_account(account.plan_code if account is not None else company.subscription_plan,
+                                account.price_schedule if account is not None else None)
 
     def get_active_modules(self, tenant: TenantContext) -> tuple[str, ...]:
         plan = self.get_company_plan(tenant)
-        stored = set(self._stored_active_module_keys(tenant))
-        return tuple(
-            definition.key
-            for definition in self._registry
-            if definition.key in stored and plan.allows_module(definition.key)
-        )
+        stored = self._stored_active_module_keys(tenant)
+        account = self._session.scalar(select(BillingAccount).execution_options(populate_existing=True).where(
+            BillingAccount.company_id == tenant.company_id,
+        ))
+        # Preserve existing legacy contractual rights. Current accounts cannot
+        # use excess modules after an external downgrade or add-on expiry.
+        candidates = tuple(dict.fromkeys(
+            key for key in stored
+            if key in self._by_key and plan.allows_module(key)
+        ))
+        if account is not None and not account.price_schedule.startswith("legacy"):
+            candidates = tuple(key for key in candidates if self._by_key[key].is_available)
+            if plan.max_selectable_modules is not None and len(candidates) > plan.max_selectable_modules:
+                limit = self.get_module_limit(tenant)
+                # Oldest activation first; never delete data or entitlement rows.
+                candidates = candidates[:limit]
+        active = set(candidates)
+        return tuple(definition.key for definition in self._registry if definition.key in active)
 
     def get_module_limit(self, tenant: TenantContext) -> int | None:
         limit = self.get_company_plan(tenant).max_selectable_modules
@@ -106,7 +118,7 @@ class ModuleEntitlementService:
         from backend.app.services.addon_entitlements import paid_capacity_bonus
 
         bonus = paid_capacity_bonus(self._session, tenant.company_id).get("max_selectable_modules", 0)
-        return limit + self._additional_module_slots + bonus
+        return limit + bonus
 
     def get_remaining_module_slots(self, tenant: TenantContext) -> int | None:
         limit = self.get_module_limit(tenant)
@@ -278,6 +290,7 @@ class ModuleEntitlementService:
                 or_(CompanyModule.expires_at.is_(None), CompanyModule.expires_at > now),
                 Module.is_active.is_(True),
             )
+            .order_by(CompanyModule.activated_at, Module.code)
         ))
 
     def _company(self, tenant: TenantContext) -> Company:

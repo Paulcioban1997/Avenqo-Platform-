@@ -1,5 +1,5 @@
-export type Classification = "commercial" | "test" | "demo" | "to_verify";
-export type CompanyScope = "all" | "commercial" | "test" | "demo";
+export type Classification = "commercial" | "test" | "demo" | "internal" | "to_verify";
+export type CompanyScope = "all" | "commercial" | "test" | "demo" | "internal";
 export type Period = "today" | "week" | "month" | "quarter" | "year";
 export type CurrencyAmount = { currency: string; amount_minor: number };
 export type TrendPoint = { date: string; currency: string; amount_minor: number };
@@ -88,6 +88,7 @@ export interface Overview {
     commercial: ClassificationCollections;
     test: ClassificationCollections;
     demo: ClassificationCollections;
+    internal?: ClassificationCollections;
   };
   excluded_provenance?: Record<string, number>;
   commercial_data_status: "connected" | "not_connected";
@@ -131,7 +132,7 @@ export interface MonthlyMoneyRow {
 }
 
 export interface StatisticsView {
-  key: StatisticsViewKey;
+  key: StatisticsViewKey | "internal";
   label_fr: string;
   label_en: string;
   description_fr: string;
@@ -203,6 +204,7 @@ export interface PlatformStatistics {
   months: string[];
   revenue_rule: string;
   views: Record<StatisticsViewKey, StatisticsView>;
+  internal_view?: StatisticsView;
   recurring: {
     status: MetricAvailability | "not_stored";
     basis: string;
@@ -222,13 +224,20 @@ export interface PlatformStatistics {
 
 export interface PlatformNotification {
   id: string;
-  event_type: "subscription_created";
+  event_type: "subscription_created" | "company_registered" | "trial_activated" | "trial_expired" | "payment_succeeded" | "payment_failed" | "subscription_renewed" | "subscription_cancelled" | "subscription_changed";
   company_id: string;
   company_name: string;
   city: string | null;
   country: string;
   status: string | null;
   plan: string | null;
+  reference?: string | null;
+  interval?: "month" | "year" | null;
+  amount_cents?: number | null;
+  currency?: string | null;
+  livemode?: boolean | null;
+  effective_at?: string | null;
+  ends_at?: string | null;
   created_at: string;
 }
 

@@ -555,9 +555,16 @@ class CRMService:
         check_conflicts: bool = True,
     ) -> tuple[CRMAppointment | None, str | None]:
         """Creates appointment with conflict detection and external Google Calendar synchronization."""
-        start_time = self._availability.normalize(company_id, data["start_time"])
-        duration = data.get("duration_minutes", 60)
-        end_time = self._availability.normalize(company_id, data["end_time"]) if data.get("end_time") else (start_time + timedelta(minutes=duration))
+        try:
+            start_time = self._availability.normalize(company_id, data["start_time"])
+            duration = data.get("duration_minutes", 60)
+            end_time = self._availability.normalize(company_id, data["end_time"]) if data.get("end_time") else (start_time + timedelta(minutes=duration))
+        except (AvailabilityUnavailable, TypeError, ValueError) as exc:
+            return None, str(exc) if isinstance(exc, AvailabilityUnavailable) else "INVALID_INTERVAL"
+        actual_minutes = (end_time - start_time).total_seconds() / 60
+        if not 1 <= actual_minutes <= 480 or not actual_minutes.is_integer():
+            return None, "INVALID_INTERVAL"
+        duration = int(actual_minutes)
         service_id = data.get("service_id")
         if service_id and (str(service_id).strip() == "" or str(service_id).strip().lower() in {"none", "null"}):
             service_id = None
@@ -571,22 +578,9 @@ class CRMService:
             return None, reference_error
 
         if service_id:
-            try:
-                svc_uuid = UUID(str(service_id))
-                svc_obj = self._session.scalar(
-                    select(CRMServiceModel).where(
-                        CRMServiceModel.company_id == company_id,
-                        CRMServiceModel.id == svc_uuid,
-                        CRMServiceModel.is_active.is_(True),
-                    )
-                )
-                if svc_obj:
-                    is_approved = bool(getattr(svc_obj, "is_approved_by_owner", False))
-                    is_published = bool(getattr(svc_obj, "is_published", False))
-                    if not (is_approved and is_published):
-                        return None, "Cette prestation n'a pas été approuvée et publiée par le propriétaire pour la réservation commerciale."
-            except Exception:
-                pass
+            svc_obj = self._owned(CRMServiceModel, service_id, company_id)
+            if not svc_obj or not svc_obj.is_active or not svc_obj.is_approved_by_owner or not svc_obj.is_published:
+                return None, "Cette prestation n'a pas été approuvée et publiée par le propriétaire pour la réservation commerciale."
 
         idempotency_key = str(data.get("idempotency_key") or "").strip() or None
         if idempotency_key:
@@ -650,6 +644,11 @@ class CRMService:
             title = f"Rendez-vous - {client.full_name}"
 
         raw_industry_data = data.get("industry_data")
+        from backend.app.services.crm_booking_context import booking_metadata_error
+
+        metadata_error = booking_metadata_error(self._session, company_id, raw_industry_data)
+        if metadata_error:
+            return None, metadata_error
         appointment = CRMAppointment(
             company_id=company_id,
             client_id=UUID(str(data["client_id"])) if isinstance(data.get("client_id"), (str, UUID)) else data.get("client_id"),
@@ -733,22 +732,53 @@ class CRMService:
         if reference_error:
             return None, reference_error
 
-        supplied_start = data.get("start_time", apt.start_time)
-        if "start_time" not in data and supplied_start.tzinfo is None:
-            supplied_start = supplied_start.replace(tzinfo=timezone.utc)
-        start_time = self._availability.normalize(company_id, supplied_start)
-        duration = data.get("duration_minutes", apt.duration_minutes)
-        end_time = self._availability.normalize(company_id, data["end_time"]) if data.get("end_time") else (start_time + timedelta(minutes=duration))
-        emp_id = data.get("employee_id", apt.employee_id)
+        from backend.app.services.crm_booking_context import booking_metadata_error
 
-        if check_conflicts and ("start_time" in data or "employee_id" in data or "duration_minutes" in data):
+        metadata_error = booking_metadata_error(self._session, company_id, data.get("industry_data"))
+        if metadata_error:
+            return None, metadata_error
+
+        # Retain the stored interval for a metadata-only edit. Normalize explicit
+        # timestamps and validate every path that can introduce a booking conflict.
+        supplied_start = data.get("start_time") or apt.start_time
+        if data.get("start_time") is None and supplied_start.tzinfo is None:
+            supplied_start = supplied_start.replace(tzinfo=timezone.utc)
+        try:
+            start_time = self._availability.normalize(company_id, supplied_start)
+            duration = data.get("duration_minutes")
+            if duration is None:
+                duration = apt.duration_minutes
+            if data.get("end_time") is not None:
+                end_time = self._availability.normalize(company_id, data["end_time"])
+            elif data.get("start_time") is not None or data.get("duration_minutes") is not None:
+                end_time = start_time + timedelta(minutes=duration)
+            else:
+                stored_end = apt.end_time
+                end_time = self._availability.normalize(
+                    company_id, stored_end if stored_end.tzinfo else stored_end.replace(tzinfo=timezone.utc)
+                )
+        except (AvailabilityUnavailable, TypeError, ValueError) as exc:
+            return None, str(exc) if isinstance(exc, AvailabilityUnavailable) else "INVALID_INTERVAL"
+        actual_minutes = (end_time - start_time).total_seconds() / 60
+        if not 1 <= actual_minutes <= 480 or not actual_minutes.is_integer():
+            return None, "INVALID_INTERVAL"
+        duration = int(actual_minutes)
+        emp_id = data.get("employee_id", apt.employee_id)
+        service_id = data.get("service_id", apt.service_id)
+        if "service_id" in data and service_id is not None and service_id != apt.service_id:
+            selected = self._owned(CRMServiceModel, service_id, company_id)
+            if not selected or not selected.is_active or not selected.is_approved_by_owner or not selected.is_published:
+                return None, "SERVICE_NOT_APPROVED"
+        active_statuses = {"confirmed", "pending", "blocked"}
+        next_status = data.get("status", apt.status)
+        if next_status not in active_statuses | {"cancelled", "completed", "no_show"}:
+            return None, "INVALID_APPOINTMENT_STATUS"
+        schedule_changed = any(key in data for key in ("start_time", "end_time", "employee_id", "duration_minutes", "service_id"))
+        reactivated = apt.status not in active_statuses and next_status in active_statuses
+        if check_conflicts and next_status in active_statuses and (schedule_changed or reactivated):
             try:
                 has_conflict, reason = await self._availability.check_booking_conflict(
-                    company_id,
-                    start_time,
-                    end_time,
-                    emp_id,
-                    data.get("service_id", apt.service_id),
+                    company_id, start_time, end_time, emp_id, service_id,
                     exclude_appointment_id=appointment_id,
                     allow_unconfigured_hours=True,
                 )
@@ -761,17 +791,20 @@ class CRMService:
         apt.end_time = end_time
         apt.duration_minutes = duration
         if "employee_id" in data:
-            apt.employee_id = emp_id
+            apt.employee_id = UUID(str(emp_id)) if emp_id else None
+        if "service_id" in data:
+            apt.service_id = UUID(str(service_id)) if service_id else None
         if "status" in data:
             apt.status = data["status"]
         if "notes" in data:
             apt.notes = data["notes"]
-        if "price" in data:
+        if data.get("price") is not None:
             apt.price = data["price"]
-        if "title" in data:
+        if data.get("title") is not None:
             apt.title = data["title"]
-        if "industry_data" in data:
-            apt.industry_data = data["industry_data"]
+        if isinstance(data.get("industry_data"), dict):
+            # Merge explicit changes; an empty form must not erase historic data.
+            apt.industry_data = {**(apt.industry_data or {}), **data["industry_data"]}
 
         client = self.get_client(company_id, apt.client_id)
         if client:

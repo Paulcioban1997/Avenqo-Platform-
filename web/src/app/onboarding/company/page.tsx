@@ -16,6 +16,7 @@ import { OnboardingWizardLayout } from "@/components/onboarding/onboarding-wizar
 import { CompanyLegalProfileForm } from "@/components/onboarding/company-legal-profile-form";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
+import { countryOptions, timezoneOptions, timezoneLabel } from "@/lib/worldwide-location";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
@@ -26,7 +27,7 @@ import {
   getLocalizedCategory,
   getLocalizedIndustryItem,
 } from "@/components/voice/voice-industry-catalog";
-import { companySubsectorOptions, isCompanySectorCode, isCompanySubsectorCode, recommendedModulesForSectors } from "@/lib/sectors/company-sectors";
+import { companySectorOptions, companySectorLabel, companySubsectorOptions, isCompanySectorCode, isCompanySubsectorCode, recommendedModulesForSectors } from "@/lib/sectors/company-sectors";
 
 const MODULE_BADGES: Record<string, readonly [string, string]> = {
   retail: ["Retail IA", "Retail AI"],
@@ -127,6 +128,10 @@ export default function OnboardingCompanyPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [industrySearch, setIndustrySearch] = useState<string>("");
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [proposal, setProposal] = useState<{config_id: string; ai_used: boolean; status: string; recommended_modules: string[]; recommended_kpis: string[]; recommended_tasks: string[]; roles: {title: string}[]} | null>(null);
+  const [proposalBusy, setProposalBusy] = useState(false);
+  const [proposalFingerprint, setProposalFingerprint] = useState("");
+  const [proposalError, setProposalError] = useState("");
 
   const [formData, setFormData] = useState({
     commercial_name: "",
@@ -164,7 +169,7 @@ export default function OnboardingCompanyPage() {
               sector_code: isCompanySectorCode(data.company_info.sector_code) ? data.company_info.sector_code : prev.sector_code,
               subsector_code: isCompanySubsectorCode(data.company_info.subsector_code, data.company_info.sector_code)
                 ? data.company_info.subsector_code
-                : prev.subsector_code,
+                : "",
               team_size: data.company_info.team_size || prev.team_size,
               website: data.company_info.website || prev.website,
               description: data.company_info.description || prev.description,
@@ -186,12 +191,14 @@ export default function OnboardingCompanyPage() {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+    if (["industry", "description", "country", "team_size"].includes(name)) setProposal(null);
   };
 
   const handleSelectSector = (item: IndustryItem) => {
+    setProposal(null);
     setFormData((prev) => ({
       ...prev,
-      industry: isFr ? item.nameFr : item.nameEn,
+      industry: item.id === "custom" ? (prev.sector_code === "custom" ? prev.industry : "") : (isFr ? item.nameFr : item.nameEn),
       sector_code: isCompanySectorCode(item.id) ? item.id : "",
       subsector_code: "",
     }));
@@ -209,6 +216,9 @@ export default function OnboardingCompanyPage() {
       if (res.ok) {
         setSaveStatus("saved");
         router.push("/onboarding/modules");
+      } else {
+        setSaveStatus("idle");
+        setProposalError(t("Impossible d’enregistrer cette étape.", "Could not save this step."));
       }
     } catch (err) {
       console.error("Erreur lors de la sauvegarde de l'étape:", err);
@@ -216,7 +226,44 @@ export default function OnboardingCompanyPage() {
     }
   };
 
+  const proposalInput = JSON.stringify([formData.industry, formData.description, formData.country, formData.team_size, locale]);
+  const analyzeCustomSector = async () => {
+    setProposalBusy(true);
+    setProposalError("");
+    try {
+      const headers = getAuthHeaders();
+      const saved = await apiFetch("/api/v1/onboarding/step/company", { method: "PUT", headers, body: JSON.stringify(formData) });
+      if (!saved.ok) throw new Error("save");
+      const response = await apiFetch("/api/v1/sector-engine/ai/recommend-workspace", {
+        method: "POST", headers,
+        body: JSON.stringify({sector_code: "custom", description: [formData.industry, formData.description].filter(Boolean).join("\n").slice(0, 2000), headcount_bracket: formData.team_size, locale, allow_ai: true}),
+      });
+      if (!response.ok) throw new Error("recommend");
+      setProposal(await response.json());
+      setProposalFingerprint(proposalInput);
+    } catch {
+      setProposalError(t("Analyse indisponible. Vous pouvez poursuivre manuellement.", "Analysis unavailable. You can continue manually."));
+    } finally { setProposalBusy(false); }
+  };
+
+  const approveCustomSector = async () => {
+    if (!proposal || proposal.status === "active" || proposalFingerprint !== proposalInput) return;
+    setProposalBusy(true);
+    setProposalError("");
+    try {
+      const response = await apiFetch("/api/v1/sector-engine/workspace-config/apply", {
+        method: "POST", headers: getAuthHeaders(),
+        body: JSON.stringify({config_id: proposal.config_id, config_mode: proposal.ai_used ? "ai_recommended" : "manual"}),
+      });
+      if (!response.ok) throw new Error("approval");
+      setProposal({...proposal, status: "active"});
+    } catch {
+      setProposalError(t("Configuration non enregistrée. Réessayez.", "Configuration not saved. Try again."));
+    } finally { setProposalBusy(false); }
+  };
+
   const filteredIndustries = INDUSTRY_CATALOG.filter((item) => {
+    if (item.id === "custom") return true;
     if (selectedCategory !== "all" && item.category !== selectedCategory) {
       return false;
     }
@@ -235,6 +282,7 @@ export default function OnboardingCompanyPage() {
     return true;
   });
 
+  const extraSectors = companySectorOptions(locale).filter(option => !INDUSTRY_CATALOG.some(item => item.id === option.code));
   const activeSector = INDUSTRY_CATALOG.find((item) => item.id === formData.sector_code) ?? null;
 
   const recommendations = getSectorRecommendations(formData.industry);
@@ -249,7 +297,7 @@ export default function OnboardingCompanyPage() {
     formData.authorized_rep_first_name.trim().length >= 1 &&
     formData.authorized_rep_last_name.trim().length >= 1 &&
     isCompanySectorCode(formData.sector_code) &&
-    isCompanySubsectorCode(formData.subsector_code, formData.sector_code) &&
+    (!formData.subsector_code || isCompanySubsectorCode(formData.subsector_code, formData.sector_code)) &&
     formData.industry.trim().length >= 2;
 
   if (isLoading) {
@@ -328,11 +376,9 @@ export default function OnboardingCompanyPage() {
                 onChange={handleChange}
                 className="w-full px-3 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white text-sm focus:outline-none focus:border-[#0076FF]"
               >
-                <option value="Canada">Canada 🇨🇦</option>
-                <option value="États-Unis">{t("États-Unis 🇺🇸", "United States 🇺🇸")}</option>
-                <option value="France">France 🇫🇷</option>
-                <option value="Royaume-Uni">{t("Royaume-Uni 🇬🇧", "United Kingdom 🇬🇧")}</option>
-                <option value="International">{t("Autre / International 🌐", "Other / International 🌐")}</option>
+                {countryOptions(locale, formData.country).map(option => (
+                  <option key={option.code} value={option.value}>{option.label}</option>
+                ))}
               </select>
             </div>
 
@@ -362,12 +408,9 @@ export default function OnboardingCompanyPage() {
                 onChange={handleChange}
                 className="w-full px-3 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white text-sm focus:outline-none focus:border-[#0076FF]"
               >
-                <option value="America/Montreal">{t("Amérique/Montréal (EST/EDT)", "America/Montreal (EST/EDT)")}</option>
-                <option value="America/Toronto">{t("Amérique/Toronto (EST/EDT)", "America/Toronto (EST/EDT)")}</option>
-                <option value="America/Vancouver">{t("Amérique/Vancouver (PST/PDT)", "America/Vancouver (PST/PDT)")}</option>
-                <option value="America/New_York">{t("Amérique/New York (EST/EDT)", "America/New York (EST/EDT)")}</option>
-                <option value="Europe/Paris">Europe/Paris (CET/CEST)</option>
-                <option value="UTC">UTC</option>
+                {timezoneOptions(formData.timezone).map(zone => (
+                  <option key={zone} value={zone}>{timezoneLabel(zone, locale)}</option>
+                ))}
               </select>
             </div>
           </div>
@@ -482,7 +525,20 @@ export default function OnboardingCompanyPage() {
             })}
           </div>
 
-          {activeSector ? (
+          {selectedCategory === "all" || selectedCategory === "other" ? (
+            <div className="flex flex-wrap gap-2">
+              {extraSectors.filter(option => option.label.toLocaleLowerCase().includes(industrySearch.trim().toLocaleLowerCase()) || option.code === formData.sector_code).map(option => (
+                <button key={option.code} type="button" aria-pressed={formData.sector_code === option.code} onClick={() => setFormData(prev => ({ ...prev, sector_code: option.code, industry: companySectorLabel(option.code, locale), subsector_code: "" }))} className={`rounded-xl border p-3 text-sm ${formData.sector_code === option.code ? "border-blue-400 bg-blue-900" : "border-white/10 bg-slate-900"}`}>{option.label}</button>
+              ))}
+            </div>
+          ) : null}
+          {formData.sector_code === "custom" ? (
+            <div className="space-y-3 rounded-2xl border border-blue-500/20 p-5">
+              <label className="block text-sm font-semibold" htmlFor="custom-sector-name">{t("Nom de votre secteur *", "Your sector name *")}</label>
+              <input id="custom-sector-name" name="industry" value={formData.industry} onChange={handleChange} required minLength={2} maxLength={120} className="w-full rounded-xl bg-slate-900 border border-white/10 p-3" />
+              <p className="text-xs text-slate-300">{t("Décrivez vos activités ci-dessous pour personnaliser votre environnement professionnel.", "Describe your activities below to personalize your workspace.")}</p>
+            </div>
+          ) : activeSector ? (
           <div className="p-5 rounded-2xl bg-gradient-to-br from-[#0B1536] to-[#0A1026] border border-blue-500/20 space-y-4 shadow-lg">
             <div className="flex items-start justify-between flex-wrap gap-3">
               <div className="flex items-center gap-3">
@@ -533,6 +589,8 @@ export default function OnboardingCompanyPage() {
               <span>{t("Conformité & Sécurité", "Compliance and security")}: {t(recommendations.compliance[0], recommendations.compliance[1])}</span>
             </div>
           </div>
+          ) : formData.sector_code ? (
+            <p className="text-sm text-slate-300">{companySectorLabel(formData.sector_code, locale)}</p>
           ) : (
             <p className="text-xs text-slate-400">
               {t("Choisissez un secteur avant de continuer. Aucun secteur n’est présélectionné.", "Choose a sector before continuing. No sector is preselected.")}
@@ -541,7 +599,7 @@ export default function OnboardingCompanyPage() {
           {isCompanySectorCode(formData.sector_code) ? (
             <div className="space-y-3">
               <p className="text-xs font-semibold text-slate-300">
-                {t("Choisissez le sous-secteur de l’entreprise. Aucun sous-secteur n’est présélectionné.", "Choose the company subsector. No subsector is preselected.")}
+                {t("Sous-secteur (facultatif). Vous pouvez continuer sans en choisir.", "Subsector (optional). You can continue without selecting one.")}
               </p>
               <div className="flex flex-wrap gap-2">
                 {companySubsectorOptions(formData.sector_code, locale).map((option) => {
@@ -550,7 +608,8 @@ export default function OnboardingCompanyPage() {
                     <button
                       key={option.code}
                       type="button"
-                      onClick={() => setFormData((prev) => ({ ...prev, subsector_code: option.code }))}
+                      aria-pressed={selected}
+                      onClick={() => setFormData((prev) => ({ ...prev, subsector_code: selected ? "" : option.code }))}
                       className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
                         selected
                           ? "bg-[#0076FF] text-white"
@@ -601,7 +660,7 @@ export default function OnboardingCompanyPage() {
                 type="url"
                 value={formData.website}
                 onChange={handleChange}
-                placeholder="https://eroproduits.com"
+                placeholder="https://example.com"
                 className="w-full px-4 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-[#0076FF]"
               />
             </div>
@@ -615,6 +674,7 @@ export default function OnboardingCompanyPage() {
               id="description"
               name="description"
               rows={2}
+              maxLength={2000}
               value={formData.description}
               onChange={handleChange}
               placeholder={t(
@@ -623,6 +683,24 @@ export default function OnboardingCompanyPage() {
               )}
               className="w-full px-4 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-[#0076FF] resize-none"
             />
+            {formData.sector_code === "custom" && (
+              <div className="mt-3 space-y-3 rounded-xl border border-blue-500/30 p-4">
+                <button type="button" disabled={proposalBusy || formData.industry.trim().length < 2 || !formData.description.trim()} onClick={() => void analyzeCustomSector()} className="rounded-lg bg-blue-700 px-4 py-2 text-white disabled:opacity-50">
+                  {proposalBusy ? t("Analyse…", "Analyzing…") : t("Analyser mon activité", "Analyze my business")}
+                </button>
+                {proposalError && <p role="alert" className="text-sm text-amber-300">{proposalError}</p>}
+                {proposal && proposalFingerprint === proposalInput && <div className="space-y-2 text-sm">
+                  <p>{proposal.ai_used ? t("Recommandation IA", "AI recommendation") : t("Proposition basée sur le catalogue (IA indisponible)", "Catalog-based proposal (AI unavailable)")}</p>
+                  <p>{t("Modules proposés", "Proposed modules")}: {proposal.recommended_modules.join(", ")}</p>
+                  <p>{t("Indicateurs proposés", "Proposed indicators")}: {proposal.recommended_kpis.join(", ")}</p>
+                  <p>{t("Métiers proposés", "Proposed jobs")}: {proposal.roles.map(role => role.title).join(", ")}</p>
+                  <p>{t("Tâches proposées", "Proposed tasks")}: {proposal.recommended_tasks.join(", ")}</p>
+                  <button type="button" disabled={proposalBusy || proposal.status === "active"} onClick={() => void approveCustomSector()} className="rounded-lg border border-blue-400 px-4 py-2 text-white disabled:opacity-50">
+                    {proposal.status === "active" ? t("Configuration approuvée", "Configuration approved") : t("Valider cette configuration", "Approve this configuration")}
+                  </button>
+                </div>}
+              </div>
+            )}
           </div>
         </div>
 
@@ -695,3 +773,4 @@ export default function OnboardingCompanyPage() {
     </OnboardingWizardLayout>
   );
 }
+

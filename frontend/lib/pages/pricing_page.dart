@@ -1,5 +1,10 @@
+import 'package:avenqo/widgets/commercial_billing_period.dart';
+import 'package:avenqo/i18n/commercial_billing_copy.generated.dart';
+import 'package:avenqo/agents/commercial_catalog.dart';
 import 'package:avenqo/app/avenqo_colors.dart';
 import 'package:avenqo/core/api_client.dart';
+import 'package:avenqo/core/country_catalog.dart';
+import 'package:avenqo/core/master_local_quote.dart';
 import 'package:avenqo/core/app_config.dart';
 import 'package:avenqo/i18n/locale_scope.dart';
 import 'package:avenqo/i18n/translations.dart';
@@ -23,10 +28,21 @@ class PricingPage extends StatefulWidget {
 }
 
 class _PricingPageState extends State<PricingPage> {
-  late final Future<dynamic> _plansFuture = widget.api.get(
-    '/billing/plans',
-    authenticated: false,
-  );
+  late Future<dynamic> _plansFuture;
+  String? _countryCode;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final code = AvenqoLocaleScope.of(context).billingCountryCode;
+    if (_countryCode != code) {
+      _countryCode = code;
+      _plansFuture = widget.api.get(
+        code == 'CA' ? '/billing/plans' : '/billing/plans?country=$code',
+        authenticated: false,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,17 +50,18 @@ class _PricingPageState extends State<PricingPage> {
     final content = FutureBuilder<dynamic>(
       future: _plansFuture,
       builder: (context, snapshot) {
-        final livePlans = snapshot.data is List
+        final livePlans = snapshot.connectionState == ConnectionState.done && snapshot.data is List
             ? snapshot.data as List<dynamic>
             : const <dynamic>[];
         return _PricingContent(
           livePlans: livePlans,
           loading: snapshot.connectionState != ConnectionState.done,
+          country: countryDefinitionFor(_countryCode ?? 'CA')!,
         );
       },
     );
 
-    if (widget.embedded) return SingleChildScrollView(child: content);
+    if (widget.embedded) return Material(color: colors.canvas, child: SingleChildScrollView(child: content));
     return Scaffold(
       backgroundColor: colors.canvas,
       body: SingleChildScrollView(
@@ -88,7 +105,7 @@ class _PublicHeader extends StatelessWidget {
                 child: Text(t.common.login),
               );
               final register = FilledButton.icon(
-                onPressed: () => context.go('/register'),
+                onPressed: () => context.go('/register?country=${AvenqoLocaleScope.of(context).billingCountryCode}'),
                 style: FilledButton.styleFrom(
                   backgroundColor: _blue,
                   foregroundColor: Colors.white,
@@ -192,16 +209,29 @@ class _HeaderLink extends StatelessWidget {
   }
 }
 
-class _PricingContent extends StatelessWidget {
-  const _PricingContent({required this.livePlans, required this.loading});
+class _PricingContent extends StatefulWidget {
+  const _PricingContent({required this.livePlans, required this.loading, required this.country});
 
   final List<dynamic> livePlans;
   final bool loading;
+  final CountryDefinition country;
+
+  @override
+  State<_PricingContent> createState() => _PricingContentState();
+}
+
+class _PricingContentState extends State<_PricingContent> {
+  bool _annual = false;
+  List<dynamic> get livePlans => widget.livePlans;
+  bool get loading => widget.loading;
+  LocalPlanQuote? get localQuote => LocalPlanQuote.parse(livePlans, widget.country);
+  bool get canSignup => widget.country.countryCode == "CA" || localQuote != null;
 
   @override
   Widget build(BuildContext context) {
     final t = AvenqoLocaleScope.translationsOf(context);
     final pricing = t.pricing;
+    final locale = AvenqoLocaleScope.of(context).code;
     final colors = AvenqoColors.of(context);
     return Container(
       color: colors.surface,
@@ -248,7 +278,21 @@ class _PricingContent extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 48),
+              const SizedBox(height: 24),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: DropdownButtonFormField<String>(
+                  key: ValueKey("pricing-country-${widget.country.countryCode}"),
+                  initialValue: widget.country.countryCode,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: t.dataModes.value("country")),
+                  items: countryCatalog.map((country) => DropdownMenuItem(value: country.countryCode, child: Text("${country.countryName} · ${country.currencyCode}", overflow: TextOverflow.ellipsis))).toList(),
+                  onChanged: (value) { if (value != null) AvenqoLocaleScope.of(context).setBillingCountry(value); },
+                ),
+              ),
+              const SizedBox(height: 16),
+              CommercialBillingPeriod(locale: locale, annual: _annual, onChanged: (value) => setState(() => _annual = value)),
+              const SizedBox(height: 16),
               if (loading)
                 const Padding(
                   padding: EdgeInsets.only(bottom: 16),
@@ -260,33 +304,20 @@ class _PricingContent extends StatelessWidget {
                   final cards = [
                     for (var index = 0; index < pricing.plans.length; index++)
                       _PlanCard(
-                        plan: index == 0 && pricing.plans[index].tier.toLowerCase() == 'demo'
-                            ? PricingPlan(
-                                tier: 'Base',
-                                title: pricing.plans[index].title,
-                                priceLabel: pricing.plans[index].priceLabel,
-                                creditAllowance: pricing.plans[index].creditAllowance,
-                                creditExtra: pricing.plans[index].creditExtra,
-                                items: pricing.plans[index].items,
-                                action: pricing.plans[index].action,
-                              )
-                            : pricing.plans[index],
-                        price: _livePrice(
-                          context,
-                          index,
-                          pricing.plans[index],
-                          pricing.monthlyPrice,
+                        plan: PricingPlan(
+                          tier: ['Base', 'Professional', 'Enterprise'][index],
+                          title: commercialPlanTitle(locale, index),
+                          priceLabel: '',
+                          creditAllowance: '',
+                          creditExtra: '',
+                          items: const [],
+                          action: commercialBillingLabel(locale, 'trial'),
                         ),
+                        price: _livePrice(context, index),
                         features: _planFeatures(context, index),
                         featured: index == 1,
                         popularLabel: pricing.popular,
-                        onPressed: index == pricing.plans.length - 1
-                            ? () => launchUrl(
-                                Uri.parse(
-                                  'mailto:${AppConfig.publicContactEmail}',
-                                ),
-                              )
-                            : () => context.go('/register'),
+                        onPressed: canSignup ? () => context.go('/register?plan=${masterPlanCodes[index]}&interval=${_annual ? "year" : "month"}&country=${widget.country.countryCode}') : null,
                       ),
                   ];
                   if (!wide) {
@@ -338,119 +369,25 @@ class _PricingContent extends StatelessWidget {
     );
   }
 
-  String _livePrice(
-    BuildContext context,
-    int index,
-    PricingPlan fallback,
-    String monthlyPrice,
-  ) {
-    final language = AvenqoLocaleScope.of(context).code.split('-').first;
-    if (index >= 2) {
-      return language == 'fr' ? 'Sur devis' : (language == 'ro' ? 'La cerere' : 'Custom quote');
+  String _livePrice(BuildContext context, int index) {
+    final locale = AvenqoLocaleScope.of(context).code;
+    if (widget.country.countryCode != 'CA') {
+      final amount = localQuote?.amount(masterPlanCodes[index], annual: _annual);
+      return amount == null ? (loading ? '…' : localPriceUnavailable(locale)) :
+          formatLocalPlanPrice(locale, amount, widget.country.currencyCode, annual: _annual);
     }
-    if (index < livePlans.length && livePlans[index] is Map) {
-      final plan = livePlans[index] as Map;
-      final price = plan['monthly_price'];
-      if (price != null) {
-        final currency = plan['currency']?.toString() ?? 'CAD';
-        return language == 'fr'
-            ? '${(price as num).toStringAsFixed(2).replaceAll('.', ',')} $currency / mois'
-            : '$currency ${(price as num).toStringAsFixed(2)} / month';
-      }
-    }
-    if (index == 0) {
-      return language == 'fr' ? '29,99 CAD / mois' : (language == 'ro' ? '29,99 CAD / lună' : 'CAD 29.99 / month');
-    }
-    return language == 'fr' ? '49,99 CAD / mois' : (language == 'ro' ? '49,99 CAD / lună' : 'CAD 49.99 / month');
+    final plan = index < livePlans.length && livePlans[index] is Map ? livePlans[index] as Map : const {};
+    final price = plan[_annual ? 'annual_price_cad' : 'monthly_price_cad'] as num?;
+    return commercialPlanPrice(locale, index, annual: _annual, amount: price);
   }
 
   List<String> _planFeatures(BuildContext context, int index) {
     final language = AvenqoLocaleScope.of(context).code.split('-').first;
-    if (index == 0) {
-      return switch (language) {
-        'fr' => const [
-          '2 modules IA au choix',
-          '6 500 crédits IA / mois',
-          'Jusqu\'à 3 utilisateurs',
-          'IA Central incluse',
-          '1 appel Voice simultané',
-          'Support standard',
-        ],
-        'ro' => const [
-          '2 module AI la alegere',
-          '6 500 credite AI / lună',
-          'Până la 3 utilizatori',
-          'IA Central inclus',
-          '1 apel Voice simultan',
-          'Suport standard',
-        ],
-        _ => const [
-          '2 AI modules of your choice',
-          '6,500 AI credits / month',
-          'Up to 3 users',
-          'Central AI included',
-          '1 concurrent Voice call',
-          'Standard support',
-        ],
-      };
-    } else if (index == 1) {
-      return switch (language) {
-        'fr' => const [
-          'Jusqu\'à 5 modules IA au choix',
-          '25 000 crédits IA / mois',
-          'Jusqu\'à 10 utilisateurs',
-          'IA Central incluse',
-          'Jusqu\'à 2 appels Voice simultanés',
-          'Analytics avancés',
-          'Accompagnement / support prioritaire',
-        ],
-        'ro' => const [
-          'Până la 5 module AI la alegere',
-          '25 000 credite AI / lună',
-          'Până la 10 utilizatori',
-          'IA Central inclus',
-          'Până la 2 apeluri Voice simultane',
-          'Analitice avansate',
-          'Asistență prioritară',
-        ],
-        _ => const [
-          'Up to 5 AI modules of your choice',
-          '25,000 AI credits / month',
-          'Up to 10 users',
-          'Central AI included',
-          'Up to 2 concurrent Voice calls',
-          'Advanced analytics',
-          'Priority onboarding / support',
-        ],
-      };
-    } else {
-      return switch (language) {
-        'fr' => const [
-          'Tous les agents/modules Avenqo',
-          'Crédits IA sur mesure',
-          'Utilisateurs sur mesure',
-          'Connexions personnalisées',
-          'Sécurité / gouvernance avancée',
-          'Support Enterprise',
-        ],
-        'ro' => const [
-          'Toate modulele/agenții Avenqo',
-          'Credite AI personalizate',
-          'Utilizatori personalizați',
-          'Conexiuni personalizate',
-          'Securitate și guvernanță avansată',
-          'Suport Enterprise',
-        ],
-        _ => const [
-          'All Avenqo agents/modules',
-          'Custom AI credits',
-          'Custom users',
-          'Custom connections',
-          'Advanced security & governance',
-          'Enterprise support',
-        ],
-      };
-    }
+    final plan = index < livePlans.length && livePlans[index] is Map ? livePlans[index] as Map : const {};
+    final modules = plan['modules'];
+    final total = modules is List ? modules.where((m) => m is Map && m['selectable'] == true).length : commercialModuleKeys.length;
+    final count = commercialPlanModuleCount(language, index, catalogSize: total);
+    return [count, ...commercialPlanBenefits(language, index)];
   }
 }
 
@@ -469,16 +406,14 @@ class _PlanCard extends StatelessWidget {
   final List<String> features;
   final bool featured;
   final String popularLabel;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
     final colors = AvenqoColors.of(context);
     final background = featured ? colors.ink : colors.surface;
     final foreground = featured ? colors.surface : colors.ink;
-    final secondary = featured
-        ? colors.surface.withValues(alpha: 0.72)
-        : colors.muted;
+    final secondary = featured ? colors.surface.withValues(alpha: 0.72) : colors.muted;
     return Container(
       padding: const EdgeInsets.all(28),
       decoration: BoxDecoration(
@@ -552,55 +487,11 @@ class _PlanCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(Icons.auto_awesome, size: 18, color: _blue),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  plan.creditAllowance,
-                  style: TextStyle(
-                    color: foreground,
-                    fontSize: 15,
-                    height: 1.35,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: _blue.withValues(alpha: featured ? 0.18 : 0.08),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.add_circle_outline, size: 17, color: _blue),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    plan.creditExtra,
-                    style: TextStyle(
-                      color: secondary,
-                      fontSize: 13,
-                      height: 1.35,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          Text(features.first, style: TextStyle(color: foreground, fontSize: 17, fontWeight: FontWeight.w800)),
           const SizedBox(height: 22),
           Divider(color: featured ? Colors.white24 : colors.line),
           const SizedBox(height: 18),
-          for (final item in features)
+          for (final item in features.skip(1))
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
               child: Row(

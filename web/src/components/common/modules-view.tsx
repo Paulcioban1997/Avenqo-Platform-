@@ -39,7 +39,7 @@ type Entitlements = {
 };
 
 const PATHS: Record<string, string> = {
-  retail: "/enterprise-intelligence",
+  retail: "/retail",
   crm: "/crm",
   accounting: "/accounting",
   marketing: "/marketing",

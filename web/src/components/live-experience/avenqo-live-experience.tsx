@@ -35,6 +35,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { SECTOR_PROFILES, type SectorProfile, type DemoStep } from "@/lib/sectors/sector-profiles";
+import { localizeModuleName } from "@/lib/i18n/status-labels";
 import { useLocale } from "@/lib/i18n/locale-context";
 
 const ICON_MAP: Record<string, React.ElementType> = {
@@ -266,7 +267,7 @@ export function AvenqoLiveExperience() {
                         : "bg-white/5 text-slate-300 hover:bg-white/10"
                     }`}
                   >
-                    {isEn ? b.labelEn : b.labelFr}
+                    {localizeModuleName(modKey, locale, isEn ? b.labelEn : b.labelFr)}
                   </button>
                 );
               })}
@@ -328,7 +329,7 @@ export function AvenqoLiveExperience() {
                       }`}
                     >
                       {isCurrentActive && <span className="h-1.5 w-1.5 rounded-full bg-white animate-ping" />}
-                      {isEn ? b.labelEn : b.labelFr}
+                      {localizeModuleName(mKey, locale, isEn ? b.labelEn : b.labelFr)}
                     </span>
                   );
                 })}
@@ -381,7 +382,7 @@ export function AvenqoLiveExperience() {
                   <span
                     className={`rounded-full bg-gradient-to-r px-3 py-0.5 text-xs font-bold text-white shadow-sm ${currentBadge.color}`}
                   >
-                    {isEn ? currentBadge.labelEn : currentBadge.labelFr}
+                    {localizeModuleName(currentStep?.activeModule, locale, isEn ? currentBadge.labelEn : currentBadge.labelFr)}
                   </span>
                 )}
               </div>
@@ -533,11 +534,7 @@ export function AvenqoLiveExperience() {
               <span className="text-xs font-semibold text-white">
                 {isEn ? "Ready to launch your intelligent workspace?" : "Convaincu par la démonstration ?"}
               </span>
-              <p className="text-[11px] text-slate-400">
-                {isEn
-                  ? "Explore all 6 official modules or create your space with 14 days guided onboarding."
-                  : "Explorez nos 6 modules officiels ou créez votre espace avec 14 jours d'accompagnement guidé."}
-              </p>
+
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

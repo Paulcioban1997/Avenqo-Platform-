@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'package:avenqo/core/token_store.dart';
+import 'package:avenqo/core/country_catalog.dart';
+import 'package:avenqo/agents/commercial_catalog.dart';
 import 'package:avenqo/i18n/locale_info.dart';
 import 'package:avenqo/i18n/translations.dart';
 
@@ -25,6 +27,7 @@ class LocaleController extends ChangeNotifier {
   final LocalePreferenceStore _store;
   final Locale? _platformLocale;
   String _code;
+  String? _billingCountryOverride;
   List<LocaleInfo> _availableLocales = const [];
   Translations? _translations;
   bool _loading = false;
@@ -35,6 +38,17 @@ class LocaleController extends ChangeNotifier {
   List<LocaleInfo> get availableLocales => _availableLocales;
   Translations? get translations => _translations;
   bool get isLoading => _loading;
+
+  // Marketing country is independent of display language after explicit choice.
+  String get billingCountryCode => _billingCountryOverride ??
+      countryDefinitionFor(currentLocaleInfo?.bcp47.split("-").last ?? "")?.countryCode ?? "CA";
+
+  void setBillingCountry(String value) {
+    final country = countryDefinitionFor(value);
+    if (country == null || country.countryCode == billingCountryCode) return;
+    _billingCountryOverride = country.countryCode;
+    notifyListeners();
+  }
 
   Future<void> initialize() async {
     await _loadCatalog();
@@ -142,6 +156,7 @@ class LocaleController extends ChangeNotifier {
     notifyListeners();
     try {
       _translations = await _load(resolvedCode);
+      if (_code != resolvedCode) _billingCountryOverride = null;
       _code = resolvedCode;
       await _persistLocale(resolvedCode);
     } finally {
@@ -166,6 +181,9 @@ class LocaleController extends ChangeNotifier {
         data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
       );
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      // Reuse the commercial module name in every workspace and navigation.
+      final agents = decoded['agents'] as Map<String, dynamic>;
+      agents['retailName'] = commercialModuleName('retail', code);
       final translations = Translations.fromJson(decoded);
       _cache[code] = translations;
       return translations;

@@ -1017,3 +1017,64 @@ def test_seed_demo_est_idempotent(auth_environment) -> None:
     assert login.status_code == 200
     assert login.json()["user"]["role"] == "owner"
 
+
+
+def test_registration_and_trial_commercial_events_are_persisted_once(auth_environment):
+    from backend.app.models.platform_notification import PlatformNotification
+    from backend.app.services.trial_lifecycle_service import TrialLifecycleService
+
+    client, session_factory, _ = auth_environment
+    payload = registration_payload("commercial-qa@example.ca", "Commercial QA")
+    # Synthetic pending-contract fixture; exercises lifecycle persistence only, not checkout.
+    payload["plan_code"] = "enterprise"
+    assert client.post("/api/v1/auth/register", json=payload).status_code == 201
+    # A replay must not create a second company or event.
+    assert client.post("/api/v1/auth/register", json=payload).status_code != 201
+    with session_factory() as db:
+        company = db.scalar(select(Company).where(Company.name == "Commercial QA"))
+        assert company is not None
+        registered = db.scalars(select(PlatformNotification).where(
+            PlatformNotification.company_id == company.id
+        )).all()
+        assert [e.event_type for e in registered] == ["company_registered"]
+        assert "email" not in registered[0].safe_metadata
+        lifecycle = TrialLifecycleService(db)
+        start = datetime(2026, 12, 28, 12, tzinfo=timezone.utc)
+        account = lifecycle.activate_trial_idempotent(company.id, activated_at_utc=start)
+        lifecycle.activate_trial_idempotent(company.id, activated_at_utc=start + timedelta(days=1))
+        assert account.trial_cutoff_exclusive_at is not None
+        after = account.trial_cutoff_exclusive_at + timedelta(seconds=1)
+        lifecycle.sync_state(company.id, now_utc=after)
+        lifecycle.sync_state(company.id, now_utc=after + timedelta(seconds=1))
+        events = db.scalars(select(PlatformNotification).where(
+            PlatformNotification.company_id == company.id
+        )).all()
+        assert sorted(e.event_type for e in events) == ["company_registered", "trial_activated", "trial_expired"]
+        assert len({e.event_key for e in events}) == 3
+
+
+def test_commercial_registration_mail_is_minimal_dual_recipient_and_test_labelled():
+    from types import SimpleNamespace
+    from backend.app.services.account_notifications import AccountNotificationService
+
+    class Transport:
+        def __init__(self):
+            self.messages = []
+        def send(self, recipient, subject, text_body, html_body, attachments=None):
+            self.messages.append((recipient, subject, text_body))
+    transport = Transport()
+    settings = Settings(
+        ENVIRONMENT="sandbox", AVENQO_OWNER_NOTIFICATION_EMAIL="operator@example.test",
+        SANDBOX_ALLOW_EXTERNAL_EMAIL=True,
+        SANDBOX_APPROVED_EMAIL_RECIPIENTS="operator@example.test,info@avenqo.ca",
+    )
+    service = AccountNotificationService(settings, transport)
+    company = SimpleNamespace(name="QA", subscription_plan="base", created_at=datetime.now(timezone.utc), id="qa-reference")
+    user = SimpleNamespace(first_name="Test", last_name="Owner", email="private@example.test")
+    service.send_new_company(company, user, SimpleNamespace(business_goals=["confidential goal"]))
+    assert {m[0] for m in transport.messages} == {"operator@example.test", "info@avenqo.ca"}
+    assert all(m[1].startswith("[TEST]") and "confidential goal" not in m[2] and "private@example.test" not in m[2] for m in transport.messages)
+    settings.sandbox_approved_email_recipients = "operator@example.test"
+    transport.messages.clear()
+    service.send_new_company(company, user, SimpleNamespace())
+    assert [m[0] for m in transport.messages] == ["operator@example.test"]

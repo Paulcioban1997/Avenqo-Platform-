@@ -122,10 +122,11 @@ class FakeStripeProvider:
         *,
         idempotency_key: str | None = None,
         trial_days: int | None = 7,
+        interval: str = "month",
     ) -> str:
         return f"https://checkout.stripe.test/{price_id}"
 
-    def change_subscription(self, subscription_id: str, price_id: str) -> None:
+    def change_subscription(self, subscription_id: str, price_id: str, *, current_price_id: str) -> None:
         self.changed_prices.append(price_id)
 
     def create_credit_checkout(
@@ -554,7 +555,7 @@ def invoice_event(
     return payload
 
 
-def test_checkout_et_cycle_abonnement(billing_environment) -> None:
+def test_checkout_et_cycle_abonnement(billing_environment, monkeypatch) -> None:
     client, provider, notifier = billing_environment
     login = create_owner(client, notifier)
     headers = auth_headers(login)
@@ -567,9 +568,11 @@ def test_checkout_et_cycle_abonnement(billing_environment) -> None:
     assert [plan["code"] for plan in catalog] == [
         "base", "professional", "enterprise"
     ]
-    assert [plan["monthly_price_cad"] for plan in catalog] == [39.99, 89.99, 249.99]
-    assert [plan["monthly_price_usd"] for plan in catalog] == [21.99, 36.99, None]
-    assert [plan["requires_sales_contact"] for plan in catalog] == [False, False, True]
+    assert [plan["monthly_price_cad"] for plan in catalog] == [69.99, 199.99, 449.99]
+    assert [plan["monthly_price_usd"] for plan in catalog] == [None, None, None]
+    assert [plan["requires_sales_contact"] for plan in catalog] == [False, False, False]
+    assert [plan["monthly_ai_credits"] for plan in catalog] == [6500, 25000, 50000]
+    assert [plan["max_sites"] for plan in catalog] == [1, 3, 10]
 
     # Un nouveau tenant peut ouvrir le portail : le Customer Stripe est créé à la demande.
     portal = client.post("/api/v1/billing/portal", headers=headers)
@@ -622,6 +625,10 @@ def test_checkout_et_cycle_abonnement(billing_environment) -> None:
         json={"plan_code": "enterprise"},
         headers=headers,
     ).status_code == 400
+    # A plan change must read the actual Stripe period before selecting a price.
+    remote = subscription_event(login["company"]["id"])["data"]["object"]
+    remote["items"]["data"][0]["price"]["recurring"] = {"interval": "month"}
+    monkeypatch.setattr(provider, "get_active_subscription", lambda customer_id: remote)
     changed = client.post(
         "/api/v1/billing/change-plan",
         json={"plan_code": "demo"},
@@ -1995,3 +2002,33 @@ def test_credit_packs_allowed_in_stripe_live_only_with_explicit_opt_in(billing_e
         monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_avenqo")
         monkeypatch.delenv("STRIPE_LIVE_CREDIT_PACKS_ENABLED", raising=False)
         get_settings.cache_clear()
+
+
+def test_commercial_payment_events_are_verified_idempotent_and_not_trial_cash(billing_environment):
+    from backend.app.models.platform_notification import PlatformNotification
+
+    client, provider, notifier = billing_environment
+    owner = create_owner(client, notifier)
+    company_id = owner["company"]["id"]
+    paid = invoice_event(company_id, billing_reason="subscription_cycle")
+    paid["livemode"] = False
+    replay = invoice_event(company_id, event_id="evt_paid_duplicate", billing_reason="subscription_cycle")
+    zero = invoice_event(company_id, event_id="evt_zero_trial", invoice_id="in_zero")
+    zero["data"]["object"]["amount_paid"] = 0
+    failed = invoice_event(company_id, event_id="evt_failed", invoice_id="in_failed", event_type="invoice.payment_failed")
+    provider.events.extend([paid, replay, zero, failed])
+    for _ in range(4):
+        r = client.post("/api/v1/billing/webhook", content=b"{}", headers={"Stripe-Signature": "valid_signature"})
+        assert r.status_code == 200, r.text
+    session_generator = client.app.dependency_overrides[get_db]()
+    db = next(session_generator)
+    try:
+        rows = db.scalars(select(PlatformNotification)).all()
+        events = [row for row in rows if row.event_type != "company_registered"]
+        assert sorted(row.event_type for row in events) == ["payment_failed", "payment_succeeded", "subscription_renewed"]
+        received = next(row for row in events if row.event_type == "payment_succeeded")
+        assert received.safe_metadata["amount_cents"] == 6700
+        assert received.safe_metadata["livemode"] is False
+        assert not {"customer_email", "customer_address", "customer_tax_ids"} & received.safe_metadata.keys()
+    finally:
+        session_generator.close()

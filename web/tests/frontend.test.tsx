@@ -392,7 +392,7 @@ describe("Retail inventory rendering", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     render(<LocaleProvider><CRMView /></LocaleProvider>);
-    expect(await screen.findByRole("heading", { name: /CRM IA/i })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "CRM", level: 1 })).toBeInTheDocument();
     expect(screen.queryByRole("alert", { name: /conflit/i })).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/crm/calendar/google/events"), expect.anything());
   });
@@ -554,7 +554,9 @@ describe("Retail inventory rendering", () => {
     expect(screen.queryByText(/product_growth|product_revenue_changed|Review the next purchase order/)).not.toBeInTheDocument();
   });
 
-  it("still renders Retail when inventory fails after status succeeds", async () => {
+  it("still renders Sales & Commerce when inventory fails after status succeeds", async () => {
+    window.localStorage.setItem("avenqo-locale", "fr");
+    let inventoryRequests = 0;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith("/auth/me")) return Response.json({ user: { id: "test-user" }, company: { id: "test-tenant", name: "Test tenant", subscription_plan: "base" } });
@@ -573,11 +575,14 @@ describe("Retail inventory rendering", () => {
           source_context: { state: "READY", selection: "dataset", name: "Superstore-utf8.csv", provider: "dataset", dataset_id: "ds-1" },
         });
       }
-      if (url.includes("/retail/inventory?")) return new Response("unavailable", { status: 503 });
+      if (url.includes("/retail/inventory?")) {
+        inventoryRequests += 1;
+        return new Response("unavailable", { status: 503 });
+      }
       if (url.endsWith("/retail/products?limit=100")) return Response.json({ products: [{ id: "p1", source_record_id: "p1", provider: "dataset", product_name: "Paper", sku: "PAP-1", product_category: "Office", unit_price: 12, stock_quantity: 4, stock_status: "instock" }] });
       if (url.endsWith("/retail/orders?limit=100")) return Response.json({ orders: [] });
       if (url.endsWith("/retail/customers?limit=100")) return Response.json({ customers: [] });
-      if (url.endsWith("/sales/summary?period=last_30_days")) return Response.json({ currency: "CAD", summary: null, forecast: null });
+      if (url.endsWith("/sales/summary?period=all")) return Response.json({ currency: "CAD", summary: { revenue: 2297200.86, orders: 5009 }, forecast: null });
       if (url.endsWith("/recommendations")) return Response.json({ recommendation_state: "INSUFFICIENT_DATA", recommendations: [] });
       throw new Error(`Unexpected fetch: ${url}`);
     }));
@@ -588,9 +593,12 @@ describe("Retail inventory rendering", () => {
       </LocaleProvider>,
     );
 
-    expect(await screen.findByText(getAppTranslations("fr").navigation.retailAi)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Commerce" })).toBeInTheDocument();
+    expect(await screen.findByText("Paper")).toBeInTheDocument();
+    expect(inventoryRequests).toBeGreaterThan(0);
     expect(screen.getAllByText(/Superstore-utf8\.csv/).length).toBeGreaterThan(0);
-    expect(screen.getByText("Paper")).toBeInTheDocument();
+    expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).endsWith("/sales/summary?period=all"))).toBe(true);
+    expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).endsWith("/sales/summary?period=last_30_days"))).toBe(false);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

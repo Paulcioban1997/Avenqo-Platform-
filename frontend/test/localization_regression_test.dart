@@ -1,3 +1,5 @@
+import 'package:avenqo/agents/commercial_catalog.dart';
+import 'package:avenqo/i18n/commercial_billing_copy.generated.dart';
 import 'package:avenqo/app/theme_controller.dart';
 import 'package:avenqo/app/theme_scope.dart';
 import 'package:avenqo/app/app_theme.dart';
@@ -140,24 +142,50 @@ void main() {
   });
 
   testWidgets(
-    'module section shows only Retail Intelligence as available, rest as coming soon',
+    'module section presents all ten commercial names',
     (tester) async {
       final locale = await _readyController();
       await tester.pumpWidget(_wrap(locale, const HomePage()));
       await tester.pumpAndSettle();
 
-      // Module names appear twice by design: once in the illustrative dashboard
-      // preview chips, once in the public module-availability cards.
-      final strings = AvenqoLocaleScope.translationsOf(
-        tester.element(find.byType(HomePage)),
-      );
-      expect(strings.agents.availableNow, isNotEmpty);
-      expect(strings.agents.comingSoon, isNotEmpty);
+      for (final key in commercialModuleKeys) {
+        expect(find.text(commercialModuleName(key, locale.code)), findsWidgets);
+      }
     },
   );
 
+  test('retail workspace uses the commercial module name in all 44 locales', () async {
+    final locale = await _readyController();
+    expect(locale.availableLocales, hasLength(44));
+    for (final info in locale.availableLocales) {
+      await locale.setLocale(info.code);
+      expect(locale.translations!.agents.value('retailName'),
+          commercialModuleName('retail', info.code));
+    }
+  });
+
+  test('document storage and import limits stay distinct across locales', () async {
+    final locale = await _readyController();
+    expect(locale.availableLocales, hasLength(44));
+    for (final info in locale.availableLocales) {
+      final code = info.code;
+      final copy = Map<String, String>.from(commercialBillingCopy(code)['comparison'] as Map);
+      for (var i = 0; i < 3; i++) {
+        final items = commercialPlanBenefits(code, i);
+        expect(items.any((item) => item.startsWith(copy['totalStorage']!)), isTrue);
+        expect(items.any((item) => item.startsWith(copy['maxFile']!)), isTrue);
+        expect(items.any((item) => item.startsWith(copy['dataImportFile']!)), isTrue);
+      }
+    }
+    final fr = commercialPlanBenefits('fr', 0);
+    expect(fr, contains('Stockage total des documents par entreprise: 100 Go'));
+    expect(fr, contains('Taille maximale par document: 250 Mo'));
+    expect(commercialPlanBenefits('fr', 1), contains('Taille maximale par document: 1 Go'));
+    expect(commercialPlanBenefits('fr', 2), contains('Taille maximale par document: 2 Go'));
+  });
+
   testWidgets(
-    'pricing shows the exact Demo/Professional/Enterprise commercial model',
+    'pricing shows the exact Base/Professional/Enterprise commercial model',
     (tester) async {
       final locale = await _readyController();
       await tester.pumpWidget(_wrap(locale, const HomePage()));
@@ -166,9 +194,8 @@ void main() {
         tester.element(find.byType(HomePage)),
       ).pricing;
 
-      for (final plan in pricing.plans) {
-        expect(find.text(plan.creditAllowance), findsWidgets);
-        expect(find.text(plan.creditExtra), findsWidgets);
+      for (var i = 0; i < 3; i++) {
+        expect(find.text(commercialPlanModuleCount(locale.code, i)), findsWidgets);
       }
       expect(find.text(pricing.popular.toUpperCase()), findsOneWidget);
         expect(pricing.plans, hasLength(3));

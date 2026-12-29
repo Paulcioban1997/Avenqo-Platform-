@@ -158,7 +158,7 @@ class AgentStrings {
     'adminSubtitle': 'Platform capabilities and their current availability.',
     'availableCount': 'Available agents',
     'comingSoonCount': 'Coming Soon agents',
-    'retailName': 'Retail Intelligence',
+    'retailName': 'Sales & Commerce',
     'retailDescription':
         'Operate sales, customers, products, recommendations, and retail analytics.',
     'marketingName': 'Marketing AI',

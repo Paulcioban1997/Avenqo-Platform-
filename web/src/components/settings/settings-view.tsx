@@ -969,123 +969,32 @@ export function SettingsView() {
         </div>
       )}
 
-      {/* Module Entitlements Section */}
-      <div className="bg-white dark:bg-[#0B132B] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 shadow-xs space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-white/[0.06] pb-4">
+      {/* Modules link card — single source of truth is /workspace/modules (no duplicated English toggles) */}
+      <div className="bg-white dark:bg-[#0B132B] rounded-2xl border border-slate-200/80 dark:border-white/[0.08] p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-[#0076FF]">
+            <Layers className="w-5 h-5" />
+          </div>
           <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Layers className="w-5 h-5 text-[#0076FF]" />
-              {companyTranslations.settingsTitle}
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              {globalV3Text(locale, "Modules de votre entreprise", "Workspace modules")}
             </h2>
-            <p className="text-xs text-slate-500 mt-1">
-              {companyTranslations.settingsSubtitle}
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              {globalV3Text(
+                locale,
+                `${entitlements?.active_modules?.length || 0} module(s) actif(s) selon votre abonnement. Activez ou remplacez vos modules dans l'espace dédié.`,
+                `${entitlements?.active_modules?.length || 0} active module(s) included in your plan. Manage your modules in the dedicated workspace.`,
+              )}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs px-2.5 py-1 rounded-full bg-blue-50 dark:bg-blue-900/30 text-[#0076FF] font-medium border border-blue-200/60 dark:border-blue-700/40">
-              {entitlements?.active_modules?.length || 0} {connectorTranslations.connected}
-            </span>
-          </div>
         </div>
-
-        {loading ? (
-          <div className="py-12 flex flex-col items-center justify-center text-slate-400 gap-3">
-            <RefreshCw className="w-8 h-8 animate-spin text-[#0076FF]" />
-            <span className="text-sm">{companyTranslations.connectionsLoading}</span>
-          </div>
-        ) : !entitlements?.modules || entitlements.modules.length === 0 ? (
-          <div className="py-12 text-center text-slate-400">
-            {companyTranslations.connectionsNoDataTitle}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {entitlements.modules.filter(mod => ["crm", "voice", "retail", "accounting", "marketing", "ocr", "trading", "hr"].includes(mod.key)).map((mod) => {
-              const isUpdating = updatingKey === mod.key;
-              const isLocked = mod.state === "upgrade_required";
-
-              return (
-                <div
-                  key={mod.key}
-                  className={`p-4 rounded-xl border transition-all flex flex-col justify-between gap-4 ${
-                    mod.active
-                      ? "bg-blue-50/30 dark:bg-[#111D3D]/30 border-blue-200/80 dark:border-blue-900/50"
-                      : "bg-slate-50/50 dark:bg-white/[0.02] border-slate-200/60 dark:border-white/[0.06]"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold text-sm text-slate-900 dark:text-white">
-                          {mod.display_name}
-                        </span>
-                        {mod.premium && (
-                          <span className="text-[10px] px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 font-semibold uppercase">
-                            {companyTranslations.businessDefaultTitle}
-                          </span>
-                        )}
-                        <span
-                          className={`text-[10px] px-2 py-0.5 rounded-md font-medium uppercase ${
-                            mod.active
-                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                              : "bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-400"
-                          }`}
-                        >
-                          {mod.active ? connectorTranslations.ready : connectorTranslations.disconnected}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
-                        {mod.description}
-                      </p>
-                    </div>
-
-                    {isLocked ? (
-                      <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400" title={connectorTranslations.reauthorizeWooCommerce}>
-                        <Lock className="w-4 h-4" />
-                      </div>
-                    ) : (
-                      <button
-                        onClick={() => handleToggleModule(mod)}
-                        disabled={isUpdating}
-                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden ${
-                          mod.active ? "bg-[#0076FF]" : "bg-slate-300 dark:bg-slate-700"
-                        } ${isUpdating ? "opacity-50 cursor-not-allowed" : ""}`}
-                      >
-                        <span
-                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                            mod.active ? "translate-x-5" : "translate-x-0"
-                          }`}
-                        />
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-100 dark:border-white/[0.04] pt-2">
-                    <span>{companyTranslations.businessDefaultTitle}: {mod.category}</span>
-                    {mod.active && (
-                      <Link
-                        href={
-                          mod.key === "accounting" ? "/accounting" :
-                          mod.key === "marketing" ? "/marketing" :
-                          mod.key === "retail" ? "/retail" :
-                          mod.key === "crm" ? "/crm" :
-                          mod.key === "voice" ? "/voice" :
-                          mod.key === "trading" ? "/trading" :
-                          mod.key === "ocr" ? "/ocr" :
-                          mod.key === "hr" ? "/hr" :
-                          "/dashboard"
-                        }
-                        className="text-[#0076FF] hover:underline flex items-center gap-1 font-medium"
-                      >
-                        {companyTranslations.connectionsGoDashboard}
-                        <ChevronRight className="w-3 h-3" />
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <Link
+          href="/workspace/modules"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0076FF] px-4 py-2 text-xs font-bold text-white hover:bg-blue-600 transition shrink-0"
+        >
+          {globalV3Text(locale, "Gérer les modules", "Manage modules")}
+          <ChevronRight className="w-3.5 h-3.5" />
+        </Link>
       </div>
 
       {/* Security & Multi-Tenant Notice */}

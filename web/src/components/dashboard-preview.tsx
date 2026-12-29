@@ -6,6 +6,7 @@ import {
   ArrowRight, BarChart3, FileScan, MessagesSquare, Mic2, Network,
   Play, ReceiptText, Scale, ShoppingBag, Sparkles,
 } from "lucide-react";
+import { localizeModuleName } from "@/lib/i18n/status-labels";
 import { useLocale, useTranslations } from "@/lib/i18n/locale-context";
 
 const quickModuleIcons: Record<string, typeof ShoppingBag> = {
@@ -84,7 +85,7 @@ export function DashboardPreview() {
                     transition={{ duration: 0.45, delay: 0.1 + index * 0.05, ease: "easeOut" }}
                     whileHover={{ y: -3 }}
                   >
-                    <Icon size={16} /><span>{label}</span>
+                    <Icon size={16} /><span>{localizeModuleName(key, locale, label)}</span>
                   </motion.div>
                 );
               })}

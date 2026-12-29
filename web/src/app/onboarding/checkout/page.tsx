@@ -16,15 +16,23 @@ import { OnboardingWizardLayout } from "@/components/onboarding/onboarding-wizar
 import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { CHECKOUT_CONSENT_LABELS, CHECKOUT_CONSENT_REVISION, EMPTY_CHECKOUT_CONSENTS, REQUIRED_CHECKOUT_CONSENTS, OPTIONAL_CHECKOUT_CONSENTS } from "@/lib/i18n/checkout-consents-copy";
+import { trialConsentCopy } from "@/lib/i18n/trial-consent-copy";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 
 export default function OnboardingCheckoutPage() {
   const router = useRouter();
   const { locale } = useLocale();
+  const trialConsent = trialConsentCopy(locale);
   const copy = getOnboardingCopy(locale);
   const t = (french: string, english: string) => globalV3Text(locale, french, english);
 
+  const [consents, setConsents] = useState({ ...EMPTY_CHECKOUT_CONSENTS });
+  const labels = CHECKOUT_CONSENT_LABELS[locale];
+  const allConsentsAccepted = Boolean(labels) && REQUIRED_CHECKOUT_CONSENTS.every(key => consents[key]);
+  // Consent applies to the language and text presented, not a prior page load.
+  useEffect(() => setConsents({ ...EMPTY_CHECKOUT_CONSENTS }), [locale]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [state, setState] = useState<any>(null);
@@ -56,6 +64,7 @@ export default function OnboardingCheckoutPage() {
   }, []);
 
   const handleCreateStripeCheckout = async () => {
+    if (state?.subscription?.status === "pending_card" && !allConsentsAccepted) return;
     setIsRedirecting(true);
     setErrorMessage(null);
     try {
@@ -64,7 +73,11 @@ export default function OnboardingCheckoutPage() {
       const res = await apiFetch("/api/v1/billing/checkout", {
         method: "POST",
         headers,
-        body: JSON.stringify({ plan_code: planCode, interval: state?.subscription?.billing_cycle === "annual" ? "year" : "month" }),
+        body: JSON.stringify({
+          plan_code: planCode, interval: state?.subscription?.billing_cycle === "annual" ? "year" : "month",
+          ...(state?.subscription?.status === "pending_card"
+            ? { consents: { revision: CHECKOUT_CONSENT_REVISION, ...consents } } : {}),
+        }),
       });
 
       if (!res.ok) {
@@ -99,22 +112,30 @@ export default function OnboardingCheckoutPage() {
   }
 
   const selectedPlanCode = state.subscription?.selected_plan || "professional";
-  const enterprise = selectedPlanCode === "enterprise";
+  const enterpriseContract = selectedPlanCode === "enterprise" && state.subscription?.plans?.some((item: { code: string; requires_sales_contact?: boolean }) => item.code === selectedPlanCode && item.requires_sales_contact);
   const planName = selectedPlanCode === "base" ? "Base" : selectedPlanCode === "enterprise" ? "Enterprise" : "Professional";
   const billingCycle = state.subscription?.billing_cycle === "annual" ? "annual" : "monthly";
-  const planPrice = enterprise
-    ? (billingCycle === "annual" ? "À partir de 2 499,99 $ CAD" : "À partir de 249,99 $ CAD")
-    : billingCycle === "annual"
-    ? (selectedPlanCode === "base" ? "399,99 $ CAD" : "899,99 $ CAD")
-    : (selectedPlanCode === "base" ? "39,99 $ CAD" : "89,99 $ CAD");
+  const cardFirstPending = state.subscription?.status === "pending_card";
+  const plan = state.subscription?.plans?.find((item: { code: string }) => item.code === selectedPlanCode);
+  const currency = String(state.subscription?.currency || "CAD").toUpperCase();
+  const catalogAmount = billingCycle === "annual"
+    ? (currency === "CAD" ? plan?.annual_price_cad : null)
+    : currency === "CAD" ? plan?.monthly_price_cad : currency === "USD" ? plan?.monthly_price_usd : null;
+  const planPrice = enterpriseContract ? t("Sur devis", "Custom quote") : catalogAmount != null && Number.isFinite(Number(catalogAmount))
+    ? new Intl.NumberFormat(locale.startsWith("fr") ? "fr-CA" : "en-CA", { style: "currency", currency, currencyDisplay: "code" }).format(Number(catalogAmount))
+    : t("Confirmé dans Stripe", "Confirmed in Stripe");
+  const checkoutAction = cardFirstPending
+    ? t("Enregistrer ma carte et démarrer l’essai", "Save my card and start the trial")
+    : t("Continuer vers Stripe", "Continue to Stripe");
 
   return (
     <OnboardingWizardLayout
       currentStepIndex={7}
       title={copy.checkout.title}
       subtitle={copy.checkout.subtitle}
-      onNext={enterprise || isSubscriptionVerified ? handleContinueToActivation : () => void handleCreateStripeCheckout()}
-      nextLabel={enterprise ? t("Continuer après validation du contrat", "Continue after contract validation") : isSubscriptionVerified ? t("Finaliser l'activation de l'espace", "Finish workspace activation") : t("Payer avec Stripe", "Pay with Stripe")}
+      onNext={enterpriseContract || isSubscriptionVerified ? handleContinueToActivation : () => void handleCreateStripeCheckout()}
+      nextLabel={enterpriseContract ? t("Continuer après validation du contrat", "Continue after contract validation") : isSubscriptionVerified ? t("Finaliser l'activation de l'espace", "Finish workspace activation") : checkoutAction}
+      isNextDisabled={cardFirstPending && !isSubscriptionVerified && !allConsentsAccepted}
       isSubmitting={isRedirecting}
     >
       <div className="max-w-2xl mx-auto space-y-6">
@@ -144,17 +165,17 @@ export default function OnboardingCheckoutPage() {
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>{t("Montant dû aujourd’hui", "Amount due today")}</span>
-              <span>{t("0,00 $ pendant l’essai Stripe test", "0.00 during the Stripe test trial")}</span>
+              <span>{cardFirstPending ? t("0,00 $ — Stripe Test", "0.00 — Stripe Test") : t("Confirmé dans Stripe", "Confirmed in Stripe")}</span>
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>{t("Premier prélèvement", "First charge")}</span>
-              <span>{planPrice} · {new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString(locale.startsWith("fr") ? "fr-CA" : "en-CA")}</span>
+              <span>{cardFirstPending ? trialConsent.firstCharge : t("Date confirmée dans Stripe", "Date confirmed in Stripe")}</span>
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>{t("Renouvellement", "Renewal")}</span>
-              <span>{billingCycle === "annual"
-                ? t("Annuel automatique après l’essai de 7 jours, sauf annulation", "Automatic yearly charge after the 7-day trial, unless cancelled")
-                : t("Mensuel automatique après l’essai de 7 jours, sauf annulation", "Automatic monthly charge after the 7-day trial, unless cancelled")}</span>
+              <span>{cardFirstPending
+                ? trialConsent.renewal
+                : t("Selon les conditions confirmées dans Stripe", "Subject to the terms confirmed in Stripe")}</span>
             </div>
           </div>
 
@@ -168,7 +189,7 @@ export default function OnboardingCheckoutPage() {
               </span>
             ) : (
               <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold">
-                {t("En attente de règlement", "Awaiting payment")}
+                {cardFirstPending ? t("Carte requise — essai non commencé", "Card required — trial not started") : t("En attente de confirmation Stripe", "Awaiting Stripe confirmation")}
               </span>
             )}
           </div>
@@ -180,7 +201,7 @@ export default function OnboardingCheckoutPage() {
           <div className="text-xs text-slate-300 space-y-1">
             <span className="font-bold text-white block">{t("Paiement garanti et sécurisé par Stripe", "Payment guaranteed and secured by Stripe")}</span>
             <p className="leading-relaxed text-slate-400">
-              {copy.checkout.secureStripeNotice} {t("Avenqo ne stocke aucun numéro de carte bancaire sur ses serveurs. L'accès est conditionné à la confirmation cryptographique du paiement.", "Avenqo does not store card numbers on its servers. Access depends on cryptographic payment confirmation.")}
+              {copy.checkout.secureStripeNotice} {t("Avenqo ne stocke aucun numéro de carte bancaire. L’accès dépend de la confirmation serveur de Stripe, non de la redirection.", "Avenqo does not store card numbers. Access depends on server-side Stripe confirmation, not the redirect.")}
             </p>
           </div>
         </div>
@@ -192,28 +213,59 @@ export default function OnboardingCheckoutPage() {
           </div>
         )}
 
+        {cardFirstPending && !isSubscriptionVerified && labels && (
+          <fieldset className="space-y-4 rounded-2xl border border-white/10 bg-[#0B132B]/80 p-5 text-slate-200">
+            {REQUIRED_CHECKOUT_CONSENTS.map((key, index) => (
+              <div key={key} className="space-y-1">
+                <label className="flex items-start gap-3 text-sm">
+                  <input type="checkbox" required checked={consents[key]}
+                    onChange={event => setConsents(previous => ({ ...previous, [key]: event.target.checked }))}
+                    data-testid={`checkout-consent-${key}`} className="mt-1 size-4 shrink-0 accent-blue-500" />
+                  <span>{labels[index]} <span aria-hidden="true">*</span></span>
+                </label>
+                {(key === "terms" || key === "privacy") && (
+                  <a href={key === "terms" ? "/terms" : "/privacy"} target="_blank" rel="noopener noreferrer"
+                    aria-label={labels[index]} className="ms-7 inline-flex items-center gap-1 text-xs text-sky-300 underline">
+                    {key === "terms" ? "/terms" : "/privacy"} <ExternalLink size={12} aria-hidden="true" />
+                  </a>
+                )}
+              </div>
+            ))}
+            <div className="space-y-3 border-t border-white/10 pt-4">
+              {OPTIONAL_CHECKOUT_CONSENTS.map((key, index) => (
+                <label key={key} className="flex items-start gap-3 text-sm">
+                  <input type="checkbox" checked={consents[key]}
+                    onChange={event => setConsents(previous => ({ ...previous, [key]: event.target.checked }))}
+                    data-testid={`checkout-consent-${key}`} className="mt-1 size-4 shrink-0 accent-blue-500" />
+                  <span>{labels[index + 4]}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
         {/* Action Button */}
-        {enterprise && !isSubscriptionVerified && (
+        {enterpriseContract && !isSubscriptionVerified && (
           <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-100">
             {t("Aucun prélèvement Enterprise n’est créé ici. Signez les accords SaaS, puis finalisez l’espace. La facturation attend le contrat.", "No Enterprise charge is created here. Sign the SaaS agreements, then finish the workspace. Billing waits for the contract.")}
             <a className="block mt-2 underline" href="/settings/contracts">{t("Ouvrir les contrats", "Open contracts")}</a>
           </div>
         )}
 
-        {!enterprise && !isSubscriptionVerified && (
+        {!enterpriseContract && !isSubscriptionVerified && (
           <div className="text-center pt-2">
             <button
               type="button"
               onClick={() => void handleCreateStripeCheckout()}
-              disabled={isRedirecting}
+              disabled={isRedirecting || (cardFirstPending && !allConsentsAccepted)}
               className="w-full py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-[#0076FF] hover:opacity-95 text-sm font-bold text-white shadow-lg shadow-blue-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <CreditCard className="w-4 h-4" />
-              <span>{isRedirecting ? t("Redirection vers Stripe Checkout…", "Redirecting to Stripe Checkout…") : copy.checkout.payWithStripe}</span>
+              <span>{isRedirecting ? t("Redirection vers Stripe Checkout…", "Redirecting to Stripe Checkout…") : checkoutAction}</span>
               <ExternalLink className="w-4 h-4" />
             </button>
             <p className="text-[11px] text-slate-500 mt-2">
-              {copy.checkout.simulatedSuccessNotice}
+              {cardFirstPending ? trialConsent.notice : copy.checkout.simulatedSuccessNotice}
             </p>
           </div>
         )}

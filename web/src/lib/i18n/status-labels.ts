@@ -1,3 +1,4 @@
+import { commercialModuleName } from "./commercial-module-names";
 import { globalV3Text } from "./global-v3-copy";
 
 const STATUS_MAP: Record<string, readonly [string, string]> = {
@@ -107,19 +108,22 @@ const MODULE_CATEGORY_MAP: Record<string, readonly [string, string]> = {
 };
 
 const MODULE_LABEL_MAP: Record<string, readonly [string, string]> = {
-  retail: ["Mon activité", "My Business"],
-  crm: ["Relation client (CRM)", "CRM"],
+  retail: ["Commerce", "Commerce"],
+  crm: ["CRM", "CRM"],
   marketing: ["Marketing", "Marketing"],
   appointments: ["Rendez-vous", "Appointments"],
-  accounting: ["Comptabilité", "Accounting"],
-  ocr: ["Documents & OCR", "Documents & OCR"],
+  accounting: ["Finance", "Finance"],
+  procurement: ["Approvisionnement", "Procurement"],
+  projects: ["Projets", "Projects"],
+  manufacturing: ["Fabrication", "Manufacturing"],
+  ocr: ["Documents", "Documents"],
   hr: ["Ressources humaines", "Human Resources"],
-  voice: ["Téléphonie & Voix", "Voice"],
-  media: ["Médias", "Media"],
-  legal: ["Contrats & Juridique", "Legal & Contracts"],
+  voice: ["Service client", "Customer Service"],
+  media: ["Création de contenu", "Content Creation"],
+  legal: ["Juridique", "Legal"],
   workflow: ["Automatisations", "Automations"],
   ai_agents: ["Assistants IA", "AI Assistants"],
-  trading: ["Marchés financiers", "Markets"],
+  trading: ["Trading", "Trading"],
 };
 
 const MODULE_DESC_MAP: Record<string, readonly [string, string]> = {
@@ -143,6 +147,18 @@ const MODULE_DESC_MAP: Record<string, readonly [string, string]> = {
     "Suivi financier, factures, grand livre, rapprochements et fiscalité.",
     "Financial tracking, invoices, ledger, reconciliation, and tax.",
   ],
+  procurement: [
+    "Fournisseurs, bons de commande, réceptions et alertes de réapprovisionnement.",
+    "Suppliers, purchase orders, goods receipts, and reorder alerts.",
+  ],
+  projects: [
+    "Projets, tâches Kanban, feuilles de temps et suivi budgétaire.",
+    "Projects, Kanban tasks, time tracking, and budget control.",
+  ],
+  manufacturing: [
+    "Nomenclatures (BOM), ordres de fabrication, production et contrôle qualité humain.",
+    "Bills of materials, work orders, production output, and human quality checks.",
+  ],
   ocr: [
     "Importation sécurisée, lecture OCR, classement et exportation de documents.",
     "Secure upload, text extraction, classification, and export.",
@@ -152,11 +168,11 @@ const MODULE_DESC_MAP: Record<string, readonly [string, string]> = {
     "Employees, roles, schedules, leave requests, skills, and team tasks.",
   ],
   voice: [
-    "Standard téléphonique intelligent et appels assistés.",
-    "Intelligent phone switchboard and assisted voice calls.",
+    "Standard téléphonique intelligent, support client et appels assistés.",
+    "Intelligent phone switchboard, customer support, and assisted calls.",
   ],
   media: [
-    "Création de contenus texte et visuels avec suivi des crédits.",
+    "Création de contenus textuels avec suivi des crédits.",
     "Authorized content generation with credit tracking and history.",
   ],
   legal: [
@@ -164,12 +180,12 @@ const MODULE_DESC_MAP: Record<string, readonly [string, string]> = {
     "Document analysis and contracts with explicit non-advice limits.",
   ],
   workflow: [
-    "Déclencheurs, conditions et automatisations isolées par entreprise.",
-    "Tenant-scoped triggers, conditions, and workflow automations.",
+    "Moteur transversal intégré (non facturé comme module indépendant).",
+    "Integrated transversal engine (not billed as a standalone module).",
   ],
   ai_agents: [
-    "Catalogue d'assistants métier avec historique d'exécution.",
-    "Catalog of implemented assistants with execution history.",
+    "Capacité transversale Avenqo IA avec approbations humaines et arrêt d'urgence.",
+    "Transversal Avenqo AI capability with human approvals and emergency stop.",
   ],
   trading: [
     "Prix publics crypto (Binance et Coinbase). Aucun courtage ni conseil.",
@@ -206,7 +222,7 @@ export function localizeModuleCategory(category: string | null | undefined, loca
 }
 
 export function localizeModuleName(moduleKey: string | null | undefined, locale: string, fallback?: string): string {
-  return lookup(MODULE_LABEL_MAP, moduleKey, locale) ?? fallback ?? (moduleKey || "");
+  return (moduleKey ? commercialModuleName(moduleKey, locale) : undefined) ?? lookup(MODULE_LABEL_MAP, moduleKey, locale) ?? fallback ?? (moduleKey || "");
 }
 
 export function localizeModuleDescription(moduleKey: string | null | undefined, locale: string, fallback?: string): string {

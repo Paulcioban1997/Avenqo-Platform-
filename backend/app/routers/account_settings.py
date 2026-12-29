@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
@@ -32,6 +32,7 @@ from backend.app.dependencies.auth import CurrentIdentity, get_current_identity,
 from backend.app.dependencies.billing import get_billing_provider_optional
 from backend.app.services.stripe_gateway import BillingProvider
 from backend.app.models.audit_log import AuditLogEntry
+from backend.app.schemas.billing import CHECKOUT_CONSENT_REVISION
 from backend.app.models.auth_session import AuthSession
 from backend.app.models.base import CompanyStatus, UserRole
 from backend.app.models.billing import BillingAccount
@@ -122,6 +123,31 @@ class NotificationsUpdateRequest(BaseModel):
     alerts: bool = True
     appointments: bool = True
     emails: bool = True
+
+
+class MarketingConsentUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    marketing_email: StrictBool
+    marketing_sms: StrictBool
+
+
+def _marketing_consents(db: Session, tenant: TenantContext, user: User) -> dict[str, bool]:
+    # Read only this member's decisions in the active tenant. Historical
+    # operational notification preferences never imply marketing opt-in.
+    entry = db.scalar(
+        select(AuditLogEntry).where(
+            AuditLogEntry.company_id == tenant.company_id,
+            AuditLogEntry.actor_user_id == user.id,
+            AuditLogEntry.action.in_((
+                "billing.checkout_consents_recorded", "account.marketing_consents_updated",
+            )),
+        ).order_by(AuditLogEntry.created_at.desc(), AuditLogEntry.id.desc()).limit(1)
+    )
+    values = entry.safe_metadata if entry is not None else {}
+    return {
+        "marketing_email": values.get("marketing_email") is True,
+        "marketing_sms": values.get("marketing_sms") is True,
+    }
 
 
 class PrivacyUpdateRequest(BaseModel):
@@ -241,6 +267,7 @@ def get_account_settings(
             "mode": branding.get("mode") or "dark",
         },
         "notifications": notifications,
+        "marketing_consents": _marketing_consents(db, tenant, user),
         "privacy": privacy,
         "security": {
             "mfa_enabled": bool(user.mfa_enabled),
@@ -417,6 +444,26 @@ def update_notifications(
     )
     db.commit()
     return notif
+
+
+@router.put("/marketing-consents")
+def update_marketing_consents(
+    payload: MarketingConsentUpdateRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> dict[str, bool]:
+    if tenant.company_id != identity.user.company_id or tenant.user_id != identity.user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid tenant identity")
+    values = payload.model_dump()
+    db.add(AuditLogEntry(
+        actor_user_id=identity.user.id, company_id=tenant.company_id,
+        action="account.marketing_consents_updated", target_type="user",
+        target_id=str(identity.user.id),
+        safe_metadata={"revision": CHECKOUT_CONSENT_REVISION, **values},
+    ))
+    db.commit()
+    return values
 
 
 @router.put("/privacy")

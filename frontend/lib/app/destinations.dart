@@ -71,7 +71,7 @@ const appDestinations = <AppDestination>[
   ),
   AppDestination(
     path: '/retail',
-    label: 'Retail Intelligence',
+    label: 'Ventes et commerce',
     description: 'Ventes, clients, produits, inventaire et prévisions.',
     icon: Icons.storefront_outlined,
   ),

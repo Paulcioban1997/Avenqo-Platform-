@@ -134,6 +134,8 @@ class DocumentVaultService:
 
     def storage_quota(self, company_id: UUID) -> dict[str, Any]:
         from backend.app.models.workspace import TenantDocument
+        from backend.app.models.billing import BillingAccount
+        from payments.master_catalog import CATALOG_VERSION, OFFERS_BY_CODE
 
         company = self._db.get(Company, company_id)
         plan_code = (company.subscription_plan or "base").strip().lower() if company else "base"
@@ -195,6 +197,12 @@ class DocumentVaultService:
         doc_count = vault_count + tenant_count
         s3_cfg = self._s3_config()
         max_file_bytes = PLAN_MAX_FILE_BYTES.get(plan_code, PLAN_MAX_FILE_BYTES["base"])
+        schedule = self._db.scalar(select(BillingAccount.price_schedule).where(BillingAccount.company_id == company_id))
+        if schedule == CATALOG_VERSION:
+            offer = OFFERS_BY_CODE.get(plan_code)
+            if offer is not None:
+                quota_bytes = offer.document_storage_bytes
+                max_file_bytes = offer.max_document_bytes
         return {
             "plan_code": plan_code,
             "quota_bytes": quota_bytes,

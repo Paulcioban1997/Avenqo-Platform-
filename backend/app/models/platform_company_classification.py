@@ -16,7 +16,7 @@ class PlatformCompanyClassification(Base):
     __tablename__ = "platform_company_classifications"
     __table_args__ = (
         CheckConstraint(
-            "classification IN ('commercial', 'test', 'demo', 'to_verify')",
+            "classification IN ('commercial', 'test', 'demo', 'internal', 'to_verify')",
             name="ck_platform_company_classification",
         ),
     )
@@ -39,11 +39,11 @@ class PlatformCompanyClassificationEvent(Base):
     __tablename__ = "platform_company_classification_events"
     __table_args__ = (
         CheckConstraint(
-            "previous_classification IN ('commercial', 'test', 'demo', 'to_verify')",
+            "previous_classification IN ('commercial', 'test', 'demo', 'internal', 'to_verify')",
             name="ck_platform_classification_event_previous",
         ),
         CheckConstraint(
-            "classification IN ('commercial', 'test', 'demo', 'to_verify')",
+            "classification IN ('commercial', 'test', 'demo', 'internal', 'to_verify')",
             name="ck_platform_classification_event_current",
         ),
     )

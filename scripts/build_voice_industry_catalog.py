@@ -20,8 +20,10 @@ if _SCRIPT_DIR not in sys.path:
 
 try:
     from scripts.industry_native_caps import INDUSTRY_NATIVE_CAPABILITIES
+    from scripts.build_voice_industry_extensions import write as write_extensions
 except ImportError:
     from industry_native_caps import INDUSTRY_NATIVE_CAPABILITIES
+    from build_voice_industry_extensions import write as write_extensions
 
 assert len(INDUSTRY_NATIVE_CAPABILITIES) == 30, f"Expected 30 industries in INDUSTRY_NATIVE_CAPABILITIES, got {len(INDUSTRY_NATIVE_CAPABILITIES)}"
 
@@ -1474,11 +1476,13 @@ with open(out_json_path, "w", encoding="utf-8") as f:
     json.dump(catalogs_data, f, ensure_ascii=False, indent=2)
 
 print(f"Generated {out_json_path} with {len(catalogs_data)} locales.")
+write_extensions()
 
 # Generate TypeScript wrapper
 ts_content = """/* Generated automatically. Do not edit manually. */
 import type { LocaleCode } from "./types";
 import catalogs from "./voice-industry-catalogs.generated.json";
+import extensions from "./voice-industry-extensions.generated.json";
 
 export interface LocalizedIndustry {
   name: string;
@@ -1512,7 +1516,15 @@ export interface VoiceIndustryCatalog {
   industries: Record<string, LocalizedIndustry>;
 }
 
-export const VOICE_INDUSTRY_CATALOGS = catalogs as Record<LocaleCode, VoiceIndustryCatalog>;
+const legacyCatalogs = catalogs as Record<LocaleCode, VoiceIndustryCatalog>;
+const translatedExtensions = extensions.locales as Record<LocaleCode, Record<string, LocalizedIndustry>>;
+
+export const VOICE_INDUSTRY_CATALOGS = Object.fromEntries(
+  Object.entries(legacyCatalogs).map(([locale, catalog]) => [
+    locale,
+    { ...catalog, industries: { ...catalog.industries, ...translatedExtensions[locale as LocaleCode] } },
+  ]),
+) as Record<LocaleCode, VoiceIndustryCatalog>;
 
 export function getVoiceIndustryCatalog(locale: LocaleCode | string): VoiceIndustryCatalog {
   return (VOICE_INDUSTRY_CATALOGS as Record<string, VoiceIndustryCatalog>)[locale] ?? VOICE_INDUSTRY_CATALOGS.fr;

@@ -5,8 +5,8 @@ import 'package:avenqo/sectors/company_sectors.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('Flutter taxonomy is the shared 30-sector catalog in 44 locales', () {
-    expect(companySectors, hasLength(30));
+  test('Flutter taxonomy is the shared 54-sector catalog in 44 locales', () {
+    expect(companySectors, hasLength(54));
     expect(companySectorLocales, hasLength(44));
     final web = jsonDecode(
       File('../web/src/lib/sectors/company-sector-taxonomy.generated.json').readAsStringSync(),
@@ -54,3 +54,4 @@ void main() {
     expect(isCompanySubsectorCode('unknown', 'retail'), isFalse);
   });
 }
+
