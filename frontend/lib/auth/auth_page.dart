@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:avenqo/core/master_local_quote.dart';
 import 'package:avenqo/widgets/commercial_billing_period.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -33,6 +35,7 @@ class AuthPage extends StatefulWidget {
     this.initialEmail,
     this.initialPlan,
     this.initialInterval,
+    this.initialCountry,
     this.emailDeliveryUnavailable = false,
   });
 
@@ -42,6 +45,7 @@ class AuthPage extends StatefulWidget {
   final String? initialEmail;
   final String? initialPlan;
   final String? initialInterval;
+  final String? initialCountry;
   final bool emailDeliveryUnavailable;
 
   @override
@@ -71,7 +75,12 @@ class _AuthPageState extends State<AuthPage> {
   String? _signupSectorCode;
   String? _signupSubsectorCode;
   String get _localeCode => AvenqoLocaleScope.of(context).code;
-  String _signupPlan = 'demo';
+  String _signupPlan = 'base';
+  bool _ageGatePassed = false;
+  bool _countryInitialized = false;
+  String _countryCode = 'CA';
+  LocalPlanQuote? _localQuote;
+  int _quoteGeneration = 0;
   bool _annual = false;
   bool _trialTermsAccepted = false;
   String _billingCurrency = 'CAD';
@@ -87,6 +96,39 @@ class _AuthPageState extends State<AuthPage> {
     _email.text = widget.initialEmail ?? '';
     if (widget.initialPlan == 'professional' || widget.initialPlan == 'enterprise') _signupPlan = widget.initialPlan!;
     _annual = widget.initialInterval == 'year';
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.mode != AuthMode.register || _countryInitialized) return;
+    _countryInitialized = true;
+    final country = countryDefinitionFor(widget.initialCountry ?? AvenqoLocaleScope.of(context).billingCountryCode)
+        ?? countryDefinitionFor('CA')!;
+    _countryCode = country.countryCode;
+    _country.text = country.countryName;
+    _billingCurrency = country.currencyCode;
+    unawaited(_fetchLocalQuote(country));
+  }
+
+  Future<void> _fetchLocalQuote(CountryDefinition country) async {
+    final generation = ++_quoteGeneration;
+    if (country.countryCode == 'CA') return;
+    LocalPlanQuote? quote;
+    try {
+      final payload = await widget.auth.api.get('/billing/plans?country=${country.countryCode}', authenticated: false);
+      quote = LocalPlanQuote.parse(payload, country);
+    } catch (_) {
+      // A missing or invalid provider quote must never fall back to CAD.
+    }
+    if (mounted && generation == _quoteGeneration) setState(() => _localQuote = quote);
+  }
+
+  String _signupPrice(int index) {
+    if (_countryCode == 'CA') return commercialPlanPrice(_localeCode, index, annual: _annual);
+    final value = _localQuote?.amount(_planCode(index), annual: _annual);
+    return value == null ? localPriceUnavailable(_localeCode)
+        : formatLocalPlanPrice(_localeCode, value, _billingCurrency, annual: _annual);
   }
 
   @override
@@ -157,6 +199,10 @@ class _AuthPageState extends State<AuthPage> {
             );
             return;
           }
+          if (_signupStep >= 1 && _countryCode != 'CA' && _localQuote == null) {
+            _show(localPriceUnavailable(_localeCode), isError: true);
+            return;
+          }
           if (_signupStep >= 2 && _signupModules.length > _moduleLimit) {
             _show(_localeCode.startsWith('fr') ? 'Réduisez votre sélection de modules selon votre forfait.' : 'Reduce your module selection to fit your plan.', isError: true);
             return;
@@ -168,6 +214,10 @@ class _AuthPageState extends State<AuthPage> {
           if (!isCompanySectorCode(_signupSectorCode) ||
               (_signupSubsectorCode != null && !isCompanySubsectorCode(_signupSubsectorCode, _signupSectorCode))) {
             _show(t.genericError, isError: true);
+            return;
+          }
+          if (!_ageGatePassed) {
+            _show(_localeCode.startsWith('fr') ? 'Confirmez avoir au moins 18 ans.' : 'Confirm you are at least 18 years old.', isError: true);
             return;
           }
           if (!_trialTermsAccepted) {
@@ -212,9 +262,11 @@ class _AuthPageState extends State<AuthPage> {
         'password': _password.text,
         'country': _country.text,
         'currency_code': _billingCurrency,
+        if (_countryCode != 'CA') 'billing_country': _countryCode,
+        'is_adult_18_plus': _ageGatePassed,
         'region': _region.text,
         'company_size': _companySize.text,
-        'preferred_language': Localizations.localeOf(context).languageCode,
+        'preferred_language': _localeCode,
         'timezone': _timezone,
         'sector_code': _signupSectorCode,
         'subsector_code': _signupSubsectorCode,
@@ -561,10 +613,16 @@ class _AuthPageState extends State<AuthPage> {
               child: Text(country.countryName),
             )).toList(),
             onChanged: (value) {
-              if (value != null) setState(() {
-                _country.text = value;
-                _billingCurrency = currencyForCountry(value);
-              });
+              if (value != null) {
+                final country = countryCatalog.firstWhere((item) => item.countryName == value);
+                setState(() {
+                  _country.text = value;
+                  _countryCode = country.countryCode;
+                  _billingCurrency = country.currencyCode;
+                  _localQuote = null;
+                });
+                unawaited(_fetchLocalQuote(country));
+              }
             },
           ),
           const SizedBox(height: 14),
@@ -585,17 +643,8 @@ class _AuthPageState extends State<AuthPage> {
             key: ValueKey('billing-currency-selector-$_billingCurrency'),
             initialValue: _billingCurrency,
             decoration: const InputDecoration(labelText: 'Billing currency'),
-            items: ({for (final country in countryCatalog) country.currencyCode}.toList()..sort())
-                .map(
-                  (currency) => DropdownMenuItem(
-                    value: currency,
-                    child: Text(currency),
-                  ),
-                )
-                .toList(),
-            onChanged: (value) {
-              if (value != null) setState(() => _billingCurrency = value);
-            },
+            items: [DropdownMenuItem(value: _billingCurrency, child: Text(_billingCurrency))],
+            onChanged: null,
           ),
           const SizedBox(height: 14),
           _field(_region, 'Region', t: t),
@@ -734,7 +783,7 @@ class _AuthPageState extends State<AuthPage> {
                   index == 0 ? 'Base' : pricing.plans[index].tier,
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
-                subtitle: Text('${commercialPlanPrice(_localeCode, index, annual: _annual)}\n${commercialPlanModuleCount(_localeCode, index)}'),
+                subtitle: Text('${_signupPrice(index)}\n${commercialPlanModuleCount(_localeCode, index)}'),
 
               ),
             ),
@@ -742,7 +791,7 @@ class _AuthPageState extends State<AuthPage> {
       );
 
   String _planCode(int index) => switch (index) {
-        0 => 'demo',
+        0 => 'base',
         1 => 'professional',
         _ => 'enterprise',
       };
@@ -764,7 +813,14 @@ class _AuthPageState extends State<AuthPage> {
                 .join(' · '),
           ),
           const SizedBox(height: 8),
-          Text(commercialPlanPrice(_localeCode, _signupPlan == 'professional' ? 1 : _signupPlan == 'enterprise' ? 2 : 0, annual: _annual)),
+          Text(_signupPrice(_signupPlan == 'professional' ? 1 : _signupPlan == 'enterprise' ? 2 : 0)),
+          CheckboxListTile(
+            key: const ValueKey('signup-age-confirmation'),
+            value: _ageGatePassed,
+            onChanged: (value) => setState(() => _ageGatePassed = value ?? false),
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(_localeCode.startsWith('fr') ? 'Je confirme avoir au moins 18 ans.' : 'I confirm I am at least 18 years old.'),
+          ),
           CheckboxListTile(
             value: _trialTermsAccepted,
             onChanged: (value) => setState(() => _trialTermsAccepted = value ?? false),

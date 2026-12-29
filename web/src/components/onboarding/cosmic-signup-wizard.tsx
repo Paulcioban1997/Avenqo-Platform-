@@ -45,6 +45,7 @@ import {
 import { writeSignupIntent } from "@/lib/signup-intent";
 import { billingCountry, countryForLocale, formatLocalPrice, MASTER_PLAN_CODES, type MasterPlanCode } from "@/lib/master-local-prices";
 import { useLocalPlanQuote } from "@/lib/use-local-plan-quote";
+import { localPriceUnavailable } from "@/lib/i18n/local-price-status";
 
 interface RegistrationPlan {
   code: string;
@@ -242,7 +243,7 @@ export function CosmicSignupWizard() {
   const chosenCountry = billingCountry(draft.country);
   const { quote: localQuote } = useLocalPlanQuote(chosenCountry && chosenCountry.code !== "CA" ? chosenCountry.code : null);
   const hasLocalTariff = Boolean(chosenCountry && (chosenCountry.code === "CA" || localQuote));
-  const unavailable = t("Tarif indisponible", "Price unavailable");
+  const unavailable = localPriceUnavailable(locale);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [geoBusy, setGeoBusy] = useState(false);

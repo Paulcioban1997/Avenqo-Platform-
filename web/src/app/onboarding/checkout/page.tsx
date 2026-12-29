@@ -20,8 +20,6 @@ import { CHECKOUT_CONSENT_LABELS, CHECKOUT_CONSENT_REVISION, EMPTY_CHECKOUT_CONS
 import { trialConsentCopy } from "@/lib/i18n/trial-consent-copy";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
-import { formatLocalPrice, MASTER_PLAN_CODES, type MasterPlanCode } from "@/lib/master-local-prices";
-import { useLocalPlanQuote } from "@/lib/use-local-plan-quote";
 
 export default function OnboardingCheckoutPage() {
   const router = useRouter();
@@ -38,11 +36,6 @@ export default function OnboardingCheckoutPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [state, setState] = useState<any>(null);
-  const lockedCountry = state?.subscription?.billing_country;
-  const lockedCurrency = String(state?.subscription?.currency || "CAD").toUpperCase();
-  const foreign = Boolean(lockedCountry && lockedCurrency !== "CAD");
-  const { quote } = useLocalPlanQuote(foreign ? lockedCountry : null);
-  const localAvailable = !foreign || Boolean(quote && quote.currency === lockedCurrency);
   const [isSubscriptionVerified, setIsSubscriptionVerified] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -71,7 +64,7 @@ export default function OnboardingCheckoutPage() {
   }, []);
 
   const handleCreateStripeCheckout = async () => {
-    if (!localAvailable || (state?.subscription?.status === "pending_card" && !allConsentsAccepted)) return;
+    if (state?.subscription?.status === "pending_card" && !allConsentsAccepted) return;
     setIsRedirecting(true);
     setErrorMessage(null);
     try {
@@ -125,13 +118,12 @@ export default function OnboardingCheckoutPage() {
   const cardFirstPending = state.subscription?.status === "pending_card";
   const plan = state.subscription?.plans?.find((item: { code: string }) => item.code === selectedPlanCode);
   const currency = String(state.subscription?.currency || "CAD").toUpperCase();
-  const localPlan = MASTER_PLAN_CODES.includes(selectedPlanCode as MasterPlanCode) ? quote?.plans[selectedPlanCode as MasterPlanCode] : null;
-  const catalogAmount = foreign ? (localAvailable ? localPlan?.[billingCycle === "annual" ? "annual" : "monthly"] : null) : billingCycle === "annual"
+  const catalogAmount = billingCycle === "annual"
     ? (currency === "CAD" ? plan?.annual_price_cad : null)
     : currency === "CAD" ? plan?.monthly_price_cad : currency === "USD" ? plan?.monthly_price_usd : null;
   const planPrice = enterpriseContract ? t("Sur devis", "Custom quote") : catalogAmount != null && Number.isFinite(Number(catalogAmount))
-    ? formatLocalPrice(Number(catalogAmount), currency, locale)
-    : foreign ? t("Tarif indisponible", "Price unavailable") : t("Confirmé dans Stripe", "Confirmed in Stripe");
+    ? new Intl.NumberFormat(locale.startsWith("fr") ? "fr-CA" : "en-CA", { style: "currency", currency, currencyDisplay: "code" }).format(Number(catalogAmount))
+    : t("Confirmé dans Stripe", "Confirmed in Stripe");
   const checkoutAction = cardFirstPending
     ? t("Enregistrer ma carte et démarrer l’essai", "Save my card and start the trial")
     : t("Continuer vers Stripe", "Continue to Stripe");
@@ -143,7 +135,7 @@ export default function OnboardingCheckoutPage() {
       subtitle={copy.checkout.subtitle}
       onNext={enterpriseContract || isSubscriptionVerified ? handleContinueToActivation : () => void handleCreateStripeCheckout()}
       nextLabel={enterpriseContract ? t("Continuer après validation du contrat", "Continue after contract validation") : isSubscriptionVerified ? t("Finaliser l'activation de l'espace", "Finish workspace activation") : checkoutAction}
-      isNextDisabled={!isSubscriptionVerified && (!localAvailable || (cardFirstPending && !allConsentsAccepted))}
+      isNextDisabled={cardFirstPending && !isSubscriptionVerified && !allConsentsAccepted}
       isSubmitting={isRedirecting}
     >
       <div className="max-w-2xl mx-auto space-y-6">
@@ -265,7 +257,7 @@ export default function OnboardingCheckoutPage() {
             <button
               type="button"
               onClick={() => void handleCreateStripeCheckout()}
-              disabled={isRedirecting || !localAvailable || (cardFirstPending && !allConsentsAccepted)}
+              disabled={isRedirecting || (cardFirstPending && !allConsentsAccepted)}
               className="w-full py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-[#0076FF] hover:opacity-95 text-sm font-bold text-white shadow-lg shadow-blue-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <CreditCard className="w-4 h-4" />

@@ -22,8 +22,6 @@ import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { readSignupIntent } from "@/lib/signup-intent";
 import Link from "next/link";
 import { COMMERCIAL_PREVIEW, formatBillingCad } from "@/lib/commercial-preview";
-import { formatLocalPrice, type MasterPlanCode } from "@/lib/master-local-prices";
-import { useLocalPlanQuote } from "@/lib/use-local-plan-quote";
 
 export default function OnboardingSubscriptionPage() {
   const router = useRouter();
@@ -34,11 +32,7 @@ export default function OnboardingSubscriptionPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | "idle">("idle");
   const [selectedPlan, setSelectedPlan] = useState<"base" | "professional" | "enterprise">("professional");
-  const [currency, setCurrency] = useState("CAD");
-  const [billingCountry, setBillingCountry] = useState<string | null>(null);
-  const { quote } = useLocalPlanQuote(billingCountry);
-  const foreign = Boolean(billingCountry && currency !== "CAD");
-  const localAvailable = !foreign || Boolean(quote && quote.currency === currency);
+  const currency = "CAD";
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const [selectedModules, setSelectedModules] = useState<string[]>(["retail", "crm"]);
 
@@ -47,34 +41,26 @@ export default function OnboardingSubscriptionPage() {
       try {
         const headers = getAuthHeaders();
         const res = await apiFetch("/api/v1/onboarding/state", { headers });
-        let hasServerPlan = false;
-        let hasServerInterval = false;
         if (res.ok) {
           const data = await res.json();
-          if (data.subscription?.billing_country) {
-            setBillingCountry(data.subscription.billing_country);
-            setCurrency(String(data.subscription.currency || "CAD").toUpperCase());
-          }
           if (data.subscription?.selected_plan) {
             const p = data.subscription.selected_plan.toLowerCase();
             if (p === "base" || p === "professional" || p === "enterprise") {
               setSelectedPlan(p);
-              hasServerPlan = true;
             }
           }
           if (data.modules?.selected_modules) {
             setSelectedModules(data.modules.selected_modules);
           }
-          if (data.subscription?.billing_cycle === "annual" || data.subscription?.billing_cycle === "monthly") {
-            setBillingCycle(data.subscription.billing_cycle);
-            hasServerInterval = true;
+          if (data.subscription?.billing_cycle === "annual") {
+            setBillingCycle("annual");
           }
         }
         const intent = readSignupIntent();
-        if (!hasServerPlan && (intent?.plan === "base" || intent?.plan === "professional" || intent?.plan === "enterprise")) {
+        if (intent?.plan === "base" || intent?.plan === "professional" || intent?.plan === "enterprise") {
           setSelectedPlan(intent.plan);
         }
-        if (!hasServerInterval && intent?.interval === "year") setBillingCycle("annual");
+        if (intent?.interval === "year") setBillingCycle("annual");
       } catch (err) {
         console.error("Erreur de chargement plan:", err);
       } finally {
@@ -89,7 +75,6 @@ export default function OnboardingSubscriptionPage() {
   };
 
   const handleSaveAndContinue = async () => {
-    if (!localAvailable) return;
     setSaveStatus("saving");
     try {
       const headers = getAuthHeaders();
@@ -105,19 +90,12 @@ export default function OnboardingSubscriptionPage() {
       if (res.ok) {
         setSaveStatus("saved");
         router.push("/onboarding/checkout");
-      } else setSaveStatus("idle");
+      }
     } catch (err) {
       console.error("Erreur de sauvegarde plan:", err);
       setSaveStatus("idle");
     }
   };
-
-  function displayedPrice(code: MasterPlanCode): string {
-    const interval = billingCycle === "annual" ? "annual" : "monthly";
-    if (!foreign) return formatBillingCad(COMMERCIAL_PREVIEW[code][interval], locale);
-    const amount = localAvailable ? quote?.plans[code][interval] : undefined;
-    return amount != null ? formatLocalPrice(amount, currency, locale) : t("Tarif indisponible", "Price unavailable");
-  }
 
   const maxAllowed = selectedPlan === "base" ? 2 : selectedPlan === "professional" ? 5 : Number.POSITIVE_INFINITY;
   const isModuleCountExceeded = selectedModules.length > maxAllowed;
@@ -138,7 +116,6 @@ export default function OnboardingSubscriptionPage() {
       onNext={() => void handleSaveAndContinue()}
       nextLabel={t("Procéder au paiement sécurisé", "Continue to secure payment")}
       saveStatus={saveStatus}
-      isNextDisabled={!localAvailable}
     >
       <div className="space-y-8">
         {/* Module reconciliation warning if needed */}
@@ -166,7 +143,7 @@ export default function OnboardingSubscriptionPage() {
           )}
         </p>
 
-        <p className="text-xs text-slate-400">{t("Devise de facturation :", "Billing currency:")} {currency}</p>
+        <p className="text-xs text-slate-400">{t("Devise de facturation :", "Billing currency:")} CAD</p>
 
         {/* Pricing Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -207,7 +184,7 @@ export default function OnboardingSubscriptionPage() {
               <div className="mt-6 mb-6 pb-6 border-b border-white/[0.08]">
                 <div className="flex items-baseline gap-2">
                   <span className="text-4xl font-extrabold text-white">
-                    {displayedPrice("base")}
+                    {formatBillingCad(billingCycle === "annual" ? COMMERCIAL_PREVIEW.base.annual : COMMERCIAL_PREVIEW.base.monthly, locale)}
                   </span>
                   <span className="text-xs text-slate-400 font-semibold">
                     {currency} / {billingCycle === "annual" ? t("année", "year") : t("mois", "month")}
@@ -283,7 +260,7 @@ export default function OnboardingSubscriptionPage() {
               <div className="mt-6 mb-6 pb-6 border-b border-white/[0.08]">
                 <div className="flex items-baseline gap-2">
                   <span className="text-4xl font-extrabold text-white">
-                    {displayedPrice("professional")}
+                    {formatBillingCad(billingCycle === "annual" ? COMMERCIAL_PREVIEW.professional.annual : COMMERCIAL_PREVIEW.professional.monthly, locale)}
                   </span>
                   <span className="text-xs text-slate-400 font-semibold">
                     {currency} / {billingCycle === "annual" ? t("année", "year") : t("mois", "month")}
@@ -332,7 +309,7 @@ export default function OnboardingSubscriptionPage() {
         >
           <h3 className="text-2xl font-extrabold text-white">Enterprise</h3>
           <p className="text-sm text-slate-300 mt-2">
-            {displayedPrice("enterprise")} / {billingCycle === "annual" ? t("année", "year") : t("mois", "month")}
+            {formatBillingCad(billingCycle === "annual" ? COMMERCIAL_PREVIEW.enterprise.annual : COMMERCIAL_PREVIEW.enterprise.monthly, locale)} / {billingCycle === "annual" ? t("année", "year") : t("mois", "month")}
           </p>
           <p className="text-xs text-slate-400 mt-2">{t("Essai gratuit de 7 jours, avec autorisation préalable du paiement.", "7-day free trial, with prior payment authorization.")}</p>
         </div>

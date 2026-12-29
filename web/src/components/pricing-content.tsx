@@ -14,7 +14,7 @@ import { PlanComparison } from "@/components/plan-comparison";
 import { writeSignupIntent } from "@/lib/signup-intent";
 import { billingCountry, countryForLocale, formatLocalPrice, type MasterPlanCode } from "@/lib/master-local-prices";
 import { useLocalPlanQuote } from "@/lib/use-local-plan-quote";
-import { globalV3Text } from "@/lib/i18n/global-v3-copy";
+import { localPriceUnavailable } from "@/lib/i18n/local-price-status";
 
 function signupHref(plan: string, interval: BillingInterval, locale: string, country: string, currency: string, pack?: string) {
   const params = new URLSearchParams({ plan, interval, lang: locale, country, currency });
@@ -27,7 +27,7 @@ export function PricingContent() {
   const country = billingCountry(billingCountryCode || "") ?? countryForLocale(locale) ?? billingCountry("CA")!;
   const { quote, pending } = useLocalPlanQuote(country.code === "CA" ? null : country.code);
   const available = country.code === "CA" || Boolean(quote);
-  const unavailable = globalV3Text(locale, "Tarif indisponible", "Price unavailable");
+  const unavailable = localPriceUnavailable(locale);
   const isFr = locale.startsWith("fr");
   const [interval, setInterval] = useState<BillingInterval>("month");
   const annual = interval === "year";

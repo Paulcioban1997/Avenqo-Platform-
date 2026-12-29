@@ -1633,7 +1633,10 @@ class BillingService:
                 tariff = local_tariff(self._settings.stripe_master_local_plan_prices, currency_code, plan_code.value, interval)
                 if tariff.price_id != price_id:
                     raise LocalTariffError("Unexpected price identifier")
-                verify_tariff(tariff, retrieve(price_id), test_mode=(self._settings.stripe_secret_key or "").startswith(("sk_test_", "rk_test_")))
+                remote = retrieve(price_id)
+                if not isinstance(remote, dict):
+                    raise LocalTariffError("Invalid Stripe price response")
+                verify_tariff(tariff, remote, test_mode=(self._settings.stripe_secret_key or "").startswith(("sk_test_", "rk_test_")))
             except LocalTariffError as exc:
                 raise BillingConfigurationError(str(exc)) from exc
             return

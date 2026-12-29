@@ -3,6 +3,8 @@ import 'package:avenqo/i18n/commercial_billing_copy.generated.dart';
 import 'package:avenqo/agents/commercial_catalog.dart';
 import 'package:avenqo/app/avenqo_colors.dart';
 import 'package:avenqo/core/api_client.dart';
+import 'package:avenqo/core/country_catalog.dart';
+import 'package:avenqo/core/master_local_quote.dart';
 import 'package:avenqo/core/app_config.dart';
 import 'package:avenqo/i18n/locale_scope.dart';
 import 'package:avenqo/i18n/translations.dart';
@@ -26,10 +28,21 @@ class PricingPage extends StatefulWidget {
 }
 
 class _PricingPageState extends State<PricingPage> {
-  late final Future<dynamic> _plansFuture = widget.api.get(
-    '/billing/plans',
-    authenticated: false,
-  );
+  late Future<dynamic> _plansFuture;
+  String? _countryCode;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final code = AvenqoLocaleScope.of(context).billingCountryCode;
+    if (_countryCode != code) {
+      _countryCode = code;
+      _plansFuture = widget.api.get(
+        code == 'CA' ? '/billing/plans' : '/billing/plans?country=$code',
+        authenticated: false,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,12 +50,13 @@ class _PricingPageState extends State<PricingPage> {
     final content = FutureBuilder<dynamic>(
       future: _plansFuture,
       builder: (context, snapshot) {
-        final livePlans = snapshot.data is List
+        final livePlans = snapshot.connectionState == ConnectionState.done && snapshot.data is List
             ? snapshot.data as List<dynamic>
             : const <dynamic>[];
         return _PricingContent(
           livePlans: livePlans,
           loading: snapshot.connectionState != ConnectionState.done,
+          country: countryDefinitionFor(_countryCode ?? 'CA')!,
         );
       },
     );
@@ -91,7 +105,7 @@ class _PublicHeader extends StatelessWidget {
                 child: Text(t.common.login),
               );
               final register = FilledButton.icon(
-                onPressed: () => context.go('/register'),
+                onPressed: () => context.go('/register?country=${AvenqoLocaleScope.of(context).billingCountryCode}'),
                 style: FilledButton.styleFrom(
                   backgroundColor: _blue,
                   foregroundColor: Colors.white,
@@ -196,10 +210,11 @@ class _HeaderLink extends StatelessWidget {
 }
 
 class _PricingContent extends StatefulWidget {
-  const _PricingContent({required this.livePlans, required this.loading});
+  const _PricingContent({required this.livePlans, required this.loading, required this.country});
 
   final List<dynamic> livePlans;
   final bool loading;
+  final CountryDefinition country;
 
   @override
   State<_PricingContent> createState() => _PricingContentState();
@@ -209,6 +224,8 @@ class _PricingContentState extends State<_PricingContent> {
   bool _annual = false;
   List<dynamic> get livePlans => widget.livePlans;
   bool get loading => widget.loading;
+  LocalPlanQuote? get localQuote => LocalPlanQuote.parse(livePlans, widget.country);
+  bool get canSignup => widget.country.countryCode == "CA" || localQuote != null;
 
   @override
   Widget build(BuildContext context) {
@@ -262,6 +279,18 @@ class _PricingContentState extends State<_PricingContent> {
                 ),
               ),
               const SizedBox(height: 24),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: DropdownButtonFormField<String>(
+                  key: ValueKey("pricing-country-${widget.country.countryCode}"),
+                  initialValue: widget.country.countryCode,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: t.dataModes.value("country")),
+                  items: countryCatalog.map((country) => DropdownMenuItem(value: country.countryCode, child: Text("${country.countryName} · ${country.currencyCode}", overflow: TextOverflow.ellipsis))).toList(),
+                  onChanged: (value) { if (value != null) AvenqoLocaleScope.of(context).setBillingCountry(value); },
+                ),
+              ),
+              const SizedBox(height: 16),
               CommercialBillingPeriod(locale: locale, annual: _annual, onChanged: (value) => setState(() => _annual = value)),
               const SizedBox(height: 16),
               if (loading)
@@ -288,7 +317,7 @@ class _PricingContentState extends State<_PricingContent> {
                         features: _planFeatures(context, index),
                         featured: index == 1,
                         popularLabel: pricing.popular,
-                        onPressed: () => context.go('/register?plan=${['base', 'professional', 'enterprise'][index]}&interval=${_annual ? "year" : "month"}'),
+                        onPressed: canSignup ? () => context.go('/register?plan=${masterPlanCodes[index]}&interval=${_annual ? "year" : "month"}&country=${widget.country.countryCode}') : null,
                       ),
                   ];
                   if (!wide) {
@@ -342,6 +371,11 @@ class _PricingContentState extends State<_PricingContent> {
 
   String _livePrice(BuildContext context, int index) {
     final locale = AvenqoLocaleScope.of(context).code;
+    if (widget.country.countryCode != 'CA') {
+      final amount = localQuote?.amount(masterPlanCodes[index], annual: _annual);
+      return amount == null ? (loading ? '…' : localPriceUnavailable(locale)) :
+          formatLocalPlanPrice(locale, amount, widget.country.currencyCode, annual: _annual);
+    }
     final plan = index < livePlans.length && livePlans[index] is Map ? livePlans[index] as Map : const {};
     final price = plan[_annual ? 'annual_price_cad' : 'monthly_price_cad'] as num?;
     return commercialPlanPrice(locale, index, annual: _annual, amount: price);
@@ -372,7 +406,7 @@ class _PlanCard extends StatelessWidget {
   final List<String> features;
   final bool featured;
   final String popularLabel;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
