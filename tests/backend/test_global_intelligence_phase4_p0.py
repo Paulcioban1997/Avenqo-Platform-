@@ -344,6 +344,19 @@ def test_live_mode_excludes_historical_imports(tmp_path: Path):
                 provenance="shopify_webhook",
                 payload_json={"city": "Tokyo", "latitude": 35.6762, "longitude": 139.6503},
             ),
+            LiveBusinessEvent(
+                seq_id=3,
+                company_id=comp.id,
+                event_type="PaymentReceived",
+                source_mode="webhook_api",
+                idempotency_key="live-unconfirmed-currency",
+                occurred_at=now,
+                amount=10.0,
+                currency="XXX",
+                status="validated",
+                provenance="shopify_webhook",
+                payload_json={"city": "Tokyo", "latitude": 35.6762, "longitude": 139.6503},
+            ),
         ])
         db.commit()
 
@@ -356,6 +369,8 @@ def test_live_mode_excludes_historical_imports(tmp_path: Path):
         assert snap["markers"][0]["city"] == "Tokyo"
         assert snap["markers"][0]["country"] == "Japon"
         assert snap["markers"][0]["timezone"] == "Asia/Tokyo"
+        assert {op["currency"] for op in snap["operations"]["items"]} == {"JPY", None}
+        assert all(op["source_name"] != "historical_import" for op in snap["operations"]["items"])
 
 
 def test_company_location_verify_save_sync_and_rbac(gi_p0_env):

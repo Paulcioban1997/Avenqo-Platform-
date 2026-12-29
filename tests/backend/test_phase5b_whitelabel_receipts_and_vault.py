@@ -406,3 +406,39 @@ def test_ambiguous_amount_columns_require_explicit_customer_mapping(db_session):
     assert dataset.mapping.mapping_json["required_confirmation"] == []
     assert dataset.mapping.mapping_json["accepted"]["gross_amount"] == "total_amount"
     assert "net_amount" not in dataset.mapping.mapping_json["accepted"]
+
+
+def test_cross_currency_payments_require_reconciliation_and_keep_pdf_currency(db_session):
+    company, owner = _make_tenant(db_session, "Currency QA", "CAD", "Montréal", "Canada")
+    service = CommercialReceiptsService(db_session)
+    sale, created = service.ingest_sale(
+        company_id=company.id,
+        source_provider="pos",
+        external_sale_id="QA-FX-001",
+        invoice_number="QA-FX-001",
+        currency="CAD",
+        channel="pos",
+        source_mode="realtime",
+        items=[{"name": "Synthetic QA", "quantity": 1, "total_minor": 1000}],
+        subtotal_minor=1000,
+        total_minor=1000,
+        payments=[
+            {"method": "cash", "amount_minor": 200, "currency": "CAD", "payment_status": "received"},
+            {"method": "card", "amount_minor": 9000, "currency": "JPY", "payment_status": "received"},
+        ],
+    )
+    assert created is True
+    assert sale.status == "partially_paid"
+    for fmt in ("thermal_58mm", "thermal_80mm", "a4"):
+        document, _, _ = service.render_and_archive_pdf(
+            company_id=company.id,
+            sale_id=sale.id,
+            document_kind="invoice_client",
+            page_format=fmt,
+            actor_user_id=owner.id,
+        )
+        text = _pdf_text(document)
+        assert "10,00 CAD" in text
+        assert "2,00 CAD" in text
+        assert "9000 JPY" in text
+        assert "90,00 CAD" not in text

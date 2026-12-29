@@ -13,6 +13,7 @@ import {
   Send,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-request";
+import { formatReceiptMinor, operationalLocale, reconciliationRequiredLabel, summarizeReceiptPayments } from "@/lib/operational-money";
 import { useOptionalSession } from "@/lib/session-context";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { localizeSourceType, localizeStatus } from "@/lib/i18n/status-labels";
@@ -87,16 +88,6 @@ interface Props {
 type TxTypeFilter = "all" | "sale" | "refund" | "exchange";
 type InspectorTab = "receipts" | "details" | "payments" | "history";
 
-function fmtMoney(minor: number, currency: string): string {
-  const cur = (currency || "").toUpperCase();
-  const isZero = ["JPY", "KRW", "VND", "CLP", "ISK"].includes(cur);
-  const val = isZero ? minor : minor / 100;
-  return `${val.toLocaleString("fr-CA", {
-    minimumFractionDigits: isZero ? 0 : 2,
-    maximumFractionDigits: isZero ? 0 : 2,
-  })} ${cur}`;
-}
-
 export function TransactionsReceiptsWorkspace({
   initialOrderRef = null,
   initialMode = null,
@@ -105,6 +96,7 @@ export function TransactionsReceiptsWorkspace({
   const searchParams = useSearchParams();
   const session = useOptionalSession();
   const { locale } = useLocale();
+  const fmtMoney = (minor: number, currency: string) => formatReceiptMinor(minor, currency, locale);
   const paramOrder = initialOrderRef ?? searchParams?.get("order") ?? searchParams?.get("invoice") ?? "";
   const paramModeRaw = initialMode ?? searchParams?.get("mode");
   const activeSourceType = session?.sourceContext?.source_type;
@@ -191,14 +183,9 @@ export function TransactionsReceiptsWorkspace({
 
   const selected = sales.find((s) => s.id === selectedId) ?? null;
   const primaryPayment = selected?.payments[0] ?? null;
-  const totalReceivedMinor = selected
-    ? selected.payments
-        .filter((p) => p.amount_minor > 0 && ["approved", "received", "bank_settled"].includes(p.payment_status))
-        .reduce((acc, p) => acc + p.amount_minor, 0)
-    : 0;
-  const balanceMinor = selected
-    ? Math.max(0, selected.total_minor - selected.refunded_minor - totalReceivedMinor)
-    : 0;
+  const settlement = selected
+    ? summarizeReceiptPayments(selected.total_minor, selected.refunded_minor, selected.currency, selected.payments)
+    : null;
 
   const printIsolatedReceipt = async (
     kind: "invoice_client" | "invoice_merchant" | "payment_slip_client" | "both",
@@ -557,7 +544,7 @@ export function TransactionsReceiptsWorkspace({
             Ventes &amp; Reçus
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Registre canonique en marque blanche — {total.toLocaleString("fr-CA")} transaction(s) (0 crédit IA consommé).
+            Registre canonique en marque blanche — {total.toLocaleString(operationalLocale(locale))} transaction(s) (0 crédit IA consommé).
           </p>
         </div>
 
@@ -702,7 +689,7 @@ export function TransactionsReceiptsWorkspace({
           {/* Left Master List */}
           <aside className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-[#07152a]">
             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-xs font-bold dark:border-white/10">
-              <span>Transactions ({total.toLocaleString("fr-CA")})</span>
+              <span>Transactions ({total.toLocaleString(operationalLocale(locale))})</span>
               <span className="font-mono text-[11px] text-slate-500">
                 Page {currentPage} / {totalPages}
               </span>
@@ -806,16 +793,17 @@ export function TransactionsReceiptsWorkspace({
                   <div className="rounded-xl bg-slate-50 px-3 py-2 dark:bg-white/[0.04]">
                     <div className="text-[10px] text-slate-500">Paiements reçus</div>
                     <div className="font-mono font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">
-                      {fmtMoney(totalReceivedMinor, selected.currency)}
+                      {settlement ? fmtMoney(settlement.received, selected.currency) : "—"}
                     </div>
                   </div>
                   <div className="rounded-xl bg-slate-50 px-3 py-2 dark:bg-white/[0.04]">
                     <div className="text-[10px] text-slate-500">Solde</div>
                     <div className="font-mono font-extrabold tabular-nums">
-                      {fmtMoney(balanceMinor, selected.currency)}
+                      {settlement ? fmtMoney(settlement.balance, selected.currency) : "—"}
                     </div>
                   </div>
                 </div>
+                {!settlement && <p className="text-xs text-amber-700 dark:text-amber-300" role="status">{reconciliationRequiredLabel(locale)}</p>}
               </div>
 
               {/* Sub-tabs matching Maquette B */}

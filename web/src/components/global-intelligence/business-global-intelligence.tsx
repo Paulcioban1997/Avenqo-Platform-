@@ -29,6 +29,7 @@ import {
   Zap,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-request";
+import { formatOperationalAmount, formatOperationDate, normalizeOperationalCurrency } from "@/lib/operational-money";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { EarthGlobe, type EarthArc, type EarthFocusTarget, type EarthMarker, type EarthPulse } from "./earth-globe";
@@ -122,7 +123,7 @@ interface GlobalActivityNotification {
   latitude: number | null;
   longitude: number | null;
   amount: number | null;
-  currency: string;
+  currency: string | null;
   provenance: string;
   status: string;
   occurred_at: string;
@@ -226,12 +227,7 @@ function formatKpiValue(kpi: SummaryKpi, locale: string): string {
     return new Intl.NumberFormat(locale).format(kpi.value);
   }
   if (kpi.kind === "currency" && typeof kpi.value === "number") {
-    if (!kpi.currency) return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(kpi.value)} (${locale.startsWith("fr") ? "devise non confirmée" : "currency unconfirmed"})`;
-    return new Intl.NumberFormat(locale, {
-      style: "currency",
-      currency: kpi.currency,
-      maximumFractionDigits: 2,
-    }).format(kpi.value);
+    return formatOperationalAmount(kpi.value, kpi.currency, locale);
   }
   if (kpi.kind === "timestamp" && typeof kpi.value === "string") {
     try {
@@ -396,7 +392,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
       latitude: lat,
       longitude: lng,
       amount: typeof raw.amount === "number" ? raw.amount : null,
-      currency: typeof raw.currency === "string" ? raw.currency : "CAD",
+      currency: normalizeOperationalCurrency(raw.currency),
       provenance: String(raw.provenance || "live"),
       status: String(raw.status || "received"),
       occurred_at: String(raw.occurred_at || new Date().toISOString()),
@@ -661,7 +657,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
       longitude: notif.longitude,
       layer: notif.wave_kind === "delivery" ? "deliveries" : "orders",
       wave_kind: notif.wave_kind,
-      amount: notif.amount !== null ? `${notif.amount.toFixed(2)} ${notif.currency}` : null,
+      amount: notif.amount !== null ? formatOperationalAmount(notif.amount, notif.currency, locale) : null,
     };
     setSelected(target);
     issueFocus(notif.latitude, notif.longitude, 0.84);
@@ -1055,7 +1051,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                           </span>
                           {n.amount !== null && (
                             <span className="font-mono">
-                              {n.amount.toFixed(2)} {n.currency}
+                              {formatOperationalAmount(n.amount, n.currency, locale)}
                             </span>
                           )}
                         </div>
@@ -1166,9 +1162,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
               {selected.revenue_total != null && (
                 <Detail
                   label={t("Chiffre d'affaires", "Revenue")}
-                  value={new Intl.NumberFormat(locale, selected.currency ? {
-                    style: "currency", currency: selected.currency,
-                  } : { maximumFractionDigits: 2 }).format(selected.revenue_total)}
+                  value={formatOperationalAmount(selected.revenue_total, selected.currency, locale)}
                 />
               )}
               {selected.source_dataset && (
@@ -1191,9 +1185,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                         <span className="size-2 rounded-full bg-cyan-400" />
                         <span>
                           {selectedOp.occurred_at
-                            ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
-                                new Date(selectedOp.occurred_at),
-                              )
+                            ? formatOperationDate(selectedOp.occurred_at, selectedOp.timezone, locale)
                             : t("Date non précisée", "Date unspecified")}
                         </span>
                       </li>
@@ -1376,9 +1368,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                     </td>
                     <td className="px-4 py-2.5 text-slate-600 dark:text-slate-300">
                       {op.occurred_at
-                        ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
-                            new Date(op.occurred_at),
-                          )
+                        ? formatOperationDate(op.occurred_at, op.timezone, locale)
                         : "—"}
                     </td>
                     <td className="px-4 py-2.5 text-slate-700 dark:text-slate-200">{op.city || "—"}</td>

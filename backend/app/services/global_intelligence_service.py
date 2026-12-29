@@ -1171,7 +1171,7 @@ class GlobalIntelligenceService:
                 "operation_type": et,
                 "wave_kind": wave_kind,
                 "amount": float(ev.amount) if ev.amount is not None else None,
-                "currency": ev.currency or company.currency_code or "CAD",
+                "currency": ev.currency if ev.currency in _ISO_CURRENCY_CODES and ev.currency != "XXX" else None,
                 "latitude": lat_val,
                 "longitude": lng_val,
                 "season": season_for_date_and_lat(occ, lat_val) if lat_val is not None else None,
