@@ -48,7 +48,7 @@ def test_official_module_quotas_are_two_and_five() -> None:
     assert get_plan("base").max_selectable_modules == 2
     assert get_plan("demo").max_selectable_modules == 2
     assert get_plan("professional").max_selectable_modules == 5
-    assert get_plan("enterprise").max_selectable_modules == 10
+    assert get_plan("enterprise").max_selectable_modules == 11
 
 
 def test_tarification_canonique_cad_et_usd_est_definie() -> None:
@@ -135,7 +135,7 @@ def test_platform_catalog_locks_prices_and_labels_25000_as_addon() -> None:
 @pytest.mark.parametrize("code,monthly,annual,modules,credits,sites", [
     ("base", 69.99, 749.99, 2, 6500, 1),
     ("professional", 199.99, 2149.99, 5, 25000, 3),
-    ("enterprise", 449.99, 4799.99, 10, 50000, 10),
+    ("enterprise", 449.99, 4799.99, 11, 50000, 10),
 ])
 def test_master_new_accounts_and_grandfathered_catalog(code, monthly, annual, modules, credits, sites):
     from payments.master_catalog import CATALOG_VERSION

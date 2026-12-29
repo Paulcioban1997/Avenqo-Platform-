@@ -258,7 +258,7 @@ def test_production_does_not_replace_a_missing_customer(db_session):
 
 @pytest.mark.parametrize(
     "plan,monthly,modules,credits",
-    [("base", 69.99, 2, 6500), ("professional", 199.99, 5, 25000), ("enterprise", 449.99, 10, 50000)],
+    [("base", 69.99, 2, 6500), ("professional", 199.99, 5, 25000), ("enterprise", 449.99, 11, 50000)],
 )
 def test_master_contract_reconciles_account_catalog_and_stripe_prices(db_session, plan, monthly, modules, credits):
     from payments.master_catalog import CATALOG_VERSION

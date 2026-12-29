@@ -75,7 +75,7 @@ async def test_native_voice_capability_context_uses_real_plan_and_authorized_age
     assert data["paid_changes_require_confirmation"] is True
     assert [item["code"] for item in data["plan_options"]] == [item.code.value for item in PUBLIC_PLANS]
     # Effective entitlements must follow the account schedule, not the public upgrade catalog.
-    expected_limit = {"base": 2, "professional": 5, "enterprise": 10 if master_catalog else None}[plan]
+    expected_limit = {"base": 2, "professional": 5, "enterprise": 11 if master_catalog else None}[plan]
     assert context.module_limit == expected_limit
     if master_catalog:
         assert context.ai_credit_balance["monthly_included"] == {
@@ -84,7 +84,7 @@ async def test_native_voice_capability_context_uses_real_plan_and_authorized_age
     elif plan == "enterprise":
         assert context.ai_credit_balance["monthly_included"] is None
     enterprise_option = next(item for item in data["plan_options"] if item["code"] == "enterprise")
-    assert enterprise_option["module_limit"] == 10
+    assert enterprise_option["module_limit"] == 11
     assert enterprise_option["requires_sales_contact"] is False
     tool = GetSubscriptionOptionsTool(db_session)
     result = await tool.run(ToolExecutionContext(tenant, user.id, permissions, "upgrade-read"), ToolArguments())

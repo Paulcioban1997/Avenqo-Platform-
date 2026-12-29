@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:avenqo/agents/agent_registry.dart';
 import 'package:avenqo/agents/commercial_catalog.dart';
+import 'package:avenqo/agents/master_catalog_generated.dart';
 import 'package:avenqo/app/avenqo_colors.dart';
 import 'package:avenqo/auth/auth_controller.dart';
 import 'package:avenqo/core/api_client.dart';
@@ -709,7 +710,34 @@ class _AuthPageState extends State<AuthPage> {
               spacing: spacing,
               runSpacing: spacing,
               children: [
-                for (final module in [...avenqoAgentRegistry.where((item) => commercialModuleKeys.contains(item.id)), const AvenqoAgentDefinition(id: 'trading', nameKey: 'tradingName', descriptionKey: 'tradingDescription', iconIdentifier: 'account_balance', availability: AvenqoAgentAvailability.available)])
+                for (final module in [
+                  ...avenqoAgentRegistry.where(
+                      (item) => commercialModuleKeys.contains(item.id)),
+                  const AvenqoAgentDefinition(
+                      id: 'trading',
+                      nameKey: 'tradingName',
+                      descriptionKey: 'tradingDescription',
+                      iconIdentifier: 'account_balance',
+                      availability: AvenqoAgentAvailability.available),
+                  const AvenqoAgentDefinition(
+                      id: 'procurement',
+                      nameKey: 'procurementName',
+                      descriptionKey: 'procurementDescription',
+                      iconIdentifier: 'local_shipping',
+                      availability: AvenqoAgentAvailability.available),
+                  const AvenqoAgentDefinition(
+                      id: 'projects',
+                      nameKey: 'projectsName',
+                      descriptionKey: 'projectsDescription',
+                      iconIdentifier: 'assignment',
+                      availability: AvenqoAgentAvailability.available),
+                  const AvenqoAgentDefinition(
+                      id: 'manufacturing',
+                      nameKey: 'manufacturingName',
+                      descriptionKey: 'manufacturingDescription',
+                      iconIdentifier: 'precision_manufacturing',
+                      availability: AvenqoAgentAvailability.available),
+                ])
                   SizedBox(
                     width: width,
                     child: _SignupModuleCard(
@@ -729,10 +757,10 @@ class _AuthPageState extends State<AuthPage> {
   }
 
   int get _moduleLimit => switch (_signupPlan) {
-        'demo' => 2,
-        'base' => 2,
-        'professional' => 5,
-        _ => commercialModuleKeys.length,
+        'demo' => masterModules[0],
+        'base' => masterModules[0],
+        'professional' => masterModules[1],
+        _ => masterModules[2],
       };
 
   void _toggleModule(String moduleId) {
@@ -944,7 +972,25 @@ class _SignupModuleCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      module.id == 'trading' ? (AvenqoLocaleScope.of(context).code.startsWith('fr') ? 'Données publiques des marchés crypto' : 'Public crypto market data') : strings.value(module.descriptionKey),
+                      switch (module.id) {
+                        'trading' =>
+                          AvenqoLocaleScope.of(context).code.startsWith('fr')
+                              ? 'Données publiques des marchés crypto'
+                              : 'Public crypto market data',
+                        'procurement' =>
+                          AvenqoLocaleScope.of(context).code.startsWith('fr')
+                              ? 'Fournisseurs, bons de commande et réceptions'
+                              : 'Suppliers, purchase orders and goods receipts',
+                        'projects' =>
+                          AvenqoLocaleScope.of(context).code.startsWith('fr')
+                              ? 'Projets, tâches, temps et budgets'
+                              : 'Projects, tasks, time entries and budgets',
+                        'manufacturing' =>
+                          AvenqoLocaleScope.of(context).code.startsWith('fr')
+                              ? 'Nomenclatures, ordres de fabrication et qualité'
+                              : 'Bills of materials, work orders and quality control',
+                        _ => strings.value(module.descriptionKey),
+                      },
                       style: TextStyle(
                         color: colors.muted,
                         fontSize: 12,
@@ -980,6 +1026,9 @@ IconData _moduleIcon(String identifier) => switch (identifier) {
       'gavel' => Icons.gavel_outlined,
       'calendar_month' => Icons.calendar_month_outlined,
       'account_tree' => Icons.account_tree_outlined,
+      'local_shipping' => Icons.local_shipping_outlined,
+      'assignment' => Icons.assignment_outlined,
+      'precision_manufacturing' => Icons.precision_manufacturing_outlined,
       _ => Icons.extension_outlined,
     };
 

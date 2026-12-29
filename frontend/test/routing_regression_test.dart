@@ -297,9 +297,9 @@ void main() {
         );
         await tester.pumpAndSettle(const Duration(seconds: 1));
 
-        expect(find.text('2 modules sur 10'), findsOneWidget);
-        expect(find.text('5 modules sur 10'), findsOneWidget);
-        expect(find.text('10 modules sur 10'), findsOneWidget);
+        expect(find.text('2 modules sur 13'), findsOneWidget);
+        expect(find.text('5 modules sur 13'), findsOneWidget);
+        expect(find.text('11 modules sur 13'), findsOneWidget);
         expect(find.textContaining('Retail Intelligence'), findsNothing);
         expect(tester.takeException(), isNull);
       },
@@ -527,8 +527,8 @@ void main() {
         await tester.tap(card);
         await tester.pump();
       }
-      expect(find.text('10 / 10'), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle), findsNWidgets(10));
+      expect(find.text('11 / 11'), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle), findsNWidgets(11));
       expect(tester.takeException(), isNull);
     });
 

@@ -219,7 +219,7 @@ def test_real_catalog_has_ten_commercial_modules() -> None:
     from pathlib import Path
     import re
     selectable = {module.key for module in BUSINESS_MODULE_REGISTRY if module.is_available and not module.included}
-    assert len(selectable) == 10
+    assert len(selectable) == 13
     # Catch drift between the canonical server catalog and the web localization key list.
     source = (Path(__file__).resolve().parents[2] / "web/src/lib/i18n/commercial-module-names.ts").read_text(encoding="utf-8")
     declaration = source.split("export const COMMERCIAL_MODULE_KEYS = ", 1)[1].split(" as const", 1)[0]

@@ -76,7 +76,23 @@ def test_list_available_contains_only_implemented_agents() -> None:
 
     available_slugs = {item.slug for item in registry.list_available()}
 
-    expected = {"retail", "crm", "accounting", "cross_agent", "platform_support", "voice", "tenant_capabilities", "marketing", "ocr", "legal", "workflow", "memory"}
+    expected = {
+        "retail",
+        "crm",
+        "accounting",
+        "procurement",
+        "projects",
+        "manufacturing",
+        "cross_agent",
+        "platform_support",
+        "voice",
+        "tenant_capabilities",
+        "marketing",
+        "ocr",
+        "legal",
+        "workflow",
+        "memory",
+    }
     assert available_slugs == expected
     voice = registry.get("voice")
     assert voice is not None

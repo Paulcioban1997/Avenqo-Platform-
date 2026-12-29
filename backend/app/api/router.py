@@ -57,6 +57,9 @@ from backend.app.routers.sector_engine import (
 )
 from backend.app.routers.transport import router as transport_router
 from backend.app.routers.pharmacy import router as pharmacy_router
+from backend.app.routers.procurement import router as procurement_router
+from backend.app.routers.projects import router as projects_router
+from backend.app.routers.manufacturing import router as manufacturing_router
 from backend.app.routers.my_day import router as my_day_router
 from backend.app.routers.commercial_receipts import router as commercial_receipts_router
 from backend.app.routers.document_vault import router as document_vault_router
@@ -250,6 +253,21 @@ api_router.include_router(
 )
 api_router.include_router(
 	pharmacy_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
+api_router.include_router(
+	procurement_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
+api_router.include_router(
+	projects_router,
+	prefix="/api/v1",
+	dependencies=[Depends(require_active_subscription)],
+)
+api_router.include_router(
+	manufacturing_router,
 	prefix="/api/v1",
 	dependencies=[Depends(require_active_subscription)],
 )
