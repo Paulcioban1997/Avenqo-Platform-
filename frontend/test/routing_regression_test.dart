@@ -405,7 +405,10 @@ void main() {
         'CAD',
       );
 
-      await tester.enterText(find.byType(TextFormField).at(3), 'France');
+      final country = find.byKey(const ValueKey('signup-country'));
+      expect(country, findsOneWidget);
+      await tester.ensureVisible(country);
+      tester.state<FormFieldState<String>>(country).didChange('France');
       await tester.pump();
 
       expect(
@@ -414,6 +417,13 @@ void main() {
         ).initialValue,
         'EUR',
       );
+      final zone = find.byKey(const ValueKey('signup-timezone'));
+      expect(zone, findsOneWidget);
+      await tester.ensureVisible(zone);
+      tester.state<FormFieldState<String>>(zone).didChange('Pacific/Auckland');
+      await tester.pump();
+      expect(tester.state<FormFieldState<String>>(zone).value, 'Pacific/Auckland');
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('registration declares a canonical company sector', (
@@ -453,7 +463,7 @@ void main() {
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'Avenqo Test');
       await tester.enterText(fields.at(2), '11-50');
-      await tester.enterText(fields.at(5), 'billing@avenqo.test');
+      await tester.enterText(fields.at(4), 'billing@avenqo.test');
       final sectorField = find.byKey(const ValueKey('signup-sector'));
       await tester.ensureVisible(sectorField);
       tester.state<FormFieldState<String>>(sectorField).didChange('retail');

@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { RegionLanguageSelector } from "@/components/region-language-selector";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { countryCode, countryOptions, timezoneOptions, timezoneLabel } from "@/lib/worldwide-location";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAuthStrings } from "@/lib/i18n/auth-dictionary";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
@@ -115,31 +116,6 @@ const HEADCOUNT_BRACKETS: Array<{ id: string; labelFr: string; labelEn: string }
   { id: "50001-100000", labelFr: "50 001 à 100 000", labelEn: "50,001 to 100,000" },
   { id: "100001-500000", labelFr: "100 001 à 500 000", labelEn: "100,001 to 500,000" },
   { id: "500000+", labelFr: "Plus de 500 000", labelEn: "Over 500,000" },
-];
-
-const COUNTRY_OPTIONS = [
-  "Canada",
-  "États-Unis",
-  "France",
-  "Royaume-Uni",
-  "Allemagne",
-  "Belgique",
-  "Suisse",
-  "Espagne",
-  "Italie",
-  "Pays-Bas",
-  "Portugal",
-  "Roumanie",
-  "Brésil",
-  "Mexique",
-  "Émirats arabes unis",
-  "Afrique du Sud",
-  "Singapour",
-  "Japon",
-  "Australie",
-  "Nouvelle-Zélande",
-  "Maroc",
-  "Tunisie",
 ];
 
 const CURRENCY_OPTIONS = ["CAD", "USD", "EUR", "GBP", "CHF", "RON", "BRL", "JPY", "AUD"];
@@ -275,27 +251,7 @@ export function CosmicSignupWizard() {
   // Live official worldwide economic activities search (SCIAN, NAICS, NACE Rev. 2.1, UK SIC, ISIC Rev. 4)
   useEffect(() => {
     if (step !== 4) return;
-    const countryIsoMap: Record<string, string> = {
-      Canada: "CA",
-      "États-Unis": "US",
-      France: "FR",
-      "Royaume-Uni": "GB",
-      Allemagne: "DE",
-      Belgique: "BE",
-      Suisse: "CH",
-      Espagne: "ES",
-      Italie: "IT",
-      "Pays-Bas": "NL",
-      Portugal: "PT",
-      Roumanie: "RO",
-      Brésil: "BR",
-      Mexique: "MX",
-      Japon: "JP",
-      Australie: "AU",
-      "Nouvelle-Zélande": "NZ",
-      Singapour: "SG",
-    };
-    const iso = countryIsoMap[draft.country] || "";
+    const iso = countryCode(draft.country);
     const timer = setTimeout(() => {
       void fetch(
         `/api/v1/sector-engine/worldwide/activities?q=${encodeURIComponent(activityQuery)}&country=${encodeURIComponent(iso)}&locale=${encodeURIComponent(locale)}&limit=12`,
@@ -1039,8 +995,8 @@ export function CosmicSignupWizard() {
                     onChange={(e) => setDraft((prev) => ({ ...prev, country: e.target.value, geoStatus: "idle" }))}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
                   >
-                    {COUNTRY_OPTIONS.map((c) => (
-                      <option key={c} value={c}>{c}</option>
+                    {countryOptions(locale, draft.country).map(option => (
+                      <option key={option.code} value={option.value}>{option.label}</option>
                     ))}
                   </select>
                 </label>
@@ -1095,15 +1051,10 @@ export function CosmicSignupWizard() {
                   </select>
                 </label>
                 <div className="space-y-1 text-xs font-semibold">
-                  <span>{t("Fuseau horaire détecté automatiquement", "Automatically detected timezone")}</span>
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 font-mono text-xs dark:border-white/10 dark:bg-[#0c1d38]">
-                    <span>{draft.timezone}</span>
-                    {draft.geoStatus === "geocoded" && (
-                      <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 font-sans text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
-                        {t("Vérifié", "Verified")}
-                      </span>
-                    )}
-                  </div>
+                  <span>{t("Fuseau horaire", "Timezone")}</span>
+                  <select aria-label={t("Fuseau horaire", "Timezone")} value={draft.timezone} onChange={e => setDraft(prev => ({ ...prev, timezone: e.target.value, geoStatus: "idle" }))} className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white">
+                    {timezoneOptions(draft.timezone).map(zone => <option key={zone} value={zone}>{timezoneLabel(zone, locale)}</option>)}
+                  </select>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-3">
