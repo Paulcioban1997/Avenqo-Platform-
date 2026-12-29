@@ -13,9 +13,14 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any
 
+from sqlalchemy import select
+from sqlalchemy.orm import object_session
+
 from backend.app.config.settings import Settings, get_settings
+from backend.app.models.billing import BillingAccount
 from backend.app.models.company import Company
-from payments.plans import PlanCode, get_plan, PUBLIC_PLANS
+from payments.master_catalog import CATALOG_VERSION, OFFERS_BY_CODE
+from payments.plans import LEGACY_MONTHLY_PRICE_CAD, PRE_MASTER_PLANS_BY_CODE, PlanCode, contractual_monthly_cad, plan_for_account
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,36 +60,46 @@ class CommercialReconciler:
             settings = get_settings()
 
         mismatches: list[str] = []
-        raw_plan = (company.subscription_plan or "base").lower()
-        currency = (company.currency_code or "CAD").upper()
+        # The persisted billing account is authoritative. Changing the public
+        # catalog must neither rewrite acquired terms nor block older accounts.
+        db = object_session(company)
+        account = db.scalar(select(BillingAccount).where(BillingAccount.company_id == company.id)) if db is not None else None
+        price_schedule = account.price_schedule if account is not None else "current"
+        master = price_schedule == CATALOG_VERSION
+        raw_plan = ((account.plan_code if account is not None else company.subscription_plan) or "base").lower()
+        currency = "CAD" if master else (company.currency_code or "CAD").upper()
 
-        # 1. Résolution de l'offre canonique
         try:
-            plan = get_plan(raw_plan)
+            plan = plan_for_account(raw_plan, price_schedule)
         except ValueError:
             mismatches.append(f"Offre inconnue ou non répertoriée au catalogue canonique : {raw_plan}")
-            plan = get_plan(PlanCode.BASE)
+            plan = plan_for_account(PlanCode.BASE, price_schedule)
 
-        # 2. Validation des prix de référence
-        monthly_price = plan.monthly_price_cad if currency == "CAD" else plan.monthly_price_usd
-        if plan.code == PlanCode.BASE:
-            expected_cad = 39.99
-            expected_credits = 6_500
-            expected_max_modules = 2
-            if currency == "CAD" and plan.monthly_price_cad != expected_cad:
-                mismatches.append(f"Prix Base divergent : {plan.monthly_price_cad} CAD attendu {expected_cad} CAD")
-        elif plan.code == PlanCode.PROFESSIONAL:
-            expected_cad = 89.99
-            expected_credits = 25_000
-            expected_max_modules = 5
-            if currency == "CAD" and plan.monthly_price_cad != expected_cad:
-                mismatches.append(f"Prix Professional divergent : {plan.monthly_price_cad} CAD attendu {expected_cad} CAD")
-        elif plan.code in (PlanCode.ENTERPRISE, PlanCode.CUSTOM_ENTERPRISE):
-            expected_credits = None
-            expected_max_modules = None
+        monthly_price = contractual_monthly_cad(plan.code, price_schedule) if currency == "CAD" else plan.monthly_price_usd
+        expected_credits = plan.monthly_ai_credits
+        expected_max_modules = plan.max_selectable_modules
+        if master:
+            offer = OFFERS_BY_CODE.get("base" if plan.code == PlanCode.DEMO else plan.code.value)
+            if offer is not None:
+                expected_cad = offer.monthly_cad_cents / 100
+                expected_credits = offer.monthly_ai_credits
+                expected_max_modules = offer.modules
+                if monthly_price != expected_cad:
+                    mismatches.append(f"Prix {plan.name} divergent : {monthly_price} CAD attendu {expected_cad} CAD")
+                if plan.monthly_ai_credits != expected_credits or plan.max_selectable_modules != expected_max_modules:
+                    mismatches.append(f"Capacités {plan.name} divergentes du catalogue Master")
+            else:
+                mismatches.append(f"Offre {raw_plan} absente du catalogue Master")
         else:
-            expected_credits = plan.monthly_ai_credits
-            expected_max_modules = plan.max_selectable_modules
+            historic = PRE_MASTER_PLANS_BY_CODE.get(PlanCode.BASE if plan.code == PlanCode.DEMO else plan.code)
+            if historic is not None and currency == "CAD":
+                expected_cad = historic.monthly_price_cad
+                if price_schedule == "legacy_2026":
+                    expected_cad = LEGACY_MONTHLY_PRICE_CAD.get(plan.code.value, expected_cad)
+                if monthly_price != expected_cad:
+                    mismatches.append(f"Prix historique {plan.name} divergent : {monthly_price} CAD attendu {expected_cad} CAD")
+            if account is not None and account.acquired_monthly_ai_credits is not None:
+                expected_credits = account.acquired_monthly_ai_credits
 
         # 3. Validation des modules actifs du locataire
         active_modules = [
@@ -99,8 +114,11 @@ class CommercialReconciler:
 
         # 4. Validation des identifiants Stripe configurés (si Stripe activé)
         if settings.stripe_secret_key:
-            price_id = settings.stripe_price_id(raw_plan, currency)
-            if not price_id and plan.code not in (PlanCode.ENTERPRISE, PlanCode.CUSTOM_ENTERPRISE):
+            if master and not plan.requires_sales_contact:
+                for interval in ("month", "year"):
+                    if not settings.stripe_master_price_id(raw_plan, interval):
+                        mismatches.append(f"Identifiant de prix Stripe Master manquant : {raw_plan}/{interval}/CAD")
+            elif not plan.requires_sales_contact and not settings.stripe_price_id(raw_plan, currency):
                 mismatches.append(
                     f"Identifiant de prix Stripe manquant pour le forfait {raw_plan} en devise {currency}"
                 )
