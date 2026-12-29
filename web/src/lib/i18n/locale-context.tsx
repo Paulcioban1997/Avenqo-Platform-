@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import type { LocaleCode } from "./types";
 import { DEFAULT_LOCALE, LOCALES, resolveLocaleCode } from "./locales";
 import { getTranslations } from "./dictionary";
+import { billingCountry, countryForLocale } from "../master-local-prices";
 import {
   LOCALE_STORAGE_KEY,
   hasExplicitLocaleThisSession,
@@ -15,6 +16,8 @@ import {
 
 type LocaleContextValue = {
   locale: LocaleCode;
+  billingCountryCode: string;
+  setBillingCountry: (country: string) => void;
   setLocale: (locale: LocaleCode, options?: { explicit?: boolean }) => void;
   applyCompanyLocale: (preferred: string | null | undefined) => void;
   t: ReturnType<typeof getTranslations>;
@@ -33,6 +36,13 @@ function applyDocumentAttributes(locale: LocaleCode) {
 
 export function LocaleProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<LocaleCode>(DEFAULT_LOCALE);
+  const [billingCountryCode, setBillingCountryCode] = useState("CA");
+  const setBillingCountry = useCallback((value: string) => {
+    const country = billingCountry(value);
+    if (!country) return;
+    setBillingCountryCode(country.code);
+    try { window.localStorage.setItem("avenqo_billing_country", country.code); } catch { /* browser unavailable */ }
+  }, []);
 
   const commitLocale = useCallback((next: LocaleCode) => {
     const resolved = resolveLocaleCode(next);
@@ -46,6 +56,11 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     try {
       const params = new URLSearchParams(window.location.search);
       const queryParam = params.get("lang") || params.get("locale");
+      const country = billingCountry(params.get("country") || "")
+        ?? (queryParam ? countryForLocale(queryParam) : undefined)
+        ?? billingCountry(window.localStorage.getItem("avenqo_billing_country") || "")
+        ?? countryForLocale(readStoredLocale() || DEFAULT_LOCALE);
+      if (country) setBillingCountry(country.code);
       if (queryParam) {
         markExplicitLocaleThisSession();
         commitLocale(resolveLocaleCode(queryParam));
@@ -61,7 +76,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     } else {
       applyDocumentAttributes(DEFAULT_LOCALE);
     }
-  }, [commitLocale]);
+  }, [commitLocale, setBillingCountry]);
 
   useEffect(() => {
     function onCompanyPreferred(event: Event) {
@@ -104,8 +119,8 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   }, [commitLocale]);
 
   const value = useMemo<LocaleContextValue>(
-    () => ({ locale, setLocale, applyCompanyLocale, t: getTranslations(locale) }),
-    [locale, setLocale, applyCompanyLocale],
+    () => ({ locale, billingCountryCode, setBillingCountry, setLocale, applyCompanyLocale, t: getTranslations(locale) }),
+    [locale, billingCountryCode, setBillingCountry, setLocale, applyCompanyLocale],
   );
 
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
@@ -121,8 +136,8 @@ function useLocaleContext(): LocaleContextValue {
 
 /** Locale active + setter pour la changer instantanément (persistée en localStorage). */
 export function useLocale() {
-  const { locale, setLocale, applyCompanyLocale } = useLocaleContext();
-  return { locale, setLocale, applyCompanyLocale };
+  const { locale, billingCountryCode, setBillingCountry, setLocale, applyCompanyLocale } = useLocaleContext();
+  return { locale, billingCountryCode, setBillingCountry, setLocale, applyCompanyLocale };
 }
 
 /** Objet de traductions complet pour la locale active. */

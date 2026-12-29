@@ -4,12 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { Globe } from "lucide-react";
 import { REGIONS, LOCALES } from "@/lib/i18n/locales";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { countryOptions } from "@/lib/worldwide-location";
+import { billingCountry, countryForLocale } from "@/lib/master-local-prices";
+import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
 import type { RegionCode } from "@/lib/i18n/types";
 import { useOptionalSession } from "@/lib/session-context";
 
 /** Sélecteur région → langue façon Salesforce, avec changement instantané dans tout le site. */
 export function RegionLanguageSelector({ appearance = "marketing" }: { appearance?: "marketing" | "app" }) {
-  const { locale, setLocale } = useLocale();
+  const { locale, setLocale, billingCountryCode, setBillingCountry } = useLocale();
   const identity = useOptionalSession()?.identity;
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -48,13 +51,21 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
         aria-label={active.nativeName}
       >
         <Globe size={15} />
-        <span>{active.flag}</span>
+        <span>{appearance === "marketing" ? (billingCountry(billingCountryCode || "")?.code ?? countryForLocale(locale)?.code ?? "CA") : active.flag}</span>
         <span className={appTrigger ? "hidden max-w-[4.5rem] truncate sm:inline" : "region-language-code"}>{active.code.toUpperCase()}</span>
       </button>
       {open && (
         <div className={appTrigger
           ? "absolute end-0 top-full z-20 mt-1 max-h-80 w-[min(18rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 text-slate-800 shadow-lg dark:border-white/10 dark:bg-[#0B132B] dark:text-[#F4F7FB]"
           : "region-language-panel"} role="menu">
+          {appearance === "marketing" && (
+            <div className="region-language-group">
+              <label className="region-language-group-title" htmlFor="avenqo-region-country">{getOnboardingCopy(locale).company.country}</label>
+              <select id="avenqo-region-country" aria-label={getOnboardingCopy(locale).company.country} value={billingCountryCode || countryForLocale(locale)?.code || "CA"} onChange={e => setBillingCountry?.(e.target.value)} className="w-full rounded-md border border-current bg-transparent p-2 text-sm">
+                {countryOptions(locale, "").map(option => <option key={option.code} value={option.code} className="bg-slate-900 text-white">{option.label}</option>)}
+              </select>
+            </div>
+          )}
           {REGIONS.map((region) => {
             const entries = byRegion(region.code);
             if (entries.length === 0) return null;
@@ -74,6 +85,10 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
                     role="menuitem"
                     onClick={() => {
                       setLocale(entry.code);
+                      if (appearance === "marketing") {
+                        const country = countryForLocale(entry.code);
+                        if (country) setBillingCountry?.(country.code);
+                      }
                       setOpen(false);
                       if (identity?.user.id) {
                         void fetch("/api/v1/locale-preferences", {

@@ -291,7 +291,15 @@ def _backfill_stripe_invoices(
         return False
 
 
-@router.get("/plans", response_model=list[PlanResponse])
+_limit_local_quotes = rate_limit("billing_local_quotes", "rate_limit_billing_per_minute")
+
+
+async def _rate_limit_local_quotes(request: Request, settings: Settings = Depends(get_settings)) -> None:
+    if request.query_params.get("country") is not None:
+        await _limit_local_quotes(request, settings)
+
+
+@router.get("/plans", response_model=list[PlanResponse], dependencies=[Depends(_rate_limit_local_quotes)])
 def plans(country: str | None = None, settings: Settings = Depends(get_settings),
           provider: BillingProvider | None = Depends(get_billing_provider_optional)) -> list[PlanResponse]:
     result = [PlanResponse(

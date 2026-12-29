@@ -12,15 +12,22 @@ import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.genera
 import { commercialPlanCopy } from "@/lib/commercial-plan-copy";
 import { PlanComparison } from "@/components/plan-comparison";
 import { writeSignupIntent } from "@/lib/signup-intent";
+import { billingCountry, countryForLocale, formatLocalPrice, type MasterPlanCode } from "@/lib/master-local-prices";
+import { useLocalPlanQuote } from "@/lib/use-local-plan-quote";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 
-function signupHref(plan: string, interval: BillingInterval, locale: string, pack?: string) {
-  const params = new URLSearchParams({ plan, interval, lang: locale, currency: "CAD" });
+function signupHref(plan: string, interval: BillingInterval, locale: string, country: string, currency: string, pack?: string) {
+  const params = new URLSearchParams({ plan, interval, lang: locale, country, currency });
   if (pack) params.set("pack", pack);
   return `/signup?${params.toString()}`;
 }
 
 export function PricingContent() {
-  const { locale } = useLocale();
+  const { locale, billingCountryCode } = useLocale();
+  const country = billingCountry(billingCountryCode || "") ?? countryForLocale(locale) ?? billingCountry("CA")!;
+  const { quote, pending } = useLocalPlanQuote(country.code === "CA" ? null : country.code);
+  const available = country.code === "CA" || Boolean(quote);
+  const unavailable = globalV3Text(locale, "Tarif indisponible", "Price unavailable");
   const isFr = locale.startsWith("fr");
   const [interval, setInterval] = useState<BillingInterval>("month");
   const annual = interval === "year";
@@ -31,16 +38,20 @@ export function PricingContent() {
     const base = COMMERCIAL_PREVIEW.base;
     const pro = COMMERCIAL_PREVIEW.professional;
     const ent = COMMERCIAL_PREVIEW.enterprise;
+    function price(code: MasterPlanCode, cad: number): string {
+      const value = quote?.plans[code]?.[annual ? "annual" : "monthly"];
+      return country.code === "CA" ? formatBillingCad(cad, locale) : value != null ? formatLocalPrice(value, country.currency, locale) : pending ? "…" : unavailable;
+    }
     return [
       {
         code: "base",
         tier: "Base",
         
-        price: formatBillingCad(annual ? base.annual : base.monthly, locale),
+        price: price("base", annual ? base.annual : base.monthly),
         period: `/ ${annual ? billing.year : billing.month}`,
         from: false,
         ...copy[0],
-        href: signupHref("base", interval, locale),
+        href: signupHref("base", interval, locale, country.code, country.currency),
         action: billing.trial,
         featured: false,
       },
@@ -48,11 +59,11 @@ export function PricingContent() {
         code: "professional",
         tier: "Professional",
         
-        price: formatBillingCad(annual ? pro.annual : pro.monthly, locale),
+        price: price("professional", annual ? pro.annual : pro.monthly),
         period: `/ ${annual ? billing.year : billing.month}`,
         from: false,
         ...copy[1],
-        href: signupHref("professional", interval, locale),
+        href: signupHref("professional", interval, locale, country.code, country.currency),
         action: billing.trial,
         featured: true,
       },
@@ -60,38 +71,38 @@ export function PricingContent() {
         code: "enterprise",
         tier: "Enterprise",
         
-        price: formatBillingCad(annual ? ent.annual : ent.monthly, locale),
+        price: price("enterprise", annual ? ent.annual : ent.monthly),
         period: `/ ${annual ? billing.year : billing.month}`,
         from: false,
         ...copy[2],
-        href: signupHref("enterprise", interval, locale),
+        href: signupHref("enterprise", interval, locale, country.code, country.currency),
         action: billing.trial,
         featured: false,
       },
     ];
-  }, [annual, interval, locale, billing]);
+  }, [annual, interval, locale, billing, quote, pending, country.code, country.currency, unavailable]);
 
   const faqs = isFr
     ? [
         ["Que comprend l’essai de 7 jours ?", "Les trois forfaits démarrent par un essai de 7 jours. La carte est enregistrée par Stripe. Aucun prélèvement sans confirmation explicite de la poursuite payante. Le montant et la date sont affichés avant confirmation."],
-        ["Le sélecteur change-t-il le prix facturé ?", "Oui. Mensuel affiche et prépare 69,99 $, 199,99 $ ou 449,99 $. Annuel affiche et prépare 749,99 $, 2 149,99 $ ou 4 799,99 $. Un tarif Stripe différent est refusé."],
-        ["Quelles sont les économies annuelles ?", "Base économise 89,89 $ par année. Professional économise 249,89 $. Enterprise économise 599,89 $."],
+        ["Le sélecteur change-t-il le prix facturé ?", "Oui. Le montant et la devise sélectionnés sont vérifiés avant paiement. Un tarif Stripe différent est refusé."],
+        ...(country.code === "CA" ? [["Quelles sont les économies annuelles ?", "Base économise 89,89 $ par année. Professional économise 249,89 $. Enterprise économise 599,89 $."]] : []),
         ["Puis-je annuler avant le premier prélèvement ?", "Oui. L’annulation avant la fin de l’essai empêche le premier prélèvement de l’abonnement."],
         ["Comment fonctionnent les crédits IA ?", "Base inclut 6 500 crédits par mois. Professional inclut 25 000 et Enterprise 50 000. Les packs Starter, Growth et Scale s’ajoutent ensuite, sans remise annuelle. Le pack Growth de 25 000 crédits est un achat séparé et ne remplace pas l’inclusion mensuelle."],
         ["Tous mes employés peuvent-ils utiliser AVENQO ?", "Oui. Chaque forfait inclut des comptes utilisateurs sans plafond commercial. Les permissions par rôle restent applicables et les crédits IA et le stockage sont partagés au niveau de l’entreprise."],
-        ["Enterprise est-il facturé tout de suite ?", "Non. Enterprise propose également un essai de 7 jours. Le tarif de 449,99 $ CAD/mois ou 4 799,99 $ CAD/an et les conditions sont confirmés avant autorisation."],
+        ["Enterprise est-il facturé tout de suite ?", "Non. Enterprise propose également un essai de 7 jours. Le tarif local et les conditions sont confirmés avant autorisation."],
         ["Les anciens abonnements changent-ils de prix ?", "Non. Les abonnements existants conservent leur tarif acquis."],
         ["Les minutes vocales et le stockage sont-ils inclus ?", "Les minutes vocales restent facturées séparément. Stockage documentaire privé S3 inclus : Base 100 Go, Professional 300 Go, Enterprise 1 To."],
         ["Mes données sont-elles isolées ?", "Oui. Chaque entreprise est isolée par le contexte serveur. Le Super Admin n’accède pas au contenu métier."],
       ]
     : [
         ["What does the 7-day trial include?", "All three plans start with a 7-day trial. The card is stored by Stripe. No charge without explicit confirmation of paid continuation. The amount and date are shown before confirmation."],
-        ["Does the selector change the billed price?", "Yes. Monthly prepares 69.99, 199.99 or 449.99. Yearly prepares 749.99, 2149.99 or 4799.99. A different Stripe price is refused."],
-        ["What are the yearly savings?", "Base saves 89.89 per year. Professional saves 249.89. Enterprise saves 599.89."],
+        ["Does the selector change the billed price?", "Yes. The selected amount and currency are verified before payment. A different Stripe price is refused."],
+        ...(country.code === "CA" ? [["What are the yearly savings?", "Base saves 89.89 per year. Professional saves 249.89. Enterprise saves 599.89."]] : []),
         ["Can I cancel before the first charge?", "Yes. Cancelling before the trial ends prevents the first subscription charge."],
         ["How do AI credits work?", "Base includes 6,500 credits per month. Professional includes 25,000 and Enterprise 50,000. Starter, Growth and Scale packs are added later, with no yearly discount. The 25,000 Growth pack is a separate purchase and does not replace the monthly inclusion."],
         ["Can all my employees use AVENQO?", "Yes. Every plan includes employee accounts without a commercial seat cap. Role permissions still apply, and AI credits and storage are shared across the company."],
-        ["Is Enterprise billed immediately?", "No. Enterprise also offers a 7-day trial. Its CAD 449.99/month or CAD 4,799.99/year rate and terms are confirmed before authorization."],
+        ["Is Enterprise billed immediately?", "No. Enterprise also offers a 7-day trial. Its local rate and terms are confirmed before authorization."],
         ["Do existing subscriptions change price?", "No. Existing subscriptions keep their acquired price."],
         ["Are voice minutes and storage included?", "Voice minutes stay billed separately. Dedicated private S3 storage included: Base 100 GB, Professional 300 GB, Enterprise 1 TB."],
         ["Is my data isolated?", "Yes. Each company is isolated by the server context. Super Admin does not access business content."],
@@ -106,7 +117,7 @@ export function PricingContent() {
             {isFr ? "Choisissez le plan qui propulse votre entreprise." : "Choose the plan that moves your company forward."}
           </h1>
           <p style={{ color: "var(--muted)", marginBottom: 22 }}>
-            {isFr ? "7 jours d’essai gratuit · Tarifs CAD avant taxes" : "7-day free trial · CAD prices before tax"}
+            {isFr ? "7 jours d’essai gratuit · " : "7-day free trial · "}{billing.beforeTax.replace("CAD", country.currency)}
           </p>
         </div>
       </section>
@@ -130,18 +141,18 @@ export function PricingContent() {
                     <li key={item}><Check size={16} /> {item}</li>
                   ))}
                 </ul>
-                <Link
+                {available ? <Link
                   href={plan.href}
                   className="button button-primary"
-                  onClick={() => { writeSignupIntent({ plan: plan.code, interval, currency: "CAD", lang: locale, pack: null }); }}
+                  onClick={() => { writeSignupIntent({ plan: plan.code, interval, currency: country.currency, country: country.code, lang: locale, pack: null }); }}
                   style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, marginTop: "auto" }}
                 >
                   {plan.action} <ArrowRight size={16} />
-                </Link>
+                </Link> : <button type="button" className="button button-primary" disabled aria-disabled="true">{pending ? "…" : unavailable}</button>}
               </article>
             ))}
           </div>
-          <PlanComparison locale={locale} interval={interval} />
+          <PlanComparison locale={locale} interval={interval} country={country.code} currency={country.currency} canSignup={available} />
           <p style={{ marginTop: 16, fontSize: 13, color: "var(--muted)", textAlign: "center" }}>
             {isFr
               ? "Les abonnements déjà actifs conservent leur tarif acquis. Stockage privé S3 : 100 Go (Base), 300 Go (Pro), 1 To (Enterprise)."
@@ -150,7 +161,7 @@ export function PricingContent() {
         </div>
       </section>
 
-      <section className="section" style={{ paddingTop: 0, paddingBottom: 48 }}>
+      {country.code === "CA" && <section className="section" style={{ paddingTop: 0, paddingBottom: 48 }}>
         <div className="page-shell" style={{ textAlign: "center" }}>
           <h2 style={{ fontSize: 28, marginBottom: 8 }}>{isFr ? "Packs de crédits IA" : "AI credit packs"}</h2>
           <p style={{ color: "var(--muted)", marginBottom: 20 }}>
@@ -181,7 +192,7 @@ export function PricingContent() {
             <Link className="trust-text-link" href="/billing/customize">{isFr ? "Personnaliser mon abonnement" : "Customize my subscription"}</Link>
           </p>
         </div>
-      </section>
+      </section>}
 
       <section className="section faq-section" id="faq">
         <div className="page-shell faq-grid">

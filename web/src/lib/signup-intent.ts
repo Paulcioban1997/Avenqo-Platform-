@@ -4,6 +4,7 @@ export type SignupIntent = {
   plan: string | null;
   interval: SignupInterval;
   currency: string;
+  country?: string;
   lang: string;
   pack: string | null;
 };
@@ -23,6 +24,7 @@ export function readSignupIntent(): SignupIntent | null {
       plan: typeof parsed.plan === "string" ? parsed.plan : null,
       interval: parsed.interval === "year" ? "year" : "month",
       currency: typeof parsed.currency === "string" && parsed.currency.length === 3 ? parsed.currency : "CAD",
+      ...(typeof parsed.country === "string" && /^[A-Z]{2}$/.test(parsed.country) ? { country: parsed.country } : {}),
       lang: typeof parsed.lang === "string" ? parsed.lang : "fr",
       pack: typeof parsed.pack === "string" ? parsed.pack : null,
     };
