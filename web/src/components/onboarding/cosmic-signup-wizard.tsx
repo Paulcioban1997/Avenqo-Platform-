@@ -541,6 +541,12 @@ export function CosmicSignupWizard() {
         return t(`Maximum ${maxModules} modules pour ce forfait.`, `Maximum ${maxModules} modules for this plan.`);
       }
     } else if (current === 9) {
+      if (!ageGatePassed) {
+        return t(
+          "Veuillez confirmer votre admissibilité avant l'activation du compte.",
+          "Please confirm your eligibility before activating the account.",
+        );
+      }
       if (!draft.trialTermsAccepted) {
         return t(
           "Veuillez accepter les conditions d'essai gratuit de 7 jours et de traitement des données.",
@@ -552,15 +558,6 @@ export function CosmicSignupWizard() {
   };
 
   const next = () => {
-    if (step === 1 && !ageGatePassed) {
-      setError(
-        t(
-          "Veuillez confirmer que vous avez 18 ans ou plus avant de poursuivre.",
-          "Please confirm that you are 18 or older before continuing.",
-        ),
-      );
-      return;
-    }
     const issue = validateStep(step);
     if (issue) {
       setError(issue);
@@ -778,64 +775,6 @@ export function CosmicSignupWizard() {
             <div role="alert" className="mb-5 flex items-start gap-2.5 rounded-2xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-700 dark:text-rose-200">
               <AlertCircle size={16} className="mt-0.5 shrink-0" />
               <span>{error}</span>
-            </div>
-          )}
-
-          {/* Phase 8.2: 18+ Default Access Eligibility Gate (1-click for adults, before Step 1) */}
-          {!ageGatePassed && (
-            <div className="mb-6 rounded-2xl border border-cyan-400/25 bg-slate-50 p-5 dark:bg-[#0c1d38]" data-testid="age-eligibility-gate">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="space-y-1 max-w-2xl">
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
-                    <ShieldCheck size={12} />
-                    {t("Admissibilité · 18 ans et plus", "Eligibility · 18+")}
-                  </div>
-                  <h2 className="text-base font-extrabold">
-                    {t("Confirmez votre âge avant de créer votre espace professionnel", "Confirm your age before creating your business workspace")}
-                  </h2>
-                  <p className="text-xs text-slate-600 dark:text-slate-300">
-                    {t(
-                      "L'accès standard à AVENQO est réservé aux personnes âgées de 18 ans et plus. Cette confirmation est simple et ne vous prend qu'un clic.",
-                      "Standard AVENQO access is reserved for adults aged 18 and older. This confirmation takes just one click.",
-                    )}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    data-testid="age-gate-confirm-adult"
-                    onClick={() => {
-                      setShowMinorNotice(false);
-                      setAgeGatePassed(true);
-                    }}
-                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-4 py-2.5 text-xs font-bold text-white shadow hover:opacity-95"
-                  >
-                    <CheckCircle2 size={15} />
-                    {t("J'ai 18 ans ou plus", "I am 18 or older")}
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="age-gate-minor-btn"
-                    onClick={() => setShowMinorNotice(true)}
-                    className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10"
-                  >
-                    {t("J'ai moins de 18 ans", "I am under 18")}
-                  </button>
-                </div>
-              </div>
-              {showMinorNotice && (
-                <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-200" data-testid="age-gate-minor-notice">
-                  <p className="font-bold">
-                    {t("Parcours entrepreneur mineur temporairement désactivé", "Minor entrepreneur pathway currently unavailable")}
-                  </p>
-                  <p className="mt-1">
-                    {t(
-                      "Pour protéger les jeunes utilisateurs et respecter les politiques des fournisseurs d'IA, la création de compte pour les moins de 18 ans nécessite une validation juridique et une revue humaine préalable. Aucun accès IA n'est accordé sans cette validation.",
-                      "To protect younger users and comply with AI provider policies, accounts for users under 18 require legal validation and prior human review. No AI access is granted without approval.",
-                    )}
-                  </p>
-                </div>
-              )}
             </div>
           )}
 
@@ -1699,6 +1638,64 @@ export function CosmicSignupWizard() {
                   <dd className="mt-0.5 font-bold">{draft.selectedModules.length > 0 ? draft.selectedModules.map((key) => localizeModuleName(key, locale)).join(", ") : t("À choisir plus tard", "Choose later")}</dd>
                 </div>
               </dl>
+
+              {/* Account-owner eligibility is checked only at activation, not while configuring the workspace. */}
+              {!ageGatePassed && (
+                <div className="mb-6 rounded-2xl border border-cyan-400/25 bg-slate-50 p-5 dark:bg-[#0c1d38]" data-testid="age-eligibility-gate">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="space-y-1 max-w-2xl">
+                      <div className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
+                        <ShieldCheck size={12} />
+                        {t("Admissibilité · 18 ans et plus", "Eligibility · 18+")}
+                      </div>
+                      <h2 className="text-base font-extrabold">
+                        {t("Confirmez votre âge avant de créer votre espace professionnel", "Confirm your age before creating your business workspace")}
+                      </h2>
+                      <p className="text-xs text-slate-600 dark:text-slate-300">
+                        {t(
+                          "L'accès standard à AVENQO est réservé aux personnes âgées de 18 ans et plus. Cette confirmation est simple et ne vous prend qu'un clic.",
+                          "Standard AVENQO access is reserved for adults aged 18 and older. This confirmation takes just one click.",
+                        )}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        data-testid="age-gate-confirm-adult"
+                        onClick={() => {
+                          setShowMinorNotice(false);
+                          setAgeGatePassed(true);
+                        }}
+                        className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-4 py-2.5 text-xs font-bold text-white shadow hover:opacity-95"
+                      >
+                        <CheckCircle2 size={15} />
+                        {t("J'ai 18 ans ou plus", "I am 18 or older")}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="age-gate-minor-btn"
+                        onClick={() => setShowMinorNotice(true)}
+                        className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10"
+                      >
+                        {t("J'ai moins de 18 ans", "I am under 18")}
+                      </button>
+                    </div>
+                  </div>
+                  {showMinorNotice && (
+                    <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-200" data-testid="age-gate-minor-notice">
+                      <p className="font-bold">
+                        {t("Parcours entrepreneur mineur temporairement désactivé", "Minor entrepreneur pathway currently unavailable")}
+                      </p>
+                      <p className="mt-1">
+                        {t(
+                          "Pour protéger les jeunes utilisateurs et respecter les politiques des fournisseurs d'IA, la création de compte pour les moins de 18 ans nécessite une validation juridique et une revue humaine préalable. Aucun accès IA n'est accordé sans cette validation.",
+                          "To protect younger users and comply with AI provider policies, accounts for users under 18 require legal validation and prior human review. No AI access is granted without approval.",
+                        )}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 p-4 text-xs text-amber-900 dark:text-amber-100">
                 <p className="font-bold">{t("Conditions de l'essai gratuit de 7 jours", "7-day free trial terms")}</p>
