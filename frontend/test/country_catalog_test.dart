@@ -11,6 +11,10 @@ import 'package:intl/intl.dart';
 void main() {
   group('country_catalog', () {
     test('every selectable country has a valid ISO-4217 currency', () {
+      expect(countryCatalog, hasLength(249));
+      expect(countryCatalog.map((country) => country.countryCode).toSet(), hasLength(249));
+      expect(currencyForCountry('AE'), 'AED');
+      expect(currencyForCountry('AQ'), 'XXX');
       for (final country in countryCatalog) {
         expect(country.currencyCode, hasLength(3));
         expect(country.currencyCode, matches(RegExp(r'^[A-Z]{3}$')));

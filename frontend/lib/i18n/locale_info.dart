@@ -7,6 +7,7 @@ class LocaleInfo {
     required this.nativeName,
     required this.englishName,
     required this.direction,
+    this.bcp47 = "",
   });
 
   factory LocaleInfo.fromJson(Map<String, dynamic> json) => LocaleInfo(
@@ -16,6 +17,7 @@ class LocaleInfo {
         nativeName: json['nativeName'] as String,
         englishName: json['englishName'] as String,
         direction: json['direction'] as String,
+        bcp47: json['bcp47'] as String? ?? '',
       );
 
   final String code;
@@ -24,6 +26,7 @@ class LocaleInfo {
   final String nativeName;
   final String englishName;
   final String direction;
+  final String bcp47;
 
   bool get isRtl => direction == 'rtl';
 }

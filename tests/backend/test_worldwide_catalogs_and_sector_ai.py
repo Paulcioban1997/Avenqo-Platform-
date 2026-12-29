@@ -194,3 +194,30 @@ def test_custom_workspace_recommendation_reuses_tenant_snapshot():
             assert other["config_id"] != first["config_id"]
             assert provider.call_count == 2
             assert db.query(CompanyWorkspaceConfig).count() == 2
+
+
+# Cross-platform location catalog and independent commercial authorization.
+from pathlib import Path
+import json
+import subprocess
+import sys
+import pytest
+from backend.app.core.locale_catalog import currency_for_country, distinct_currencies
+from payments.master_local_catalog import COUNTRY_CURRENCY, billing_country, LocalTariffError
+
+_GEOGRAPHY_ROOT = Path(__file__).resolve().parents[2]
+def test_all_249_territories_have_synchronized_mirrors():
+    countries = json.loads((_GEOGRAPHY_ROOT / "shared/locales/worldwide_countries.json").read_text(encoding="utf-8"))["countries"]
+    assert len(countries) == len(COUNTRY_CURRENCY) == 249
+    assert len({row["code"] for row in countries}) == 249
+    subprocess.run([sys.executable, str(_GEOGRAPHY_ROOT / "shared/locales/generate_worldwide_countries.py"), "--check"], check=True)
+    assert currency_for_country("AE") == "AED"
+    assert currency_for_country("AQ") == "XXX"
+    assert len(distinct_currencies()) >= 150
+
+def test_unreviewed_territories_remain_non_billable():
+    for code in ("AQ", "AE", "IR", "RU", "CU"):
+        with pytest.raises(LocalTariffError):
+            billing_country(code)
+    assert billing_country("TR") == ("TR", "TRY")
+    assert billing_country("CA") == ("CA", "CAD")

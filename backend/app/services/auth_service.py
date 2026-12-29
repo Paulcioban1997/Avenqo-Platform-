@@ -77,6 +77,17 @@ class AuthService:
         settings = get_settings()
         schedule = CATALOG_VERSION if settings.stripe_master_plan_prices else "current"
         plan = plan_for_account(request.plan_code, schedule)
+        selected_billing_currency: str | None = None
+        if request.billing_country is not None:
+            from payments.master_local_catalog import billing_country, country_matches, local_tariff
+            country, selected_billing_currency = billing_country(request.billing_country)
+            if schedule != CATALOG_VERSION or not country_matches(country, request.country):
+                raise ValueError("Billing country must match the company country and Master catalog")
+            if request.currency_code and request.currency_code.upper() != selected_billing_currency:
+                raise ValueError("Requested currency does not match billing country")
+            if selected_billing_currency != "CAD":
+                local_tariff(settings.stripe_master_local_plan_prices, selected_billing_currency, plan.code.value,
+                             "year" if request.billing_cycle == "annual" else "month")
         selected_modules = set(request.selected_modules)
         from modules.registry import BUSINESS_MODULES_BY_KEY
         if not plan.allows_selection(selected_modules) or any(
@@ -135,7 +146,7 @@ class AuthService:
             preferred_language=request.preferred_language.strip(),
             # Devise : valeur explicite si fournie, sinon default du PAYS (jamais
             # déduit de la langue), fallback technique USD si pays inconnu.
-            currency_code=(request.currency_code or "").strip().upper()
+            currency_code=selected_billing_currency or (request.currency_code or "").strip().upper()
             or currency_for_country(request.country),
             subscription_plan=request.plan_code,
             status=CompanyStatus.ACTIVE,
@@ -220,6 +231,12 @@ class AuthService:
                 "card_first_interval": "year" if request.billing_cycle == "annual" else "month",
             } if card_first else None,
         )
+        if selected_billing_currency is not None:
+            billing_account.trial_notifications_json = {
+                **(billing_account.trial_notifications_json or {}),
+                "master_billing_currency": selected_billing_currency,
+                "master_billing_country": request.billing_country,
+            }
         self._session.add(billing_account)
         self._session.flush()
 
@@ -227,7 +244,7 @@ class AuthService:
             "selected_plan": {
                 "plan_code": plan_code,
                 "billing_cycle": request.billing_cycle,
-                "currency": "CAD" if schedule == CATALOG_VERSION else company.currency_code,
+                "currency": (selected_billing_currency or "CAD") if schedule == CATALOG_VERSION else company.currency_code,
             },
             "selected_modules": list(request.selected_modules),
             "trial_policy": {

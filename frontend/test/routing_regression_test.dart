@@ -152,7 +152,7 @@ Future<void> _pumpApp(
               GoRoute(
                 path: '/register',
                 builder: (context, state) =>
-                    AuthPage(auth: auth, mode: AuthMode.register),
+                    AuthPage(auth: auth, mode: AuthMode.register, initialCountry: state.uri.queryParameters['country'], initialPlan: state.uri.queryParameters['plan'], initialInterval: state.uri.queryParameters['interval']),
               ),
               GoRoute(
                 path: '/dashboard',
@@ -231,6 +231,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
+      _sharedTestLocale.setBillingCountry('CA');
       await _pumpApp(
         tester,
         initialRoute: '/pricing',
@@ -394,7 +395,7 @@ void main() {
     ) async {
       await _pumpApp(
         tester,
-        initialRoute: '/register',
+        initialRoute: '/register?country=CA',
         auth: unauthenticatedAuth,
       );
 
@@ -456,7 +457,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await _pumpApp(
         tester,
-        initialRoute: '/register',
+        initialRoute: '/register?country=CA',
         auth: unauthenticatedAuth,
       );
 

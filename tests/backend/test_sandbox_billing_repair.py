@@ -39,6 +39,7 @@ class _Settings:
         self.artifact_root = values.get("artifact_root", ".")
         self.stripe_addon_prices = values.get("stripe_addon_prices", {})
         self.stripe_master_plan_prices = values.get("stripe_master_plan_prices", {})
+        self.stripe_master_local_plan_prices = values.get("stripe_master_local_plan_prices", {})
         self.stripe_price_base = "price_base_existing"
         self.stripe_price_demo = "price_base_existing"
         self.stripe_price_professional = "price_professional_existing"
@@ -56,6 +57,16 @@ class _Settings:
 
     def stripe_price_id(self, plan_code: str, currency: str, interval: str = "month") -> str:
         return "price_professional_existing"
+
+
+def test_repair_settings_resolves_legacy_cad_and_configured_local_prices():
+    settings = _Settings(stripe_master_local_plan_prices={
+        "RON": {"professional:month": {"price_id": "price_test_ron_professional", "amount_minor": 69635}},
+    })
+    assert settings.stripe_plan_code("price_professional_existing") == "professional"
+    assert settings.stripe_plan_code("price_test_ron_professional") == "professional"
+    assert settings.stripe_plan_code("price_unknown") is None
+    assert _Settings().stripe_plan_code("price_professional_existing") == "professional"
 
 
 @pytest.fixture

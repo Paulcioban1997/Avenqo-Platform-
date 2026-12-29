@@ -278,10 +278,20 @@ def defaults_for_country(country: str) -> LocaleInfo | None:
     return None
 
 
+_WORLD_COUNTRIES = json.loads((_SOURCE.parent / "worldwide_countries.json").read_text(encoding="utf-8"))["countries"]
+_WORLD_CURRENCY_BY_ALIAS: dict[str, str] = {
+    alias.casefold(): country["currency"]
+    for country in _WORLD_COUNTRIES
+    for alias in [country["code"], *country["legacyAliases"]]
+}
+
+
 def currency_for_country(country: str) -> str:
     info = defaults_for_country(country)
-    return info.currency_code if info is not None else FALLBACK_CURRENCY
+    if info is not None:
+        return info.currency_code
+    return _WORLD_CURRENCY_BY_ALIAS.get((country or "").strip().casefold(), FALLBACK_CURRENCY)
 
 
 def distinct_currencies() -> frozenset[str]:
-    return frozenset(info.currency_code for info in LOCALES)
+    return frozenset(currency for country in _WORLD_COUNTRIES for currency in country['currencies'])

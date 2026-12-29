@@ -43,6 +43,9 @@ import {
   recommendedModulesForSectors,
 } from "@/lib/sectors/company-sectors";
 import { writeSignupIntent } from "@/lib/signup-intent";
+import { billingCountry, countryForLocale, formatLocalPrice, MASTER_PLAN_CODES, type MasterPlanCode } from "@/lib/master-local-prices";
+import { useLocalPlanQuote } from "@/lib/use-local-plan-quote";
+import { localPriceUnavailable } from "@/lib/i18n/local-price-status";
 
 interface RegistrationPlan {
   code: string;
@@ -118,7 +121,7 @@ const HEADCOUNT_BRACKETS: Array<{ id: string; labelFr: string; labelEn: string }
   { id: "500000+", labelFr: "Plus de 500 000", labelEn: "Over 500,000" },
 ];
 
-const CURRENCY_OPTIONS = ["CAD", "USD", "EUR", "GBP", "CHF", "RON", "BRL", "JPY", "AUD"];
+
 
 const ORG_STRUCTURES: Array<{ id: WizardDraft["orgStructure"]; labelFr: string; labelEn: string }> = [
   { id: "solo", labelFr: "Travailleur indépendant", labelEn: "Solo operator" },
@@ -224,7 +227,7 @@ function defaultDraft(defaultCurrency: string): WizardDraft {
 }
 
 export function CosmicSignupWizard() {
-  const { locale } = useLocale();
+  const { locale, billingCountryCode } = useLocale();
   const billingCopy = commercialBillingCopy(locale);
   const isFr = locale.startsWith("fr");
   const t = (fr: string, en: string) => globalV3Text(locale, fr, en);
@@ -237,6 +240,10 @@ export function CosmicSignupWizard() {
   const [showMinorNotice, setShowMinorNotice] = useState(false);
   const [draft, setDraft] = useState<WizardDraft>(() => defaultDraft(localeDefaults?.currency || "CAD"));
   const [plans, setPlans] = useState<RegistrationPlan[]>([]);
+  const chosenCountry = billingCountry(draft.country);
+  const { quote: localQuote } = useLocalPlanQuote(chosenCountry && chosenCountry.code !== "CA" ? chosenCountry.code : null);
+  const hasLocalTariff = Boolean(chosenCountry && (chosenCountry.code === "CA" || localQuote));
+  const unavailable = localPriceUnavailable(locale);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [geoBusy, setGeoBusy] = useState(false);
@@ -329,7 +336,9 @@ export function CosmicSignupWizard() {
         signupIntentAppliedRef.current = true;
         const reqPlan = applyInitialIntent ? requested.get("plan") : null;
         const reqInterval = requested.get("interval") === "year" ? "year" : "month";
-        const reqCurrency = requested.get("currency") || localeDefaults?.currency || "CAD";
+        const explicitCountry = billingCountry(requested.get("country") || "") ?? (requested.get("currency") === "CAD" ? billingCountry("CA") : undefined);
+        const intentCountry = explicitCountry ?? billingCountry(billingCountryCode || "") ?? countryForLocale(locale) ?? billingCountry("CA")!;
+        const reqCurrency = intentCountry.currency;
         const reqLang = requested.get("lang");
         const reqPack = requested.get("pack");
         if (applyInitialIntent) {
@@ -337,6 +346,7 @@ export function CosmicSignupWizard() {
             plan: reqPlan,
             interval: reqInterval,
             currency: reqCurrency,
+            country: intentCountry.code,
             lang: reqLang || locale,
             pack: reqPack,
           });
@@ -345,7 +355,8 @@ export function CosmicSignupWizard() {
         setDraft((cur) => ({
           ...cur,
           interval: applyInitialIntent && requested.get("interval") ? reqInterval : cur.interval,
-          currencyCode: applyInitialIntent && requested.get("currency") ? reqCurrency : cur.currencyCode,
+          country: applyInitialIntent && (explicitCountry || !cur.city) ? intentCountry.value : cur.country,
+          currencyCode: applyInitialIntent && (explicitCountry || !cur.city) ? reqCurrency : billingCountry(cur.country)?.currency || "CAD",
           planCode:
             data.find((p) => p.code === reqPlan)?.code ??
             data.find((p) => p.code === cur.planCode)?.code ??
@@ -359,7 +370,7 @@ export function CosmicSignupWizard() {
         }
       });
     return () => controller.abort();
-  }, [locale, localeDefaults?.currency]);
+  }, [locale, localeDefaults?.currency, billingCountryCode]);
 
   const activePlan = plans.find((p) => p.code === draft.planCode) ?? null;
   const maxModules = activePlan?.module_limit ?? null;
@@ -492,6 +503,7 @@ export function CosmicSignupWizard() {
       if (!draft.planCode) {
         return t("Choisissez un abonnement.", "Choose a subscription plan.");
       }
+      if (!hasLocalTariff) return unavailable;
     } else if (current === 7) {
       if (maxModules !== null && draft.selectedModules.length > maxModules) {
         return t(`Maximum ${maxModules} modules pour ce forfait.`, `Maximum ${maxModules} modules for this plan.`);
@@ -535,7 +547,7 @@ export function CosmicSignupWizard() {
   };
 
   const submit = async () => {
-    const issue = validateStep(4) || validateStep(9);
+    const issue = validateStep(3) || validateStep(4) || validateStep(6) || validateStep(9);
     if (issue) {
       setError(issue);
       return;
@@ -558,7 +570,8 @@ export function CosmicSignupWizard() {
         address_street: draft.addressStreet.trim() || null,
         postal_code: draft.postalCode.trim() || null,
         timezone: draft.timezone.trim() || "America/Toronto",
-        currency_code: draft.currencyCode || "CAD",
+        currency_code: chosenCountry?.currency || "CAD",
+        ...(chosenCountry && chosenCountry.code !== "CA" ? { billing_country: chosenCountry.code } : {}),
         preferred_language: locale,
         sector_code: draft.sectorCode,
         subsector_code: draft.subsectorCode || null,
@@ -992,7 +1005,7 @@ export function CosmicSignupWizard() {
                   <span>{t("Pays", "Country")}</span>
                   <select
                     value={draft.country}
-                    onChange={(e) => setDraft((prev) => ({ ...prev, country: e.target.value, geoStatus: "idle" }))}
+                    onChange={(e) => { const value = e.target.value; setDraft((prev) => ({ ...prev, country: value, currencyCode: billingCountry(value)?.currency || "CAD", geoStatus: "idle" })); }}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
                   >
                     {countryOptions(locale, draft.country).map(option => (
@@ -1040,15 +1053,7 @@ export function CosmicSignupWizard() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="space-y-1 text-xs font-semibold">
                   <span>{t("Devise principale", "Primary currency")}</span>
-                  <select
-                    value={draft.currencyCode}
-                    onChange={(e) => update("currencyCode", e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
-                  >
-                    {CURRENCY_OPTIONS.map((cur) => (
-                      <option key={cur} value={cur}>{cur}</option>
-                    ))}
-                  </select>
+                  <input readOnly value={chosenCountry?.currency || ""} className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white" />
                 </label>
                 <div className="space-y-1 text-xs font-semibold">
                   <span>{t("Fuseau horaire", "Timezone")}</span>
@@ -1419,7 +1424,8 @@ export function CosmicSignupWizard() {
               <div className="grid gap-4 md:grid-cols-3">
                 {plans.map((plan) => {
                   const selected = draft.planCode === plan.code;
-                  const price = draft.interval === "year" ? plan.annual_price_cad : plan.monthly_price_cad;
+                  const localPlan = MASTER_PLAN_CODES.includes(plan.code as MasterPlanCode) ? localQuote?.plans[plan.code as MasterPlanCode] : null;
+                  const price = chosenCountry?.code === "CA" ? (draft.interval === "year" ? plan.annual_price_cad : plan.monthly_price_cad) : localPlan?.[draft.interval === "year" ? "annual" : "monthly"];
                   return (
                     <button
                       key={plan.code}
@@ -1440,10 +1446,10 @@ export function CosmicSignupWizard() {
                       </div>
                       <p className="mt-3 text-2xl font-extrabold tabular-nums">
                         {plan.requires_sales_contact && <span className="me-1 text-xs font-semibold opacity-75">{billingCopy.from}</span>}
-                        {price != null ? `${price.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $` : billingCopy.quote}
+                        {price != null && chosenCountry ? formatLocalPrice(price, chosenCountry.currency, locale) : unavailable}
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        CAD / {draft.interval === "year" ? billingCopy.year : billingCopy.month}
+                        {chosenCountry?.currency} / {draft.interval === "year" ? billingCopy.year : billingCopy.month}
                       </p>
                       <ul className="mt-4 space-y-2 text-xs text-slate-700 dark:text-slate-200">
                         <li className="flex items-center gap-2"><Check size={14} className="text-cyan-400" />{commercialModuleCount(locale, plan.module_limit, plan.modules.filter(m => m.selectable).length)}</li>

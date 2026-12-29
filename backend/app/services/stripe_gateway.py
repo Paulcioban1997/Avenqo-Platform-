@@ -166,6 +166,8 @@ class StripeGateway:
         price_map = self._require_monthly_price(price_id)
         return {
             "id": price_id,
+            "active": price_map.get("active"),
+            "livemode": price_map.get("livemode"),
             "currency": str(price_map.get("currency") or "").lower(),
             "unit_amount": price_map.get("unit_amount"),
             "interval": (price_map.get("recurring") or {}).get("interval"),

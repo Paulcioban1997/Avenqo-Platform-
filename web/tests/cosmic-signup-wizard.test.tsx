@@ -2,6 +2,7 @@ import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CosmicSignupWizard } from "@/components/onboarding/cosmic-signup-wizard";
+import { formatLocalPrice } from "@/lib/master-local-prices";
 
 vi.mock("next/link", () => ({
   default: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
@@ -27,8 +28,8 @@ const MOCK_PLANS = [
     name: "Base",
     module_limit: 2,
     requires_sales_contact: false,
-    monthly_price_cad: 39.99,
-    annual_price_cad: 399.99,
+    monthly_price_cad: 69.99,
+    annual_price_cad: 749.99,
     monthly_price_usd: 21.99,
     modules: [
       { key: "crm", display_name: "CRM", description: "Clients", selectable: true },
@@ -41,8 +42,8 @@ const MOCK_PLANS = [
     name: "Professional",
     module_limit: 5,
     requires_sales_contact: false,
-    monthly_price_cad: 89.99,
-    annual_price_cad: 899.99,
+    monthly_price_cad: 199.99,
+    annual_price_cad: 2149.99,
     monthly_price_usd: 36.99,
     modules: [
       { key: "crm", display_name: "CRM", description: "Clients", selectable: true },
@@ -54,9 +55,9 @@ const MOCK_PLANS = [
     code: "enterprise",
     name: "Enterprise",
     module_limit: null,
-    requires_sales_contact: true,
-    monthly_price_cad: 249.99,
-    annual_price_cad: 2499.99,
+    requires_sales_contact: false,
+    monthly_price_cad: 449.99,
+    annual_price_cad: 4799.99,
     monthly_price_usd: null,
     modules: [
       { key: "crm", display_name: "CRM", description: "Clients", selectable: true },
@@ -125,15 +126,13 @@ describe("CosmicSignupWizard (9 steps)", () => {
     expect(screen.queryByText(/Taille de l'équipe/i)).not.toBeInTheDocument();
     expect(screen.queryByText("Utilisateurs illimités")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mensuel" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("39,99 $")).toBeInTheDocument();
-    expect(screen.getByText("89,99 $")).toBeInTheDocument();
-    expect(screen.queryByText("399,99 $")).not.toBeInTheDocument();
+    const exactPrice = (amount: number) => (actual: string) => actual === formatLocalPrice(amount, "CAD", "fr").replace(/\s+/g, " ").trim();
+    for (const amount of [69.99,199.99,449.99]) expect(screen.getByText(exactPrice(amount))).toBeInTheDocument();
+    for (const amount of [749.99,2149.99,4799.99]) expect(screen.queryByText(exactPrice(amount))).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Annuel" }));
     expect(screen.getByRole("button", { name: "Annuel" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("399,99 $")).toBeInTheDocument();
-    expect(screen.getByText("899,99 $")).toBeInTheDocument();
-    expect(screen.queryByText("39,99 $")).not.toBeInTheDocument();
-    expect(screen.queryByText("89,99 $")).not.toBeInTheDocument();
+    for (const amount of [749.99,2149.99,4799.99]) expect(screen.getByText(exactPrice(amount))).toBeInTheDocument();
+    for (const amount of [69.99,199.99,449.99]) expect(screen.queryByText(exactPrice(amount))).not.toBeInTheDocument();
     expect(screen.queryByText("Utilisateurs illimités")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("signup-next-btn"));

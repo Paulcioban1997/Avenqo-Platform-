@@ -14,6 +14,9 @@ class PlanResponse(BaseModel):
     annual_price_cad: float | int | None = None
     monthly_price_usd: float | int | None
     monthly_price: float | int | None = None
+    annual_price: float | int | None = None
+    billing_country: str | None = None
+    local_price_available: bool | None = None
     currency: str = "CAD"
     module_limit: int | None = None
     max_users: int | None = None

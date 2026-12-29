@@ -51,6 +51,8 @@ from backend.app.services.module_entitlement_service import (
 )
 from modules.registry import BUSINESS_MODULES_BY_KEY, BUSINESS_MODULE_REGISTRY
 from payments.plans import PLANS, plan_for_account
+from payments.master_catalog import CATALOG_VERSION
+from payments.master_local_catalog import country_matches
 from shared.ai_engine.contracts import TenantContext
 from shared.themes.theme_catalog import (
     DEFAULT_THEME_ID,
@@ -528,6 +530,9 @@ class OnboardingService:
         subscription_account = self._session.scalar(
             select(BillingAccount).where(BillingAccount.company_id == tenant.company_id)
         )
+        master_billing = (subscription_account.trial_notifications_json or {}) if subscription_account and subscription_account.price_schedule == CATALOG_VERSION else None
+        locked_billing_country = master_billing.get("master_billing_country") if master_billing is not None else None
+        locked_currency = (master_billing.get("master_billing_currency") or "CAD") if master_billing is not None else None
         subscription_status = subscription_account.status if subscription_account else "inactive"
         stripe_confirmed = self._stripe_confirmed(subscription_account)
 
@@ -603,7 +608,8 @@ class OnboardingService:
             subscription={
                 "selected_plan": plan_code,
                 "billing_cycle": draft.get("selected_plan", {}).get("billing_cycle") or "monthly",
-                "currency": draft.get("selected_plan", {}).get("currency") or (company.currency_code if company else "CAD"),
+                "currency": locked_currency or draft.get("selected_plan", {}).get("currency") or (company.currency_code if company else "CAD"),
+                "billing_country": locked_billing_country,
                 "status": subscription_status,
                 "stripe_confirmed": stripe_confirmed,
                 "plans": [
@@ -633,9 +639,14 @@ class OnboardingService:
         draft = dict(record.draft_payload or {})
 
         record.current_step = step_id
+        account = self._session.scalar(select(BillingAccount).where(BillingAccount.company_id == tenant.company_id)) if step_id in {"company", "subscription"} else None
+        master_billing = (account.trial_notifications_json or {}) if account and account.price_schedule == CATALOG_VERSION else None
 
         if step_id == "company":
             company_info = data.get("company_info") or data
+            locked_country = master_billing.get("master_billing_country") if master_billing is not None else None
+            if locked_country and company_info.get("country") and not country_matches(locked_country, str(company_info["country"])):
+                raise ValueError("Billing country cannot be changed during onboarding")
             if "sector_code" in company_info and not is_company_sector_code(company_info["sector_code"]):
                 raise ValueError("A valid primary sector is required")
             if "description" in company_info and len(str(company_info["description"] or "").strip()) > 2000:
@@ -719,6 +730,11 @@ class OnboardingService:
 
         elif step_id == "subscription":
             sub_data = data.get("subscription") or data
+            if master_billing is not None:
+                currency = str(master_billing.get("master_billing_currency") or "CAD")
+                if sub_data.get("currency") and str(sub_data["currency"]).upper() != currency:
+                    raise ValueError("Billing currency cannot be changed during onboarding")
+                sub_data = {**sub_data, "currency": currency}
             draft["selected_plan"] = sub_data
             if company and sub_data.get("plan_code"):
                 company.subscription_plan = str(sub_data["plan_code"]).lower()

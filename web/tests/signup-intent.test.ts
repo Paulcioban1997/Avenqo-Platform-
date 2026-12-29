@@ -16,4 +16,8 @@ describe("signup intent", () => {
       pack: "credits_6500",
     });
   });
+  it("preserves the independent country selection in a local billing intent", () => {
+    writeSignupIntent({ plan: "enterprise", interval: "month", currency: "EUR", country: "FR", lang: "fr-FR", pack: null });
+    expect(readSignupIntent()).toMatchObject({ country: "FR", currency: "EUR", lang: "fr-FR", plan: "enterprise" });
+  });
 });

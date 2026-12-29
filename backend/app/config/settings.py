@@ -309,6 +309,10 @@ class Settings(BaseSettings):
     stripe_master_plan_prices: Annotated[dict[str, str], NoDecode] = Field(
         default_factory=dict, alias="STRIPE_MASTER_PLAN_PRICES",
     )
+    # Explicit immutable foreign-currency Master prices, disabled unless configured.
+    stripe_master_local_plan_prices: Annotated[dict[str, dict[str, dict[str, str | int]]], NoDecode] = Field(
+        default_factory=dict, alias="STRIPE_MASTER_LOCAL_PLAN_PRICES",
+    )
     # Historical Stripe prices are recognized on incoming webhooks only.
     # They must never be selected by a new checkout.
     stripe_legacy_plan_prices: Annotated[dict[str, str], NoDecode] = Field(
@@ -690,6 +694,12 @@ class Settings(BaseSettings):
             raise ValueError("Invalid Master Stripe price ID")
         return value
 
+    @field_validator("stripe_master_local_plan_prices", mode="before")
+    @classmethod
+    def validate_local_plan_prices(cls, value: object) -> object:
+        from payments.master_local_catalog import parse_local_tariffs
+        return parse_local_tariffs(value)
+
     @field_validator("stripe_legacy_plan_prices", mode="before")
     @classmethod
     def parse_stripe_legacy_plan_prices(cls, value: object) -> object:
@@ -806,6 +816,9 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_auth(self) -> "Settings":
         env = self.environment.lower()
+        local_ids = {str(entry["price_id"]) for offers in self.stripe_master_local_plan_prices.values() for entry in offers.values()}
+        if local_ids and (not self.stripe_master_plan_prices or local_ids.intersection(self.stripe_master_plan_prices.values()) or local_ids.intersection(self.stripe_legacy_plan_prices)):
+            raise ValueError("Local Master prices require distinct, configured CAD anchor prices and cannot reuse legacy prices")
         if self.sandbox_card_first_signup_enabled and (
             env != "sandbox"
             or not (self.stripe_secret_key or "").startswith("sk_test_")
@@ -1079,12 +1092,18 @@ class Settings(BaseSettings):
             "professional": self.stripe_price_professional,
         }.get(normalized_plan)
 
-    def stripe_master_price_id(self, plan_code: str, interval: str) -> str | None:
+    def stripe_master_price_id(self, plan_code: str, interval: str, currency: str = "CAD") -> str | None:
         code = "base" if plan_code.strip().lower() == "demo" else plan_code.strip().lower()
-        return self.stripe_master_plan_prices.get(f"{code}:{interval}")
+        if currency == "CAD":
+            return self.stripe_master_plan_prices.get(f"{code}:{interval}")
+        entry = self.stripe_master_local_plan_prices.get(currency, {}).get(f"{code}:{interval}")
+        return str(entry["price_id"]) if entry else None
 
     def stripe_master_plan_code(self, price_id: str) -> str | None:
-        return next((key.split(":", 1)[0] for key, value in self.stripe_master_plan_prices.items() if value == price_id), None)
+        cad = next((key.split(":", 1)[0] for key, value in self.stripe_master_plan_prices.items() if value == price_id), None)
+        if cad is not None:
+            return cad
+        return next((key.split(":", 1)[0] for offers in self.stripe_master_local_plan_prices.values() for key, entry in offers.items() if entry["price_id"] == price_id), None)
 
     def stripe_plan_code(self, price_id: str) -> str | None:
         master = self.stripe_master_plan_code(price_id)
