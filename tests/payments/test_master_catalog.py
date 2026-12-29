@@ -12,7 +12,7 @@ def test_owner_approved_master_catalog_is_not_a_live_entitlement():
     assert [(o.monthly_cad_cents, o.annual_cad_cents) for o in OFFERS] == [
         (6999, 74999), (19999, 214999), (44999, 479999)
     ]
-    assert [o.modules for o in OFFERS] == [2, 5, 10]
+    assert [o.modules for o in OFFERS] == [2, 5, 11]
     assert [o.monthly_ai_credits for o in OFFERS] == [6500, 25000, 50000]
     assert [o.document_storage_bytes for o in OFFERS] == [100 * GB, 300 * GB, TB]
     assert [o.max_document_bytes for o in OFFERS] == [250 * MB, GB, 2 * GB]

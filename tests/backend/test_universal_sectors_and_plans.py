@@ -108,7 +108,7 @@ def test_canonical_plan_limits_and_pricing():
 
     enterprise_plan = get_plan(PlanCode.ENTERPRISE)
     assert enterprise_plan.requires_sales_contact is False
-    assert enterprise_plan.max_selectable_modules == 10
+    assert enterprise_plan.max_selectable_modules == 11
 
 
 def test_server_side_quota_enforcement_base_plan_limit(db_session: Session):
