@@ -13,10 +13,11 @@ export function countryCode(value: string): string {
 
 export function countryOptions(locale: string, current: string) {
   const currentCode = countryCode(current);
-  const choices: { code: string; value: string; label: string }[] = SUPPORTED_COUNTRIES.map(c => ({
+  const choices: { code: string; value: string; label: string; currency?: string }[] = SUPPORTED_COUNTRIES.map(c => ({
     code: c.code,
     value: current && currentCode === c.code ? current : c.value,
     label: countryLabel(c.code, locale, c.name),
+    currency: c.currency,
   })).sort((a, b) => a.label.localeCompare(b.label, locale));
   if (current && !currentCode) choices.unshift({ code: "historic", value: current, label: current });
   return choices;

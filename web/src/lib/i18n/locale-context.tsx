@@ -17,13 +17,33 @@ import {
 type LocaleContextValue = {
   locale: LocaleCode;
   billingCountryCode: string;
-  setBillingCountry: (country: string) => void;
+  setBillingCountry: (country: string, options?: { syncUrl?: boolean }) => void;
   setLocale: (locale: LocaleCode, options?: { explicit?: boolean }) => void;
   applyCompanyLocale: (preferred: string | null | undefined) => void;
   t: ReturnType<typeof getTranslations>;
 };
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);
+
+export function regionQueryUrl(href: string, values: { lang?: LocaleCode; country?: string }) {
+  const url = new URL(href);
+  if (values.lang) {
+    url.searchParams.set("lang", values.lang);
+    url.searchParams.delete("locale");
+  }
+  if (values.country) url.searchParams.set("country", values.country);
+  return url;
+}
+
+function syncExplicitRegionQuery(values: { lang?: LocaleCode; country?: string }) {
+  try {
+    const url = new URL(window.location.href);
+    // Update existing localized deep links and public pricing without polluting
+    // unrelated authenticated routes with a new query parameter.
+    if (url.pathname !== "/pricing" && !["lang", "locale", "country"].some(key => url.searchParams.has(key))) return;
+    window.history.replaceState(window.history.state, "", regionQueryUrl(url.href, values));
+  } catch { /* browser unavailable */ }
+}
 
 function applyDocumentAttributes(locale: LocaleCode) {
   const definition = LOCALES.find((entry) => entry.code === locale);
@@ -37,10 +57,11 @@ function applyDocumentAttributes(locale: LocaleCode) {
 export function LocaleProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<LocaleCode>(DEFAULT_LOCALE);
   const [billingCountryCode, setBillingCountryCode] = useState("CA");
-  const setBillingCountry = useCallback((value: string) => {
+  const setBillingCountry = useCallback((value: string, options?: { syncUrl?: boolean }) => {
     const country = billingCountry(value);
     if (!country) return;
     setBillingCountryCode(country.code);
+    if (options?.syncUrl !== false) syncExplicitRegionQuery({ country: country.code });
     try { window.localStorage.setItem("avenqo_billing_country", country.code); } catch { /* browser unavailable */ }
   }, []);
 
@@ -60,7 +81,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
         ?? (queryParam ? countryForLocale(queryParam) : undefined)
         ?? billingCountry(window.localStorage.getItem("avenqo_billing_country") || "")
         ?? countryForLocale(readStoredLocale() || DEFAULT_LOCALE);
-      if (country) setBillingCountry(country.code);
+      if (country) setBillingCountry(country.code, { syncUrl: false });
       if (queryParam) {
         markExplicitLocaleThisSession();
         commitLocale(resolveLocaleCode(queryParam));
@@ -102,6 +123,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     if (isExplicit) markExplicitLocaleThisSession();
     const resolved = commitLocale(next);
     if (isExplicit && typeof window !== "undefined") {
+      syncExplicitRegionQuery({ lang: resolved });
       void fetch("/api/v1/account/locale", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },

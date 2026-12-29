@@ -32,6 +32,7 @@ export function PricingContent() {
   const isFr = locale.startsWith("fr");
   const publicCopy = publicCommercialCopy(locale);
   const isTr = locale.split("-")[0] === "tr";
+  const isRo = locale.split("-")[0] === "ro";
   const [interval, setInterval] = useState<BillingInterval>("month");
   const annual = interval === "year";
   const billing = commercialBillingCopy(locale);
@@ -109,6 +110,18 @@ export function PricingContent() {
         ["Mevcut aboneliklerin fiyatı değişir mi?", "Hayır. Mevcut aboneliklerin kazanılmış fiyatları korunur."],
         ["Sesli görüşme dakikaları ve depolama dahil mi?", "Sesli görüşme dakikaları ayrı ücretlendirilir. Özel S3 belge depolaması dahildir: Base 100 GB, Professional 300 GB, Enterprise 1 TB."],
         ["Verilerim birbirinden ayrılıyor mu?", "Evet. Her şirket sunucu bağlamıyla yalıtılır. Süper yönetici ticari içeriğe erişmez."],
+      ]
+    : isRo ? [
+        ["Ce include perioada de probă de 7 zile?", "Toate cele trei abonamente încep cu o perioadă de probă de 7 zile. Cardul este salvat de Stripe. Nu se efectuează nicio debitare fără confirmarea explicită a continuării cu plată. Suma și data sunt afișate înainte de confirmare."],
+        ["Selectorul modifică prețul facturat?", "Da. Suma și moneda selectate sunt verificate înainte de plată. Un preț Stripe diferit este refuzat."],
+        ...(country.code === "CA" ? [["Care sunt economiile anuale?", "Base: 89,89 CAD anual; Professional: 249,89 CAD; Enterprise: 599,89 CAD."]] : []),
+        ["Pot anula înainte de prima debitare?", "Da. Anularea înainte de sfârșitul perioadei de probă împiedică prima debitare a abonamentului."],
+        ["Cum funcționează creditele IA?", "Base include 6.500 de credite lunar, Professional include 25.000, iar Enterprise 50.000. Pachetele Starter, Growth și Scale se adaugă ulterior, fără reducere anuală. Pachetul Growth de 25.000 de credite se achiziționează separat și nu înlocuiește creditele lunare incluse."],
+        ["Toți angajații mei pot folosi AVENQO?", "Da. Fiecare abonament include conturi de angajați fără limită comercială. Permisiunile în funcție de rol rămân aplicabile, iar creditele IA și stocarea sunt partajate la nivel de companie."],
+        ["Enterprise este facturat imediat?", "Nu. Enterprise oferă și o perioadă de probă de 7 zile. Tariful local și condițiile sunt confirmate înainte de autorizare."],
+        ["Se modifică prețurile abonamentelor existente?", "Nu. Abonamentele existente păstrează tariful dobândit."],
+        ["Sunt incluse minutele de voce și stocarea?", "Minutele de voce sunt facturate separat. Este inclusă stocarea privată a documentelor S3: Base 100 GB, Professional 300 GB, Enterprise 1 TB."],
+        ["Datele mele sunt izolate?", "Da. Fiecare companie este izolată prin contextul serverului. Superadministratorul nu accesează conținutul de afaceri."],
       ] : [
         ["What does the 7-day trial include?", "All three plans start with a 7-day trial. The card is stored by Stripe. No charge without explicit confirmation of paid continuation. The amount and date are shown before confirmation."],
         ["Does the selector change the billed price?", "Yes. The selected amount and currency are verified before payment. A different Stripe price is refused."],
@@ -170,16 +183,16 @@ export function PricingContent() {
           <p style={{ marginTop: 16, fontSize: 13, color: "var(--muted)", textAlign: "center" }}>
             {isFr
               ? "Les abonnements déjà actifs conservent leur tarif acquis. Stockage privé S3 : 100 Go (Base), 300 Go (Pro), 1 To (Enterprise)."
-              : isTr ? "Mevcut aboneliklerin kazanılmış fiyatları korunur. Özel S3 depolaması: 100 GB (Base), 300 GB (Professional), 1 TB (Enterprise)." : "Existing active subscriptions keep their acquired price. Private S3 storage: 100 GB (Base), 300 GB (Pro), 1 TB (Enterprise)."}
+              : isTr ? "Mevcut aboneliklerin kazanılmış fiyatları korunur. Özel S3 depolaması: 100 GB (Base), 300 GB (Professional), 1 TB (Enterprise)." : isRo ? "Abonamentele active își păstrează tariful dobândit. Stocare privată S3: 100 GB (Base), 300 GB (Pro), 1 TB (Enterprise)." : "Existing active subscriptions keep their acquired price. Private S3 storage: 100 GB (Base), 300 GB (Pro), 1 TB (Enterprise)."}
           </p>
         </div>
       </section>
 
       {country.code === "CA" && <section className="section" style={{ paddingTop: 0, paddingBottom: 48 }}>
         <div className="page-shell" style={{ textAlign: "center" }}>
-          <h2 style={{ fontSize: 28, marginBottom: 8 }}>{isFr ? "Packs de crédits IA" : isTr ? "Yapay zekâ kredi paketleri" : "AI credit packs"}</h2>
+          <h2 style={{ fontSize: 28, marginBottom: 8 }}>{isFr ? "Packs de crédits IA" : isTr ? "Yapay zekâ kredi paketleri" : isRo ? "Pachete de credite IA" : "AI credit packs"}</h2>
           <p style={{ color: "var(--muted)", marginBottom: 20 }}>
-            {isFr ? "Starter 19,99 $, Growth 69,99 $, Scale 129,99 $. CAD avant taxes. Les packs ne reçoivent pas la remise annuelle." : isTr ? "Starter 19,99 CAD, Growth 69,99 CAD, Scale 129,99 CAD. Vergiler hariç. Paketler yıllık indirime dahil değildir." : "Starter 19.99, Growth 69.99, Scale 129.99. CAD before tax. Packs do not receive the yearly discount."}
+            {isFr ? "Starter 19,99 $, Growth 69,99 $, Scale 129,99 $. CAD avant taxes. Les packs ne reçoivent pas la remise annuelle." : isTr ? "Starter 19,99 CAD, Growth 69,99 CAD, Scale 129,99 CAD. Vergiler hariç. Paketler yıllık indirime dahil değildir." : isRo ? "Starter 19,99 CAD, Growth 69,99 CAD, Scale 129,99 CAD. Înainte de taxe. Pachetele nu beneficiază de reducerea anuală." : "Starter 19.99, Growth 69.99, Scale 129.99. CAD before tax. Packs do not receive the yearly discount."}
           </p>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 }}>
             {[
@@ -189,7 +202,7 @@ export function PricingContent() {
             ].map(([name, code, credits, price]) => (
               <article key={code} className="price-card">
                 <span>{name}</span>
-                <h3>{credits} {isFr ? "crédits" : isTr ? "kredi" : "credits"}</h3>
+                <h3>{credits} {isFr ? "crédits" : isTr ? "kredi" : isRo ? "credite" : "credits"}</h3>
                 <p style={{ fontSize: 24, fontWeight: 800 }}>{price}</p>
                 <Link
                   href={`/signup?${new URLSearchParams({ interval, lang: locale, currency: "CAD", pack: code }).toString()}`}
@@ -197,13 +210,13 @@ export function PricingContent() {
                   onClick={() => writeSignupIntent({ plan: null, interval, currency: "CAD", lang: locale, pack: code })}
                   style={{ display: "flex", justifyContent: "center", marginTop: 12 }}
                 >
-                  {isFr ? "Choisir ce pack" : isTr ? "Bu paketi seç" : "Choose this pack"}
+                  {isFr ? "Choisir ce pack" : isTr ? "Bu paketi seç" : isRo ? "Alege acest pachet" : "Choose this pack"}
                 </Link>
               </article>
             ))}
           </div>
           <p style={{ marginTop: 18 }}>
-            <Link className="trust-text-link" href="/billing/customize">{isFr ? "Personnaliser mon abonnement" : isTr ? "Aboneliğimi özelleştir" : "Customize my subscription"}</Link>
+            <Link className="trust-text-link" href="/billing/customize">{isFr ? "Personnaliser mon abonnement" : isTr ? "Aboneliğimi özelleştir" : isRo ? "Personalizează abonamentul meu" : "Customize my subscription"}</Link>
           </p>
         </div>
       </section>}
@@ -212,7 +225,7 @@ export function PricingContent() {
         <div className="page-shell faq-grid">
           <div>
             <span className="section-kicker">FAQ</span>
-            <h2>{isFr ? "Questions commerciales" : isTr ? "Abonelik hakkında sorular" : "Commercial questions"}</h2>
+            <h2>{isFr ? "Questions commerciales" : isTr ? "Abonelik hakkında sorular" : isRo ? "Întrebări comerciale" : "Commercial questions"}</h2>
           </div>
           <div className="faq-list">
             {faqs.map(([question, answer]) => (

@@ -9,6 +9,10 @@ describe("Worldwide onboarding locations", () => {
       expect(countryOptions(locale, "Canada")).toHaveLength(249);
     }
     expect(countryOptions("fr", "Canada").find(c => c.code === "NZ")?.label).toBe("Nouvelle-Zélande");
+    expect(countryOptions("ro", "").every(c => /^[A-Z]{3}$/.test(c.currency || ""))).toBe(true);
+    expect(countryOptions("ro", "").find(c => c.code === "RO")?.currency).toBe("RON");
+    expect(countryOptions("tr", "").find(c => c.code === "US")?.currency).toBe("USD");
+    expect(countryOptions("en", "").find(c => c.code === "AQ")?.currency).toBe("XXX");
     expect(countryCode("États-Unis")).toBe("US");
     expect(countryCode("Myanmar")).toBe("MM");
     expect(countryCode("United Arab Emirates")).toBe("AE");

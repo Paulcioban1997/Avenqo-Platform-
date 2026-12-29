@@ -70,7 +70,7 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
             <div className="region-language-group">
               <label className="region-language-group-title" htmlFor="avenqo-region-country">{getOnboardingCopy(locale).company.country}</label>
               <select id="avenqo-region-country" aria-label={getOnboardingCopy(locale).company.country} value={billingCountryCode || countryForLocale(locale)?.code || "CA"} onChange={e => setBillingCountry?.(e.target.value)} className="w-full rounded-md border border-current bg-transparent p-2 text-sm">
-                {countryOptions(locale, "").map(option => <option key={option.code} value={option.code} className="bg-slate-900 text-white">{option.label}</option>)}
+                {countryOptions(locale, "").map(option => <option key={option.code} value={option.code} className="bg-slate-900 text-white">{option.label}{option.currency && option.currency !== "XXX" ? ` — ${option.currency}` : ""}</option>)}
               </select>
             </div>
           )}
