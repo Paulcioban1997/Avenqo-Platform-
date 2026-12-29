@@ -70,6 +70,11 @@ describe("commercial billing cards", () => {
     const request = vi.fn(async () => ({ ok: true, json: async () => rows }));
     vi.stubGlobal("fetch", request);
     const { container } = render(<PricingContent />);
+    if (locale === "tr") {
+      expect(screen.getByRole("heading", { name: "Şirketinizi ileriye taşıyan planı seçin." })).toBeVisible();
+      expect(screen.queryByText("Choose the plan that moves your company forward.")).not.toBeInTheDocument();
+      expect(screen.getByText(/7 günlük ücretsiz deneme/)).toBeVisible();
+    }
     const cards = Array.from(container.querySelectorAll<HTMLElement>(".pricing-grid .price-card"));
     expect(cards).toHaveLength(3);
     await waitFor(() => expect(within(cards[0]).getByRole("link")).toBeVisible());

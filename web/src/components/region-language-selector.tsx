@@ -36,6 +36,14 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
   }, []);
 
   const byRegion = (region: RegionCode) => LOCALES.filter((entry) => entry.region === region);
+  // CLDR region labels follow display language rather than a binary fr/en choice.
+  function localizedRegion(region: RegionCode): string {
+    const codes: Record<RegionCode, readonly string[]> = {
+      americas: ["019"], europe: ["150"], "middle-east-africa": ["145", "002"], "asia-pacific": ["142", "009"],
+    };
+    const names = new Intl.DisplayNames([locale], { type: "region" });
+    return codes[region].map(code => names.of(code) ?? code).join(" / ");
+  }
 
   const appTrigger = appearance === "app";
   return (
@@ -72,7 +80,7 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
             return (
               <div className={appTrigger ? "py-1" : "region-language-group"} key={region.code}>
                 <div className={appTrigger ? "px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-500" : "region-language-group-title"}>
-                  {locale.startsWith("fr") ? region.label.fr : region.label.en}
+                  {localizedRegion(region.code)}
                 </div>
                 {entries.map((entry) => (
                   <button

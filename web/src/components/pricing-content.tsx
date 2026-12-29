@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import { Header } from "@/components/header";
 import { SiteFooter } from "@/components/site-footer";
+import { publicCommercialCopy } from "@/lib/i18n/public-commercial-copy";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { COMMERCIAL_PREVIEW, formatBillingCad, type BillingInterval } from "@/lib/commercial-preview";
 import { CommercialBillingPeriod } from "@/components/commercial-billing-period";
@@ -29,6 +30,8 @@ export function PricingContent() {
   const available = country.code === "CA" || Boolean(quote);
   const unavailable = localPriceUnavailable(locale);
   const isFr = locale.startsWith("fr");
+  const publicCopy = publicCommercialCopy(locale);
+  const isTr = locale.split("-")[0] === "tr";
   const [interval, setInterval] = useState<BillingInterval>("month");
   const annual = interval === "year";
   const billing = commercialBillingCopy(locale);
@@ -95,7 +98,18 @@ export function PricingContent() {
         ["Les minutes vocales et le stockage sont-ils inclus ?", "Les minutes vocales restent facturées séparément. Stockage documentaire privé S3 inclus : Base 100 Go, Professional 300 Go, Enterprise 1 To."],
         ["Mes données sont-elles isolées ?", "Oui. Chaque entreprise est isolée par le contexte serveur. Le Super Admin n’accède pas au contenu métier."],
       ]
-    : [
+    : isTr ? [
+        ["7 günlük deneme neleri içerir?", "Üç plan da 7 günlük denemeyle başlar. Kart Stripe tarafından saklanır. Ücretli devam açıkça onaylanmadan ödeme alınmaz. Onaydan önce tutar ve tarih gösterilir."],
+        ["Seçim, faturalandırılan fiyatı değiştirir mi?", "Evet. Seçilen tutar ve para birimi ödemeden önce doğrulanır. Farklı bir Stripe fiyatı reddedilir."],
+        ...(country.code === "CA" ? [["Yıllık tasarruf ne kadar?", "Base yılda 89,89 CAD, Professional 249,89 CAD ve Enterprise 599,89 CAD tasarruf sağlar."]] : []),
+        ["İlk ödeme öncesinde iptal edebilir miyim?", "Evet. Deneme süresi bitmeden iptal etmek ilk abonelik ödemesini önler."],
+        ["Yapay zekâ kredileri nasıl çalışır?", "Base aylık 6.500, Professional 25.000 ve Enterprise 50.000 kredi içerir. Starter, Growth ve Scale paketleri yıllık indirim olmadan ayrıca satın alınabilir. 25.000 kredilik Growth paketi aylık kredilerin yerine geçmez."],
+        ["Tüm çalışanlarım AVENQO kullanabilir mi?", "Evet. Her planda ticari çalışan hesabı sınırı yoktur. Rol izinleri geçerlidir; yapay zekâ kredileri ve depolama şirket genelinde paylaşılır."],
+        ["Enterprise ücreti hemen alınır mı?", "Hayır. Enterprise da 7 günlük deneme sunar. Yerel ücret ve koşullar yetkilendirmeden önce onaylanır."],
+        ["Mevcut aboneliklerin fiyatı değişir mi?", "Hayır. Mevcut aboneliklerin kazanılmış fiyatları korunur."],
+        ["Sesli görüşme dakikaları ve depolama dahil mi?", "Sesli görüşme dakikaları ayrı ücretlendirilir. Özel S3 belge depolaması dahildir: Base 100 GB, Professional 300 GB, Enterprise 1 TB."],
+        ["Verilerim birbirinden ayrılıyor mu?", "Evet. Her şirket sunucu bağlamıyla yalıtılır. Süper yönetici ticari içeriğe erişmez."],
+      ] : [
         ["What does the 7-day trial include?", "All three plans start with a 7-day trial. The card is stored by Stripe. No charge without explicit confirmation of paid continuation. The amount and date are shown before confirmation."],
         ["Does the selector change the billed price?", "Yes. The selected amount and currency are verified before payment. A different Stripe price is refused."],
         ...(country.code === "CA" ? [["What are the yearly savings?", "Base saves 89.89 per year. Professional saves 249.89. Enterprise saves 599.89."]] : []),
@@ -114,10 +128,10 @@ export function PricingContent() {
       <section className="section pricing-page-hero" style={{ paddingTop: 140, paddingBottom: 28 }}>
         <div className="page-shell" style={{ textAlign: "center", maxWidth: 760, margin: "0 auto" }}>
           <h1 style={{ fontSize: "clamp(28px, 4vw, 42px)", margin: "0 0 10px", fontWeight: 700, letterSpacing: "-0.02em" }}>
-            {isFr ? "Choisissez le plan qui propulse votre entreprise." : "Choose the plan that moves your company forward."}
+            {publicCopy.pricingHero}
           </h1>
           <p style={{ color: "var(--muted)", marginBottom: 22 }}>
-            {isFr ? "7 jours d’essai gratuit · " : "7-day free trial · "}{billing.beforeTax.replace("CAD", country.currency)}
+            {publicCopy.trialDays} · {billing.beforeTax.replace("CAD", country.currency)}
           </p>
         </div>
       </section>
@@ -156,16 +170,16 @@ export function PricingContent() {
           <p style={{ marginTop: 16, fontSize: 13, color: "var(--muted)", textAlign: "center" }}>
             {isFr
               ? "Les abonnements déjà actifs conservent leur tarif acquis. Stockage privé S3 : 100 Go (Base), 300 Go (Pro), 1 To (Enterprise)."
-              : "Existing active subscriptions keep their acquired price. Private S3 storage: 100 GB (Base), 300 GB (Pro), 1 TB (Enterprise)."}
+              : isTr ? "Mevcut aboneliklerin kazanılmış fiyatları korunur. Özel S3 depolaması: 100 GB (Base), 300 GB (Professional), 1 TB (Enterprise)." : "Existing active subscriptions keep their acquired price. Private S3 storage: 100 GB (Base), 300 GB (Pro), 1 TB (Enterprise)."}
           </p>
         </div>
       </section>
 
       {country.code === "CA" && <section className="section" style={{ paddingTop: 0, paddingBottom: 48 }}>
         <div className="page-shell" style={{ textAlign: "center" }}>
-          <h2 style={{ fontSize: 28, marginBottom: 8 }}>{isFr ? "Packs de crédits IA" : "AI credit packs"}</h2>
+          <h2 style={{ fontSize: 28, marginBottom: 8 }}>{isFr ? "Packs de crédits IA" : isTr ? "Yapay zekâ kredi paketleri" : "AI credit packs"}</h2>
           <p style={{ color: "var(--muted)", marginBottom: 20 }}>
-            {isFr ? "Starter 19,99 $, Growth 69,99 $, Scale 129,99 $. CAD avant taxes. Les packs ne reçoivent pas la remise annuelle." : "Starter 19.99, Growth 69.99, Scale 129.99. CAD before tax. Packs do not receive the yearly discount."}
+            {isFr ? "Starter 19,99 $, Growth 69,99 $, Scale 129,99 $. CAD avant taxes. Les packs ne reçoivent pas la remise annuelle." : isTr ? "Starter 19,99 CAD, Growth 69,99 CAD, Scale 129,99 CAD. Vergiler hariç. Paketler yıllık indirime dahil değildir." : "Starter 19.99, Growth 69.99, Scale 129.99. CAD before tax. Packs do not receive the yearly discount."}
           </p>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 }}>
             {[
@@ -175,7 +189,7 @@ export function PricingContent() {
             ].map(([name, code, credits, price]) => (
               <article key={code} className="price-card">
                 <span>{name}</span>
-                <h3>{credits} {isFr ? "crédits" : "credits"}</h3>
+                <h3>{credits} {isFr ? "crédits" : isTr ? "kredi" : "credits"}</h3>
                 <p style={{ fontSize: 24, fontWeight: 800 }}>{price}</p>
                 <Link
                   href={`/signup?${new URLSearchParams({ interval, lang: locale, currency: "CAD", pack: code }).toString()}`}
@@ -183,13 +197,13 @@ export function PricingContent() {
                   onClick={() => writeSignupIntent({ plan: null, interval, currency: "CAD", lang: locale, pack: code })}
                   style={{ display: "flex", justifyContent: "center", marginTop: 12 }}
                 >
-                  {isFr ? "Choisir ce pack" : "Choose this pack"}
+                  {isFr ? "Choisir ce pack" : isTr ? "Bu paketi seç" : "Choose this pack"}
                 </Link>
               </article>
             ))}
           </div>
           <p style={{ marginTop: 18 }}>
-            <Link className="trust-text-link" href="/billing/customize">{isFr ? "Personnaliser mon abonnement" : "Customize my subscription"}</Link>
+            <Link className="trust-text-link" href="/billing/customize">{isFr ? "Personnaliser mon abonnement" : isTr ? "Aboneliğimi özelleştir" : "Customize my subscription"}</Link>
           </p>
         </div>
       </section>}
@@ -198,7 +212,7 @@ export function PricingContent() {
         <div className="page-shell faq-grid">
           <div>
             <span className="section-kicker">FAQ</span>
-            <h2>{isFr ? "Questions commerciales" : "Commercial questions"}</h2>
+            <h2>{isFr ? "Questions commerciales" : isTr ? "Abonelik hakkında sorular" : "Commercial questions"}</h2>
           </div>
           <div className="faq-list">
             {faqs.map(([question, answer]) => (

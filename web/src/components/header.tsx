@@ -5,20 +5,21 @@ import Link from "next/link";
 import { ArrowRight, Menu, X } from "lucide-react";
 import { useState } from "react";
 import { useLocale, useTranslations } from "@/lib/i18n/locale-context";
+import { publicCommercialCopy } from "@/lib/i18n/public-commercial-copy";
 import { RegionLanguageSelector } from "./region-language-selector";
 
 export function Header() {
   const [open, setOpen] = useState(false);
   const t = useTranslations();
   const { locale } = useLocale();
-  const fr = locale.startsWith("fr");
+  const copy = publicCommercialCopy(locale);
   const links = [
-    [fr ? "Accueil" : "Home", "/"],
-    [fr ? "Solutions" : "Solutions", "/#fonctionnalites"],
+    [copy.home, "/"],
+    [copy.solutions, "/#fonctionnalites"],
     [t.nav.modules, "/#modules"],
     [t.nav.pricing, "/pricing"],
-    [fr ? "À propos" : "About", "/about"],
-    [fr ? "Contact" : "Contact", "/contact"],
+    [copy.about, "/about"],
+    [copy.contact, "/contact"],
   ];
   return (
     <header className="site-header">
@@ -34,7 +35,7 @@ export function Header() {
           <Link href="/login">{t.common.login}</Link>
           <Link className="header-cta" href="/signup">{t.common.tryFree} <ArrowRight size={14} /></Link>
         </div>
-        <button className="menu-button" onClick={() => setOpen(!open)} aria-label={open ? "Fermer le menu" : "Ouvrir le menu"}>{open ? <X /> : <Menu />}</button>
+        <button className="menu-button" onClick={() => setOpen(!open)} aria-label={open ? copy.closeMenu : copy.openMenu}>{open ? <X /> : <Menu />}</button>
       </div>
       {open && (
         <div className="mobile-nav">

@@ -61,7 +61,7 @@ class _PricingPageState extends State<PricingPage> {
       },
     );
 
-    if (widget.embedded) return SingleChildScrollView(child: content);
+    if (widget.embedded) return Material(color: colors.canvas, child: SingleChildScrollView(child: content));
     return Scaffold(
       backgroundColor: colors.canvas,
       body: SingleChildScrollView(

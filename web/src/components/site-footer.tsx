@@ -2,12 +2,13 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { publicCommercialCopy } from "@/lib/i18n/public-commercial-copy";
 import { useLocale, useTranslations } from "@/lib/i18n/locale-context";
 
 export function SiteFooter() {
   const t = useTranslations();
   const { locale } = useLocale();
-  const fr = locale.startsWith("fr");
+  const copy = publicCommercialCopy(locale);
   const columns = [
     {
       title: t.footer.platformTitle,
@@ -16,7 +17,7 @@ export function SiteFooter() {
     },
     {
       title: t.footer.companyTitle,
-      links: [fr ? "À propos" : "About", t.nav.enterprise, t.footer.companyLinks[1]],
+      links: [copy.about, t.nav.enterprise, copy.contact],
       hrefs: ["/about", "/#entreprise", "/contact"],
     },
     {
@@ -32,7 +33,7 @@ export function SiteFooter() {
         <div className="footer-brand">
           <Image src="/brand/avenqo-logo.png" alt="Avenqo" width={1920} height={864} />
           <p>{t.footer.tagline}</p>
-          <p>{fr ? "Développé par PMC Solutions AI Inc. — Canada." : "Developed by PMC Solutions AI Inc. — Canada."}</p>
+          <p>PMC Solutions AI Inc. — Canada</p>
         </div>
         {columns.map((column) => (
           <div key={column.title}>

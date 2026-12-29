@@ -9,255 +9,14 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-COUNTRY_CURRENCY = {
-    "CA": "CAD",
-    "US": "USD",
-    "MX": "MXN",
-    "ES": "EUR",
-    "PT": "EUR",
-    "FR": "EUR",
-    "DE": "EUR",
-    "IT": "EUR",
-    "NL": "EUR",
-    "GR": "EUR",
-    "RO": "RON",
-    "PL": "PLN",
-    "CZ": "CZK",
-    "SE": "SEK",
-    "GB": "GBP",
-    "CH": "CHF",
-    "UA": "UAH",
-    "GE": "GEL",
-    "AM": "AMD",
-    "TR": "TRY",
-    "JP": "JPY",
-    "CN": "CNY",
-    "KR": "KRW",
-    "IN": "INR",
-    "BD": "BDT",
-    "PK": "PKR",
-    "NP": "NPR",
-    "VN": "VND",
-    "TH": "THB",
-    "ID": "IDR",
-    "MY": "MYR",
-    "PH": "PHP",
-    "KH": "KHR",
-    "MN": "MNT",
-    "AU": "AUD",
-    "NZ": "NZD",
-    "EG": "EGP",
-    "IL": "ILS",
-    "MA": "MAD",
-    "ZA": "ZAR",
-    "KE": "KES",
-    "ET": "ETB",
-    "BR": "BRL",
-    "RU": "RUB",
-    "SA": "SAR",
-    "IR": "IRR",
-    "NG": "NGN",
-    "LK": "LKR",
-    "MM": "MMK"
-}
-COUNTRY_NAMES = {
-    "CA": [
-        "Canada",
-        "Canada"
-    ],
-    "US": [
-        "United States",
-        "États-Unis"
-    ],
-    "MX": [
-        "Mexico",
-        "Mexique"
-    ],
-    "ES": [
-        "Spain",
-        "Espagne"
-    ],
-    "PT": [
-        "Portugal",
-        "Portugal"
-    ],
-    "FR": [
-        "France",
-        "France"
-    ],
-    "DE": [
-        "Germany",
-        "Allemagne"
-    ],
-    "IT": [
-        "Italy",
-        "Italie"
-    ],
-    "NL": [
-        "Netherlands",
-        "Pays-Bas"
-    ],
-    "GR": [
-        "Greece",
-        "Greece"
-    ],
-    "RO": [
-        "Romania",
-        "Roumanie"
-    ],
-    "PL": [
-        "Poland",
-        "Poland"
-    ],
-    "CZ": [
-        "Czech Republic",
-        "Czech Republic"
-    ],
-    "SE": [
-        "Sweden",
-        "Sweden"
-    ],
-    "GB": [
-        "United Kingdom",
-        "Royaume-Uni"
-    ],
-    "CH": [
-        "Switzerland",
-        "Suisse"
-    ],
-    "UA": [
-        "Ukraine",
-        "Ukraine"
-    ],
-    "GE": [
-        "Georgia",
-        "Georgia"
-    ],
-    "AM": [
-        "Armenia",
-        "Armenia"
-    ],
-    "TR": [
-        "Turkey",
-        "Turkey"
-    ],
-    "JP": [
-        "Japan",
-        "Japon"
-    ],
-    "CN": [
-        "China",
-        "China"
-    ],
-    "KR": [
-        "South Korea",
-        "South Korea"
-    ],
-    "IN": [
-        "India",
-        "India"
-    ],
-    "BD": [
-        "Bangladesh",
-        "Bangladesh"
-    ],
-    "PK": [
-        "Pakistan",
-        "Pakistan"
-    ],
-    "NP": [
-        "Nepal",
-        "Nepal"
-    ],
-    "VN": [
-        "Vietnam",
-        "Vietnam"
-    ],
-    "TH": [
-        "Thailand",
-        "Thailand"
-    ],
-    "ID": [
-        "Indonesia",
-        "Indonesia"
-    ],
-    "MY": [
-        "Malaysia",
-        "Malaysia"
-    ],
-    "PH": [
-        "Philippines",
-        "Philippines"
-    ],
-    "KH": [
-        "Cambodia",
-        "Cambodia"
-    ],
-    "MN": [
-        "Mongolia",
-        "Mongolia"
-    ],
-    "AU": [
-        "Australia",
-        "Australie"
-    ],
-    "NZ": [
-        "New Zealand",
-        "Nouvelle-Zélande"
-    ],
-    "EG": [
-        "Egypt",
-        "Egypt"
-    ],
-    "IL": [
-        "Israel",
-        "Israel"
-    ],
-    "MA": [
-        "Morocco",
-        "Maroc"
-    ],
-    "ZA": [
-        "South Africa",
-        "Afrique du Sud"
-    ],
-    "KE": [
-        "Kenya",
-        "Kenya"
-    ],
-    "ET": [
-        "Ethiopia",
-        "Ethiopia"
-    ],
-    "BR": [
-        "Brazil",
-        "Brésil"
-    ],
-    "RU": [
-        "Russia",
-        "Russia"
-    ],
-    "SA": [
-        "Saudi Arabia",
-        "Saudi Arabia"
-    ],
-    "IR": [
-        "Iran",
-        "Iran"
-    ],
-    "NG": [
-        "Nigeria",
-        "Nigeria"
-    ],
-    "LK": [
-        "Sri Lanka",
-        "Sri Lanka"
-    ],
-    "MM": [
-        "Myanmar",
-        "Myanmar"
-    ]
-}
+# Geography is global. Eligibility is independent and fail-closed for newly introduced territories.
+import json
+from pathlib import Path
+
+_COUNTRIES = json.loads((Path(__file__).resolve().parents[1] / "shared" / "locales" / "worldwide_countries.json").read_text(encoding="utf-8"))["countries"]
+COUNTRY_CURRENCY: dict[str, str] = {row["code"]: row["currency"] for row in _COUNTRIES}
+COUNTRY_NAMES: dict[str, list[str]] = {row["code"]: row["legacyAliases"] for row in _COUNTRIES}
+PAYMENT_PENDING_REVIEW = frozenset(row["code"] for row in _COUNTRIES if row["commercialReviewRequired"])
 OFFERS = tuple((plan, period) for plan in ("base", "professional", "enterprise") for period in ("month", "year"))
 CAD_AMOUNTS = {
     ("base", "month"): 6999, ("base", "year"): 74999,
@@ -288,7 +47,7 @@ def billing_country(code: str) -> tuple[str, str]:
     country = code.strip().upper()
     if country not in COUNTRY_CURRENCY:
         raise LocalTariffError("Unknown billing country")
-    if country in PAYMENT_BLOCKED:
+    if country in PAYMENT_BLOCKED or country in PAYMENT_PENDING_REVIEW:
         raise LocalTariffError("Billing unavailable for this country")
     return country, COUNTRY_CURRENCY[country]
 
@@ -312,7 +71,7 @@ def parse_local_tariffs(value: object) -> dict[str, dict[str, dict[str, str | in
     if not isinstance(value, dict):
         raise LocalTariffError("Local tariff catalog must be an object")
     expected = {f"{plan}:{period}" for plan, period in OFFERS}
-    allowed = set(COUNTRY_CURRENCY.values()) - {"CAD", "IRR", "RUB"}
+    allowed = {currency for country, currency in COUNTRY_CURRENCY.items() if country not in PAYMENT_PENDING_REVIEW and country not in PAYMENT_BLOCKED} - {"CAD", "XXX"}
     result: dict[str, dict[str, dict[str, str | int]]] = {}
     ids: set[str] = set()
     for currency, tariffs in value.items():
