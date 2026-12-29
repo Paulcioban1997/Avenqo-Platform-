@@ -216,13 +216,15 @@ def subscription_response(
     from payments.plans import contractual_monthly_cad, plan_for_account
     schedule = getattr(account, "price_schedule", "current")
     if schedule == CATALOG_VERSION:
-        currency = "CAD"
+        currency = str((getattr(account, "trial_notifications_json", None) or {}).get("master_billing_currency") or "CAD")
     historical_plan = None
     if plan_obj is not None:
         historical_plan = plan_for_account(account.plan_code, schedule)
         usd, price = _plan_display_price(historical_plan, currency)
         if currency == "CAD":
             price = contractual_monthly_cad(account.plan_code, schedule)
+        elif schedule == CATALOG_VERSION:
+            price = None
     comp_name = company.name if company else None
     stripe_linked = bool(account.stripe_subscription_id)
     notes = getattr(account, "trial_notifications_json", None) or {}
@@ -232,8 +234,9 @@ def subscription_response(
     verified_amount = stripe_linked and verified_interval in {"month", "year"} and isinstance(amount_cents, int)
     if verified_amount and isinstance(amount_cents, int):
         currency = str(notes.get("verified_billing_currency") or currency).upper()
-        billing_amount = amount_cents / 100
-    elif schedule == CATALOG_VERSION and historical_plan is not None and interval == "year":
+        from payments.master_local_catalog import ZERO_DECIMAL
+        billing_amount = amount_cents / (1 if currency in ZERO_DECIMAL else 100)
+    elif schedule == CATALOG_VERSION and historical_plan is not None and interval == "year" and currency == "CAD":
         billing_amount = historical_plan.annual_price_cad
     else:
         billing_amount = price if interval == "month" else None
@@ -289,8 +292,9 @@ def _backfill_stripe_invoices(
 
 
 @router.get("/plans", response_model=list[PlanResponse])
-def plans() -> list[PlanResponse]:
-    return [PlanResponse(
+def plans(country: str | None = None, settings: Settings = Depends(get_settings),
+          provider: BillingProvider | None = Depends(get_billing_provider_optional)) -> list[PlanResponse]:
+    result = [PlanResponse(
         code=plan.code.value,
         name=plan.name,
         requires_sales_contact=plan.requires_sales_contact,
@@ -308,6 +312,45 @@ def plans() -> list[PlanResponse]:
             "selectable": module.is_available and module.availability == ModuleAvailability.AVAILABLE}
             for module in BUSINESS_MODULE_REGISTRY if plan.allows_module(module.key)],
     ) for plan in PLANS]
+    if country is None:
+        return result
+    from payments.master_local_catalog import (
+        COUNTRY_CURRENCY, LocalTariff, LocalTariffError, CAD_AMOUNTS,
+        billing_country, local_tariff, verify_tariff,
+    )
+    requested = country.strip().upper()
+    currency = COUNTRY_CURRENCY.get(requested)
+    if currency is None:
+        raise HTTPException(status_code=422, detail="Unknown billing country")
+    quotes: dict[tuple[str, str], LocalTariff] = {}
+    try:
+        _, currency = billing_country(requested)
+        if provider is None:
+            raise LocalTariffError("Stripe unavailable")
+        for plan in result:
+            for interval in ("month", "year"):
+                if currency == "CAD":
+                    price_id = settings.stripe_master_price_id(plan.code, interval)
+                    if not price_id:
+                        raise LocalTariffError("CAD tariff unconfigured")
+                    tariff = LocalTariff(price_id, currency, CAD_AMOUNTS[plan.code, interval], plan.code, interval)
+                else:
+                    tariff = local_tariff(settings.stripe_master_local_plan_prices, currency, plan.code, interval)
+                quotes[plan.code, interval] = verify_tariff(
+                    tariff, provider.retrieve_price(tariff.price_id),
+                    test_mode=(settings.stripe_secret_key or "").startswith(("sk_test_", "rk_test_")),
+                )
+    except Exception:
+        # No fallback to CAD or an estimated exchange rate on a foreign selection.
+        # Only ordinary /plans remains the preexisting CAD reference catalog.
+        quotes = {}
+    for plan in result:
+        plan.billing_country = requested
+        plan.currency = currency
+        plan.local_price_available = bool(quotes)
+        plan.monthly_price = float(quotes[plan.code, "month"].major_amount) if quotes else None
+        plan.annual_price = float(quotes[plan.code, "year"].major_amount) if quotes else None
+    return result
 
 
 @router.get("/subscription", response_model=SubscriptionResponse)

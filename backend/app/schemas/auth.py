@@ -63,6 +63,7 @@ class RegisterRequest(BaseModel):
     trial_terms_accepted: bool = Field(default=True)
     preferred_language: str = Field(default="fr", min_length=2, max_length=10)
     currency_code: str | None = Field(default=None, min_length=3, max_length=3)
+    billing_country: str | None = Field(default=None, pattern="^[A-Z]{2}$")
     billing_email: EmailStr | None = None
     job_title: str = Field(default="Owner", min_length=1, max_length=120)
     phone: str | None = Field(default=None, max_length=32)

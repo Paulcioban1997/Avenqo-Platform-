@@ -77,6 +77,11 @@ class BillingService:
         key = str(getattr(self._settings, "stripe_secret_key", "") or "")
         return environment == "sandbox" and key.startswith("sk_test_")
 
+    @staticmethod
+    def _master_currency(account: BillingAccount) -> str:
+        # Older subscriptions retain CAD; only explicit new signup can lock a local currency.
+        return str((account.trial_notifications_json or {}).get("master_billing_currency") or "CAD")
+
     def _credit_packs_live_blocked(self) -> bool:
         """Keep AI credit packs exclusively sellable in Stripe TEST until profitability & tax review is approved."""
         if getattr(self._settings, "stripe_live_credit_packs_enabled", False):
@@ -220,7 +225,7 @@ class BillingService:
         if interval not in {"month", "year"}:
             return False
         expected_price = (
-            self._settings.stripe_master_price_id(account.plan_code, interval)
+            self._settings.stripe_master_price_id(account.plan_code, interval, self._master_currency(account))
             if account.price_schedule == CATALOG_VERSION
             else self._settings.stripe_price_id(account.plan_code, account.company.currency_code, interval=interval)
         )
@@ -448,7 +453,7 @@ class BillingService:
                 )
                 self._session.commit()
             master = account.price_schedule == CATALOG_VERSION
-            price_id = self._required_price(plan.code, "CAD" if master else company.currency_code, interval=interval, master=master)
+            price_id = self._required_price(plan.code, self._master_currency(account) if master else company.currency_code, interval=interval, master=master)
             window_bucket = int(time.time() // 300)
             idempotency_key = (
                 f"card_first_{company.id}_{price_id}" if card_first_pending
@@ -465,7 +470,7 @@ class BillingService:
                     safe_metadata={
                         **consents.model_dump(),
                         "plan_code": account.plan_code, "interval": interval,
-                        "currency": "CAD" if master else company.currency_code, "country": company.country,
+                        "currency": self._master_currency(account) if master else company.currency_code, "country": company.country,
                         "terms_path": "/terms", "privacy_path": "/privacy",
                         "price_id": price_id,
                     },
@@ -523,7 +528,7 @@ class BillingService:
             self._session.commit()
 
         master = account.price_schedule == CATALOG_VERSION
-        price_id = self._required_price(plan.code, "CAD" if master else company.currency_code, interval=interval, master=master)
+        price_id = self._required_price(plan.code, self._master_currency(account) if master else company.currency_code, interval=interval, master=master)
         window_bucket = int(time.time() // 300)
         idempotency_key = f"checkout_{company.id}_{price_id}_{window_bucket}"
         return self.provider.create_checkout(
@@ -566,7 +571,7 @@ class BillingService:
         if self._settings.stripe_plan_code(str(current_price["id"])) == plan.code.value:
             return account
         master = bool(self._settings.stripe_master_plan_prices)
-        target_price_id = self._required_price(plan.code, "CAD" if master else account.company.currency_code, interval=interval, master=master)
+        target_price_id = self._required_price(plan.code, self._master_currency(account) if master else account.company.currency_code, interval=interval, master=master)
         if target_price_id != current_price["id"]:
             self.provider.change_subscription(
                 account.stripe_subscription_id, target_price_id,
@@ -1179,7 +1184,7 @@ class BillingService:
         if interval not in {"month", "year"}:
             raise BillingOperationError("Invalid trial billing period")
         master = account.price_schedule == CATALOG_VERSION
-        price_id = self._required_price(PlanCode(account.plan_code), "CAD" if master else account.company.currency_code, interval=interval, master=master)
+        price_id = self._required_price(PlanCode(account.plan_code), self._master_currency(account) if master else account.company.currency_code, interval=interval, master=master)
         if metadata.get("avenqo_price_id") != price_id:
             raise BillingOperationError("Setup price does not match the selected trial")
         remote = self.provider.get_active_subscription(customer_id)
@@ -1598,9 +1603,9 @@ class BillingService:
         raise BillingOperationError(missing_message)
 
     def _required_price(self, plan_code: PlanCode, currency_code: str, interval: str = "month", *, master: bool = False) -> str:
-        if master and (currency_code != "CAD" or interval not in {"month", "year"}):
-            raise BillingConfigurationError("Master checkout requires CAD and a valid billing interval")
-        price_id = (self._settings.stripe_master_price_id(plan_code.value, interval)
+        if master and interval not in {"month", "year"}:
+            raise BillingConfigurationError("Master checkout requires a valid billing interval")
+        price_id = (self._settings.stripe_master_price_id(plan_code.value, interval, currency_code)
                     if master else self._settings.stripe_price_id(plan_code.value, currency_code, interval=interval))
         if not price_id:
             raise BillingConfigurationError(
@@ -1620,6 +1625,18 @@ class BillingService:
         """Refuse checkout when Stripe would charge a different amount than the selected catalog."""
 
         retrieve = getattr(self.provider, "retrieve_price", None)
+        if master and currency_code != "CAD":
+            from payments.master_local_catalog import LocalTariffError, local_tariff, verify_tariff
+            if not callable(retrieve):
+                raise BillingConfigurationError("Cannot verify foreign Stripe tariff")
+            try:
+                tariff = local_tariff(self._settings.stripe_master_local_plan_prices, currency_code, plan_code.value, interval)
+                if tariff.price_id != price_id:
+                    raise LocalTariffError("Unexpected price identifier")
+                verify_tariff(tariff, retrieve(price_id), test_mode=(self._settings.stripe_secret_key or "").startswith(("sk_test_", "rk_test_")))
+            except LocalTariffError as exc:
+                raise BillingConfigurationError(str(exc)) from exc
+            return
         if not callable(retrieve):
             return
         plan = plan_for_account(plan_code, CATALOG_VERSION if master else "current")
