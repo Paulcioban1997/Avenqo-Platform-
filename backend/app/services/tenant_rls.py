@@ -117,6 +117,13 @@ def _restore_transaction_context(session: Session, transaction, connection) -> N
         if context["platform"] == "on":
             connection.execute(text("SET LOCAL ROLE avenqo_platform"))
         connection.execute(_CONTEXT_SQL, context)
+        session.info["_avenqo_rls_tx_active"] = True
+
+
+@event.listens_for(Session, "after_transaction_end")
+def _clear_transaction_rls_flag(session: Session, transaction) -> None:
+    if not session.in_transaction():
+        session.info.pop("_avenqo_rls_tx_active", None)
 
 
 def _set_context(session: Session, company_id: str, bypass: bool = False, *, user_id: str = "") -> None:
@@ -125,13 +132,20 @@ def _set_context(session: Session, company_id: str, bypass: bool = False, *, use
                "uid": user_id}
     info = getattr(session, "info", None)
     if isinstance(info, dict):
-        info["avenqo_rls"] = context
         if session.in_transaction():
+            if info.get("avenqo_rls") == context and info.get("_avenqo_rls_tx_active"):
+                return
             if context["platform"] == "on":
                 session.execute(text("SET LOCAL ROLE avenqo_platform"))
             session.execute(_CONTEXT_SQL, context)
+            info["avenqo_rls"] = context
+            info["_avenqo_rls_tx_active"] = True
         elif hasattr(session, "connection"):
+            info["avenqo_rls"] = context
+            info["_avenqo_rls_tx_active"] = False
             session.connection()
+        else:
+            info["avenqo_rls"] = context
         return
     session.execute(_CONTEXT_SQL, context)
 

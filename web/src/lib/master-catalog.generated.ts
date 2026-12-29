@@ -7,6 +7,8 @@ export const MASTER_CATALOG = {
     "monthlyCredits": 6500,
     "storageQuotaBytes": 100000000000,
     "maxFileBytes": 250000000,
+    "logicalDatabaseBytes": 2000000000,
+    "maxImportBytes": 100000000,
     "sites": 1
   },
   "professional": {
@@ -16,6 +18,8 @@ export const MASTER_CATALOG = {
     "monthlyCredits": 25000,
     "storageQuotaBytes": 300000000000,
     "maxFileBytes": 1000000000,
+    "logicalDatabaseBytes": 4000000000,
+    "maxImportBytes": 250000000,
     "sites": 3
   },
   "enterprise": {
@@ -25,6 +29,8 @@ export const MASTER_CATALOG = {
     "monthlyCredits": 50000,
     "storageQuotaBytes": 1000000000000,
     "maxFileBytes": 2000000000,
+    "logicalDatabaseBytes": 10000000000,
+    "maxImportBytes": 500000000,
     "sites": 10
   }
 } as const;
