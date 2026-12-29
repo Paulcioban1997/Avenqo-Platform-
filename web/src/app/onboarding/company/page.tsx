@@ -16,6 +16,7 @@ import { OnboardingWizardLayout } from "@/components/onboarding/onboarding-wizar
 import { CompanyLegalProfileForm } from "@/components/onboarding/company-legal-profile-form";
 import { getAuthHeaders } from "@/lib/api-headers";
 import { apiFetch } from "@/lib/api-request";
+import { countryOptions, timezoneOptions, timezoneLabel } from "@/lib/worldwide-location";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
@@ -375,11 +376,9 @@ export default function OnboardingCompanyPage() {
                 onChange={handleChange}
                 className="w-full px-3 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white text-sm focus:outline-none focus:border-[#0076FF]"
               >
-                <option value="Canada">Canada 🇨🇦</option>
-                <option value="États-Unis">{t("États-Unis 🇺🇸", "United States 🇺🇸")}</option>
-                <option value="France">France 🇫🇷</option>
-                <option value="Royaume-Uni">{t("Royaume-Uni 🇬🇧", "United Kingdom 🇬🇧")}</option>
-                <option value="International">{t("Autre / International 🌐", "Other / International 🌐")}</option>
+                {countryOptions(locale, formData.country).map(option => (
+                  <option key={option.code} value={option.value}>{option.label}</option>
+                ))}
               </select>
             </div>
 
@@ -409,12 +408,9 @@ export default function OnboardingCompanyPage() {
                 onChange={handleChange}
                 className="w-full px-3 py-2.5 rounded-xl bg-slate-900/80 border border-white/10 text-white text-sm focus:outline-none focus:border-[#0076FF]"
               >
-                <option value="America/Montreal">{t("Amérique/Montréal (EST/EDT)", "America/Montreal (EST/EDT)")}</option>
-                <option value="America/Toronto">{t("Amérique/Toronto (EST/EDT)", "America/Toronto (EST/EDT)")}</option>
-                <option value="America/Vancouver">{t("Amérique/Vancouver (PST/PDT)", "America/Vancouver (PST/PDT)")}</option>
-                <option value="America/New_York">{t("Amérique/New York (EST/EDT)", "America/New York (EST/EDT)")}</option>
-                <option value="Europe/Paris">Europe/Paris (CET/CEST)</option>
-                <option value="UTC">UTC</option>
+                {timezoneOptions(formData.timezone).map(zone => (
+                  <option key={zone} value={zone}>{timezoneLabel(zone, locale)}</option>
+                ))}
               </select>
             </div>
           </div>

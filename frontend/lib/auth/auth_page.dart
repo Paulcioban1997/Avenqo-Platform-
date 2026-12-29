@@ -7,6 +7,7 @@ import 'package:avenqo/app/avenqo_colors.dart';
 import 'package:avenqo/auth/auth_controller.dart';
 import 'package:avenqo/core/api_client.dart';
 import 'package:avenqo/core/country_catalog.dart';
+import 'package:avenqo/core/worldwide_timezones.dart';
 import 'package:avenqo/i18n/locale_scope.dart';
 import 'package:avenqo/i18n/translations.dart';
 import 'package:avenqo/sectors/company_sectors.dart';
@@ -60,6 +61,7 @@ class _AuthPageState extends State<AuthPage> {
   final _customSectorName = TextEditingController();
   final _businessDescription = TextEditingController();
   final _country = TextEditingController(text: 'Canada');
+  String _timezone = 'America/Toronto';
   final _region = TextEditingController(text: 'North America');
   final _companySize = TextEditingController();
   final _jobTitle = TextEditingController();
@@ -213,7 +215,7 @@ class _AuthPageState extends State<AuthPage> {
         'region': _region.text,
         'company_size': _companySize.text,
         'preferred_language': Localizations.localeOf(context).languageCode,
-        'timezone': 'America/Toronto',
+        'timezone': _timezone,
         'sector_code': _signupSectorCode,
         'subsector_code': _signupSubsectorCode,
         'industry': _signupSectorCode == 'custom' ? _customSectorName.text.trim() : companySectorLabel(_signupSectorCode, _localeCode),
@@ -549,13 +551,33 @@ class _AuthPageState extends State<AuthPage> {
           ),
           const SizedBox(height: 14),
           _field(_companySize, onboarding.teamSizeLabel, t: t),
-          _field(
-            _country,
-            'Country',
-            t: t,
-            onChanged: (value) => setState(
-              () => _billingCurrency = currencyForCountry(value),
-            ),
+          DropdownButtonFormField<String>(
+            initialValue: _country.text,
+            decoration: const InputDecoration(labelText: 'Country'),
+            isExpanded: true,
+            items: countryCatalog.map((country) => DropdownMenuItem(
+              value: country.countryName,
+              child: Text(country.countryName),
+            )).toList(),
+            onChanged: (value) {
+              if (value != null) setState(() {
+                _country.text = value;
+                _billingCurrency = currencyForCountry(value);
+              });
+            },
+          ),
+          const SizedBox(height: 14),
+          DropdownButtonFormField<String>(
+            initialValue: _timezone,
+            decoration: const InputDecoration(labelText: 'Timezone'),
+            isExpanded: true,
+            items: worldwideTimezones.map((zone) => DropdownMenuItem(
+              value: zone,
+              child: Text(zone.replaceAll('_', ' ')),
+            )).toList(),
+            onChanged: (value) {
+              if (value != null) setState(() => _timezone = value);
+            },
           ),
           DropdownButtonFormField<String>(
             key: ValueKey('billing-currency-selector-$_billingCurrency'),

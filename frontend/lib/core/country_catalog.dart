@@ -67,6 +67,13 @@ const countryCatalog = <CountryDefinition>[
   CountryDefinition(countryCode: 'ZA', countryName: 'South Africa', currencyCode: 'ZAR'),
   CountryDefinition(countryCode: 'KE', countryName: 'Kenya', currencyCode: 'KES'),
   CountryDefinition(countryCode: 'ET', countryName: 'Ethiopia', currencyCode: 'ETB'),
+  CountryDefinition(countryCode: 'BR', countryName: 'Brazil', currencyCode: 'BRL'),
+  CountryDefinition(countryCode: 'RU', countryName: 'Russia', currencyCode: 'RUB'),
+  CountryDefinition(countryCode: 'SA', countryName: 'Saudi Arabia', currencyCode: 'SAR'),
+  CountryDefinition(countryCode: 'IR', countryName: 'Iran', currencyCode: 'IRR'),
+  CountryDefinition(countryCode: 'NG', countryName: 'Nigeria', currencyCode: 'NGN'),
+  CountryDefinition(countryCode: 'LK', countryName: 'Sri Lanka', currencyCode: 'LKR'),
+  CountryDefinition(countryCode: 'MM', countryName: 'Myanmar', currencyCode: 'MMK'),
 ];
 
 /// Fallback technique uniquement quand le pays n'est pas reconnu.

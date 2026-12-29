@@ -38,6 +38,7 @@ from backend.app.schemas.onboarding import (
     OnboardingSubmitRequest,
 )
 from backend.app.services.company_sector_profile import CompanySectorError, declare_company_sectors
+from shared.iana_timezone import validate_iana_timezone
 from shared.company_sectors import is_company_sector_code, validate_custom_sector_name
 from .contract_signature_service import (
     REQUIRED_POST_TRIAL_CONTRACTS,
@@ -639,6 +640,8 @@ class OnboardingService:
                 raise ValueError("A valid primary sector is required")
             if "description" in company_info and len(str(company_info["description"] or "").strip()) > 2000:
                 raise ValueError("Business description exceeds 2000 characters")
+            if "timezone" in company_info and company_info["timezone"]:
+                company_info = {**company_info, "timezone": validate_iana_timezone(company_info["timezone"])}
             draft["company_info"] = company_info
             if company:
                 if company_info.get("commercial_name"):

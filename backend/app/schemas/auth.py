@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from uuid import UUID
+from shared.iana_timezone import validate_iana_timezone
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
@@ -74,6 +75,11 @@ class RegisterRequest(BaseModel):
     # Phase 8.2: 18+ default eligibility confirmation (minimal data: optional birth_year only)
     is_adult_18_plus: bool = Field(default=True)
     birth_year: int | None = Field(default=None, ge=1900, le=2100)
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        return validate_iana_timezone(value)
 
     @field_validator("company_logo_data_url", mode="before")
     @classmethod
