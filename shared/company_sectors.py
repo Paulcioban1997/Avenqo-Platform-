@@ -59,7 +59,7 @@ COMPANY_SECTORS: tuple[CompanySector, ...] = (
                   ("finance", "financ", "comptab", "accounting", "accountant", "bookkeep", "fiscal", "tax", "cpa", "banque$", "bank")),
     CompanySector("insurance", "professional_services", ("crm", "voice", "ocr"),
                   ("assuran", "insurance", "sinistre", "claims")),
-    CompanySector("legal", "professional_services", ("legal", "crm", "ocr", "voice"),
+    CompanySector("legal", "professional_services", ("ocr", "crm", "accounting", "voice"),
                   ("avocat", "lawyer", "notaire", "notary", "juridique", "legal", "law firm", "attorney")),
     CompanySector("education", "education", ("crm", "voice", "marketing", "ocr"),
                   ("educ", "formation", "ecole", "school", "training", "tutor", "academ", "universit", "college")),

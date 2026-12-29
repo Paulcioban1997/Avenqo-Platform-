@@ -27,10 +27,23 @@ def non_sensitive_test_password() -> str:
 
 
 def _ready(client, factory, notifier, email, name, modules=(), plan=None):
-    login = account(client, notifier, email, name)
-    with factory() as db:
-        from backend.app.models import Company
+    """Prepare a test tenant; retired features exercise historical entitlements only.
 
+    The media/legal regression scenarios predate the strict 11-module catalog.
+    A fresh account must not be able to activate these retired standalone modules.
+    Seed their actual historical entitlement rows only in this isolated test DB,
+    so existing API, RBAC, isolation and provider assertions still run unchanged.
+    """
+    from datetime import datetime, timezone
+
+    from sqlalchemy import select
+
+    from backend.app.models import BillingAccount, Company, CompanyModule, CompanyModuleStatus, Module
+    from backend.app.services.module_entitlement_service import ModuleUnavailable
+
+    login = account(client, notifier, email, name)
+    retired = frozenset({"media", "legal"})
+    with factory() as db:
         company = db.get(Company, UUID(str(login["company"]["id"])))
         if plan and company is not None:
             company.subscription_plan = plan
@@ -38,7 +51,36 @@ def _ready(client, factory, notifier, email, name, modules=(), plan=None):
         service = ModuleEntitlementService(db)
         tenant = TenantContext(UUID(str(login["company"]["id"])))
         for key in modules:
-            service.activate_module(tenant, key)
+            if key not in retired:
+                service.activate_module(tenant, key)
+                continue
+            # The ordinary purchase/activation path must remain fail-closed.
+            assert not service.can_activate_module(tenant, key)
+            with pytest.raises(ModuleUnavailable):
+                service.activate_module(tenant, key)
+            assert not service.can_use_module(tenant, key)
+
+        historical = tuple(key for key in modules if key in retired)
+        if historical:
+            billing = db.scalar(select(BillingAccount).where(BillingAccount.company_id == tenant.company_id))
+            assert billing is not None
+            billing.price_schedule = "legacy_2026"
+            for key in historical:
+                definition = BUSINESS_MODULES_BY_KEY[key]
+                module = db.scalar(select(Module).where(Module.code == key))
+                if module is None:
+                    module = Module(code=key, name=definition.display_name, description=definition.description)
+                    db.add(module)
+                    db.flush()
+                db.add(CompanyModule(
+                    company_id=tenant.company_id,
+                    module_id=module.id,
+                    activated_at=datetime.now(timezone.utc),
+                    status=CompanyModuleStatus.ACTIVE,
+                ))
+            db.flush()
+            for key in historical:
+                assert service.can_use_module(tenant, key)
         db.commit()
     return login
 

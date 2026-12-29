@@ -19,6 +19,8 @@ def generated_files():
             "monthlyCredits": offer.monthly_ai_credits,
             "storageQuotaBytes": offer.document_storage_bytes,
             "maxFileBytes": offer.max_document_bytes,
+            "logicalDatabaseBytes": offer.logical_database_bytes,
+            "maxImportBytes": offer.max_import_bytes,
             "sites": offer.locations,
         }
         for offer in OFFERS

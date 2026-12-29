@@ -7,7 +7,7 @@ import re
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from backend.app.config.settings import get_settings
 from backend.app.core.security import (
@@ -474,7 +474,11 @@ class AuthService:
             company_id = UUID(str(claims["tenant_id"]))
         except (KeyError, TypeError, ValueError) as exc:
             raise AuthenticationError("Session invalide ou expirée") from exc
-        auth_session = self._session.get(AuthSession, session_id)
+        auth_session = self._session.scalar(
+            select(AuthSession)
+            .options(joinedload(AuthSession.user))
+            .where(AuthSession.id == session_id)
+        )
         now = datetime.now(timezone.utc)
         if (
             auth_session is None

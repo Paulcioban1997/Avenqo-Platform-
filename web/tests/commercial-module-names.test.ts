@@ -7,13 +7,13 @@ import { commercialModuleCount, commercialPlanCopy } from "@/lib/commercial-plan
 
 describe("commercial catalog", () => {
   it("has exactly ten stable commercial keys and localized labels for all official locales", () => {
-    expect(COMMERCIAL_MODULE_KEYS).toHaveLength(13);
-    expect(new Set(COMMERCIAL_MODULE_KEYS).size).toBe(13);
+    expect(COMMERCIAL_MODULE_KEYS).toHaveLength(11);
+    expect(new Set(COMMERCIAL_MODULE_KEYS).size).toBe(11);
     expect(CANONICAL_LOCALES).toHaveLength(44);
     for (const { code } of CANONICAL_LOCALES) {
       const labels = COMMERCIAL_MODULE_KEYS.map(key => commercialModuleName(key, code));
       expect(labels.every(Boolean), code).toBe(true);
-      expect(new Set(labels).size, code).toBe(13);
+      expect(new Set(labels).size, code).toBe(11);
       expect(COMMERCIAL_MODULE_KEYS.map(key => localizeModuleName(key, code))).toEqual(labels);
     }
     expect(commercialModuleName("appointments", "fr")).toBeUndefined();
@@ -33,11 +33,11 @@ describe("commercial catalog", () => {
 
   it("distinguishes module caps and credits without a per-plan employee row", () => {
     const [base, pro, enterprise] = commercialPlanCopy("fr");
-    expect(base.moduleCount).toBe("2 modules sur 13");
+    expect(base.moduleCount).toBe("2 modules sur 11");
     expect(base.items).not.toContain("Utilisateurs illimités");
-    expect(pro.moduleCount).toBe("5 modules sur 13");
+    expect(pro.moduleCount).toBe("5 modules sur 11");
     expect(pro.items).not.toContain("Utilisateurs illimités");
-    expect(enterprise.moduleCount).toBe("11 modules sur 13");
+    expect(enterprise.moduleCount).toBe("11 modules sur 11");
     expect(enterprise.items).not.toContain("Utilisateurs illimités");
     expect(base.items.map(item => item.replace(/\s/g, " "))).toContain("Stockage total des documents par entreprise: 100 Go");
     expect(pro.items.map(item => item.replace(/\s/g, " "))).toContain("Stockage total des documents par entreprise: 300 Go");

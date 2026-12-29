@@ -2960,9 +2960,9 @@
    "icon": "⚖️",
    "category": "finance_legal",
    "recommended_modules": [
-    "legal",
-    "crm",
     "ocr",
+    "crm",
+    "accounting",
     "voice"
    ],
    "labels": {

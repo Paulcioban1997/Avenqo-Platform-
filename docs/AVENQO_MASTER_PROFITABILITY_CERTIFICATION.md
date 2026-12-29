@@ -36,7 +36,11 @@ Source: direct live calls via Avenqo provider adapters (budget capped ≤ $0.50 
 | Anthropic `claude-sonnet-5-6` | PASS (TTFT 1 632 ms) | PASS | PASS | $0.007138 | High analytical quality |
 | Google `gemini-3.5-flash-lite` | PASS (TTFT 1 827 ms) | PASS | PASS | $0.000645 | Strong economical default |
 | Google `gemini-3.8-flash` | PASS @ 800 tok (TTFT 3 136 ms) | PASS | PASS | $0.004132 | Hidden reasoning capped at 25% |
-| xAI `grok-4.3 / 4.7 / 4.20-0309-nr` | **BLOCKED (HTTP 402)** | — | — | — | Account credit exhausted on both Sandbox & Prod keys |
+| xAI `grok-4.3` | PASS (TTFT 9 851 ms) | PASS | PASS | $0.001371 | Live after xAI credits funded (2026-12-29) |
+| xAI `grok-4.7` | PASS (TTFT 12 255 ms) | PASS | PASS | $0.005914 | Live HTTP 200 on both Sandbox & Production |
+| xAI `grok-4.20-0309-non-reasoning` | PASS (**TTFT 882 ms**, 148.8 tok/s) | PASS | PASS | $0.001454 | Fast streaming variant verified |
+
+*Updated 2026-12-29 live re-benchmark (4/4 providers active, total spent **$0.0217 USD** ≈ **$0.0302 CAD**): note `claude-haiku-5-5` returned `PARTIAL` (empty stream on `stream_business`), while `claude-sonnet-5-6`, `gpt-5.4-mini`, `gpt-6.2-sol`, `gemini-3.5-flash-lite`, `gemini-3.8-flash`, `grok-4.3`, `grok-4.7` and `grok-4.20-0309-non-reasoning` all passed 100%. Hosted 500 MB streaming dataset import stress test has not yet been executed on Sandbox, so `CAPACITY_CERTIFIED` remains honestly `False`.*
 
 ---
 

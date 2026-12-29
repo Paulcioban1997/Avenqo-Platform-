@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { COMMERCIAL_PREVIEW, formatCommercialCapacity, DATA_IMPORT_MAX_FILE_BYTES, type BillingInterval } from "@/lib/commercial-preview";
+import { COMMERCIAL_PREVIEW, formatCommercialCapacity, type BillingInterval } from "@/lib/commercial-preview";
 import { commercialModuleCount } from "@/lib/commercial-plan-copy";
 import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
 
@@ -8,15 +8,16 @@ export function PlanComparison({ locale, interval, country = "CA", currency = "C
   const { base, professional, enterprise } = COMMERCIAL_PREVIEW;
   const num = (value: number) => new Intl.NumberFormat(locale).format(value);
   const size = (value: number) => formatCommercialCapacity(value, locale);
-  const importLimit = size(DATA_IMPORT_MAX_FILE_BYTES);
+  const dbLabel = locale.startsWith("fr") ? "Base de données logique" : locale.startsWith("ro") ? "Bază de date logică" : locale.startsWith("tr") ? "Mantıksal veritabanı" : "Logical database";
   const columns = ["Base", "Professional", "Enterprise"];
   const rows = [
-    [c.activeModules, commercialModuleCount(locale, base.modules), commercialModuleCount(locale, professional.modules), commercialModuleCount(locale, null)],
+    [c.activeModules, commercialModuleCount(locale, base.modules), commercialModuleCount(locale, professional.modules), commercialModuleCount(locale, enterprise.modules)],
     [c.monthlyCredits, num(base.monthlyCredits), num(professional.monthlyCredits), num(enterprise.monthlyCredits)],
     [c.sites, num(base.sites), num(professional.sites), num(enterprise.sites)],
     [c.totalStorage, size(base.storageQuotaBytes), size(professional.storageQuotaBytes), size(enterprise.storageQuotaBytes)],
     [c.maxFile, size(base.maxFileBytes), size(professional.maxFileBytes), size(enterprise.maxFileBytes)],
-    [c.dataImportFile, importLimit, importLimit, importLimit],
+    [dbLabel, size(base.logicalDatabaseBytes), size(professional.logicalDatabaseBytes), size(enterprise.logicalDatabaseBytes)],
+    [c.dataImportFile, size(base.maxImportBytes), size(professional.maxImportBytes), size(enterprise.maxImportBytes)],
     [c.workspace, c.included, c.included, c.included],
     [c.assistant, c.included, c.included, c.included],
     [c.privacy, c.included, c.included, c.included],
