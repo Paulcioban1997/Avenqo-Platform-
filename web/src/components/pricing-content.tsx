@@ -7,7 +7,7 @@ import { Header } from "@/components/header";
 import { SiteFooter } from "@/components/site-footer";
 import { publicCommercialCopy } from "@/lib/i18n/public-commercial-copy";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { COMMERCIAL_PREVIEW, formatBillingCad, type BillingInterval } from "@/lib/commercial-preview";
+import { COMMERCIAL_PREVIEW, formatBillingCad, formatCommercialCapacity, type BillingInterval } from "@/lib/commercial-preview";
 import { CommercialBillingPeriod } from "@/components/commercial-billing-period";
 import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
 import { commercialPlanCopy } from "@/lib/commercial-plan-copy";
@@ -36,6 +36,12 @@ export function PricingContent() {
   const [interval, setInterval] = useState<BillingInterval>("month");
   const annual = interval === "year";
   const billing = commercialBillingCopy(locale);
+  const packPrices = COMMERCIAL_PREVIEW.creditPacks.map(pack => formatBillingCad(pack.priceCad, locale));
+  const legacyNotice = billing.legacyNotice
+    .replace("{base}", formatCommercialCapacity(COMMERCIAL_PREVIEW.base.storageQuotaBytes, locale))
+    .replace("{pro}", formatCommercialCapacity(COMMERCIAL_PREVIEW.professional.storageQuotaBytes, locale))
+    .replace("{enterprise}", formatCommercialCapacity(COMMERCIAL_PREVIEW.enterprise.storageQuotaBytes, locale));
+  const packTerms = billing.packTerms.replace("{starter}", packPrices[0]).replace("{growth}", packPrices[1]).replace("{scale}", packPrices[2]);
 
   const plans = useMemo(() => {
     const copy = commercialPlanCopy(locale);
@@ -181,42 +187,36 @@ export function PricingContent() {
           </div>
           <PlanComparison locale={locale} interval={interval} country={country.code} currency={country.currency} canSignup={available} />
           <p style={{ marginTop: 16, fontSize: 13, color: "var(--muted)", textAlign: "center" }}>
-            {isFr
-              ? "Les abonnements déjà actifs conservent leur tarif acquis. Stockage privé S3 : 100 Go (Base), 300 Go (Pro), 1 To (Enterprise)."
-              : isTr ? "Mevcut aboneliklerin kazanılmış fiyatları korunur. Özel S3 depolaması: 100 GB (Base), 300 GB (Professional), 1 TB (Enterprise)." : isRo ? "Abonamentele active își păstrează tariful dobândit. Stocare privată S3: 100 GB (Base), 300 GB (Pro), 1 TB (Enterprise)." : "Existing active subscriptions keep their acquired price. Private S3 storage: 100 GB (Base), 300 GB (Pro), 1 TB (Enterprise)."}
+            {legacyNotice}
           </p>
         </div>
       </section>
 
       {country.code === "CA" && <section className="section" style={{ paddingTop: 0, paddingBottom: 48 }}>
         <div className="page-shell" style={{ textAlign: "center" }}>
-          <h2 style={{ fontSize: 28, marginBottom: 8 }}>{isFr ? "Packs de crédits IA" : isTr ? "Yapay zekâ kredi paketleri" : isRo ? "Pachete de credite IA" : "AI credit packs"}</h2>
+          <h2 style={{ fontSize: 28, marginBottom: 8 }}>{billing.packHeading}</h2>
           <p style={{ color: "var(--muted)", marginBottom: 20 }}>
-            {isFr ? "Starter 19,99 $, Growth 69,99 $, Scale 129,99 $. CAD avant taxes. Les packs ne reçoivent pas la remise annuelle." : isTr ? "Starter 19,99 CAD, Growth 69,99 CAD, Scale 129,99 CAD. Vergiler hariç. Paketler yıllık indirime dahil değildir." : isRo ? "Starter 19,99 CAD, Growth 69,99 CAD, Scale 129,99 CAD. Înainte de taxe. Pachetele nu beneficiază de reducerea anuală." : "Starter 19.99, Growth 69.99, Scale 129.99. CAD before tax. Packs do not receive the yearly discount."}
+            {packTerms}
           </p>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 }}>
-            {[
-              ["Starter", "credits_6500", "6 500", "19,99 $"],
-              ["Growth", "credits_25000", "25 000", "69,99 $"],
-              ["Scale", "credits_65000", "65 000", "129,99 $"],
-            ].map(([name, code, credits, price]) => (
+            {COMMERCIAL_PREVIEW.creditPacks.map(({ name, code, credits, priceCad }) => (
               <article key={code} className="price-card">
                 <span>{name}</span>
-                <h3>{credits} {isFr ? "crédits" : isTr ? "kredi" : isRo ? "credite" : "credits"}</h3>
-                <p style={{ fontSize: 24, fontWeight: 800 }}>{price}</p>
+                <h3>{billing.packCredits.replace("{n}", new Intl.NumberFormat(locale).format(credits))}</h3>
+                <p style={{ fontSize: 24, fontWeight: 800 }}>{formatBillingCad(priceCad, locale)}</p>
                 <Link
-                  href={`/signup?${new URLSearchParams({ interval, lang: locale, currency: "CAD", pack: code }).toString()}`}
+                  href={`/signup?${new URLSearchParams({ interval, lang: locale, country: "CA", currency: "CAD", pack: code }).toString()}`}
                   className="button button-primary"
-                  onClick={() => writeSignupIntent({ plan: null, interval, currency: "CAD", lang: locale, pack: code })}
+                  onClick={() => writeSignupIntent({ plan: null, interval, currency: "CAD", country: "CA", lang: locale, pack: code })}
                   style={{ display: "flex", justifyContent: "center", marginTop: 12 }}
                 >
-                  {isFr ? "Choisir ce pack" : isTr ? "Bu paketi seç" : isRo ? "Alege acest pachet" : "Choose this pack"}
+                  {billing.choosePack}
                 </Link>
               </article>
             ))}
           </div>
           <p style={{ marginTop: 18 }}>
-            <Link className="trust-text-link" href="/billing/customize">{isFr ? "Personnaliser mon abonnement" : isTr ? "Aboneliğimi özelleştir" : isRo ? "Personalizează abonamentul meu" : "Customize my subscription"}</Link>
+            <Link className="trust-text-link" href="/billing/customize">{billing.customizeSubscription}</Link>
           </p>
         </div>
       </section>}
@@ -225,7 +225,7 @@ export function PricingContent() {
         <div className="page-shell faq-grid">
           <div>
             <span className="section-kicker">FAQ</span>
-            <h2>{isFr ? "Questions commerciales" : isTr ? "Abonelik hakkında sorular" : isRo ? "Întrebări comerciale" : "Commercial questions"}</h2>
+            <h2>{billing.faqTitle}</h2>
           </div>
           <div className="faq-list">
             {faqs.map(([question, answer]) => (

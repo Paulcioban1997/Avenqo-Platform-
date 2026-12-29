@@ -21,6 +21,13 @@ const copy = {
     "chooseSubtitle": "Au choix selon votre activité",
     "allSubtitle": "Accès à l’ensemble du catalogue AVENQO",
     "unlimitedUsers": "Utilisateurs illimités",
+    "legacyNotice": "Les abonnements actifs conservent leur tarif acquis. Stockage privé S3 : {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "Packs de crédits IA",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Prix avant taxes. Aucune remise annuelle sur les packs.",
+    "packCredits": "{n} crédits IA",
+    "choosePack": "Choisir ce pack",
+    "customizeSubscription": "Personnaliser mon abonnement",
+    "faqTitle": "Questions commerciales",
     "benefits": [
       [
         "Tableau de bord personnalisé",
@@ -91,6 +98,13 @@ const copy = {
     "chooseSubtitle": "Choose according to your business",
     "allSubtitle": "Access to the entire AVENQO catalog",
     "unlimitedUsers": "Unlimited users",
+    "legacyNotice": "Existing active subscriptions retain their acquired price. Private S3 storage: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "AI credit packs",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Prices before tax. Packs receive no annual discount.",
+    "packCredits": "{n} AI credits",
+    "choosePack": "Choose this pack",
+    "customizeSubscription": "Customize my subscription",
+    "faqTitle": "Commercial questions",
     "benefits": [
       [
         "Personalized dashboard",
@@ -161,6 +175,13 @@ const copy = {
     "chooseSubtitle": "Elige según tu actividad",
     "allSubtitle": "Acceso a todo el catálogo de AVENQO",
     "unlimitedUsers": "Usuarios ilimitados",
+    "legacyNotice": "Las suscripciones activas conservan su precio adquirido. Almacenamiento privado S3: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "Paquetes de créditos de IA",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Precios antes de impuestos. Los paquetes no tienen descuento anual.",
+    "packCredits": "{n} créditos de IA",
+    "choosePack": "Elegir este paquete",
+    "customizeSubscription": "Personalizar mi suscripción",
+    "faqTitle": "Preguntas comerciales",
     "benefits": [
       [
         "Panel personalizado",
@@ -228,6 +249,13 @@ const copy = {
     "chooseSubtitle": "Escolha conforme sua atividade",
     "allSubtitle": "Acesso a todo o catálogo AVENQO",
     "unlimitedUsers": "Usuários ilimitados",
+    "legacyNotice": "As assinaturas ativas mantêm o preço adquirido. Armazenamento privado S3: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "Pacotes de créditos de IA",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Preços antes dos impostos. Os pacotes não têm desconto anual.",
+    "packCredits": "{n} créditos de IA",
+    "choosePack": "Escolher este pacote",
+    "customizeSubscription": "Personalizar minha assinatura",
+    "faqTitle": "Perguntas comerciais",
     "benefits": [
       [
         "Painel personalizado",
@@ -295,6 +323,13 @@ const copy = {
     "chooseSubtitle": "Alege în funcție de activitate",
     "allSubtitle": "Acces la întregul catalog AVENQO",
     "unlimitedUsers": "Utilizatori nelimitați",
+    "legacyNotice": "Abonamentele active își păstrează tariful dobândit. Stocare privată S3: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "Pachete de credite IA",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Prețuri înainte de taxe. Pachetele nu beneficiază de reducerea anuală.",
+    "packCredits": "{n} credite IA",
+    "choosePack": "Alege acest pachet",
+    "customizeSubscription": "Personalizează abonamentul meu",
+    "faqTitle": "Întrebări comerciale",
     "benefits": [
       [
         "Tablou de bord personalizat",
@@ -362,6 +397,13 @@ const copy = {
     "chooseSubtitle": "Passend zu Ihrer Tätigkeit auswählen",
     "allSubtitle": "Zugang zum gesamten AVENQO-Katalog",
     "unlimitedUsers": "Unbegrenzte Nutzer",
+    "legacyNotice": "Bestehende aktive Abonnements behalten ihren bisherigen Preis. Privater S3-Speicher: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "KI-Guthabenpakete",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Preise vor Steuern. Für Pakete gilt kein Jahresrabatt.",
+    "packCredits": "{n} KI-Guthabenpunkte",
+    "choosePack": "Dieses Paket wählen",
+    "customizeSubscription": "Mein Abonnement anpassen",
+    "faqTitle": "Fragen zu den Tarifen",
     "benefits": [
       [
         "Personalisiertes Dashboard",
@@ -429,6 +471,13 @@ const copy = {
     "chooseSubtitle": "Scegli in base alla tua attività",
     "allSubtitle": "Accesso all’intero catalogo AVENQO",
     "unlimitedUsers": "Utenti illimitati",
+    "legacyNotice": "Gli abbonamenti attivi mantengono il prezzo acquisito. Archiviazione privata S3: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "Pacchetti di crediti IA",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Prezzi al netto delle imposte. Nessuno sconto annuale sui pacchetti.",
+    "packCredits": "{n} crediti IA",
+    "choosePack": "Scegli questo pacchetto",
+    "customizeSubscription": "Personalizza il mio abbonamento",
+    "faqTitle": "Domande commerciali",
     "benefits": [
       [
         "Dashboard personalizzata",
@@ -496,6 +545,13 @@ const copy = {
     "chooseSubtitle": "Kies op basis van je activiteiten",
     "allSubtitle": "Toegang tot de volledige AVENQO-catalogus",
     "unlimitedUsers": "Onbeperkt aantal gebruikers",
+    "legacyNotice": "Actieve abonnementen behouden hun verworven prijs. Privéopslag S3: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "AI-tegoedpakketten",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Prijzen vóór belasting. Geen jaarlijkse korting op pakketten.",
+    "packCredits": "{n} AI-tegoedpunten",
+    "choosePack": "Kies dit pakket",
+    "customizeSubscription": "Mijn abonnement aanpassen",
+    "faqTitle": "Vragen over abonnementen",
     "benefits": [
       [
         "Gepersonaliseerd dashboard",
@@ -563,6 +619,13 @@ const copy = {
     "chooseSubtitle": "Wybierz zgodnie z działalnością",
     "allSubtitle": "Dostęp do całego katalogu AVENQO",
     "unlimitedUsers": "Nieograniczona liczba użytkowników",
+    "legacyNotice": "Aktywne subskrypcje zachowują dotychczasową cenę. Prywatna przestrzeń S3: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "Pakiety kredytów AI",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Ceny przed opodatkowaniem. Pakiety nie podlegają rabatowi rocznemu.",
+    "packCredits": "{n} kredytów AI",
+    "choosePack": "Wybierz ten pakiet",
+    "customizeSubscription": "Dostosuj moją subskrypcję",
+    "faqTitle": "Pytania handlowe",
     "benefits": [
       [
         "Spersonalizowany pulpit",
@@ -630,6 +693,13 @@ const copy = {
     "chooseSubtitle": "Выберите по виду деятельности",
     "allSubtitle": "Доступ ко всему каталогу AVENQO",
     "unlimitedUsers": "Неограниченное число пользователей",
+    "legacyNotice": "Действующие подписки сохраняют ранее установленную цену. Частное хранилище S3: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "Пакеты кредитов ИИ",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Цены без налогов. Годовая скидка на пакеты не распространяется.",
+    "packCredits": "{n} кредитов ИИ",
+    "choosePack": "Выбрать пакет",
+    "customizeSubscription": "Настроить подписку",
+    "faqTitle": "Вопросы о тарифах",
     "benefits": [
       [
         "Персональная панель",
@@ -697,6 +767,13 @@ const copy = {
     "chooseSubtitle": "Оберіть за видом діяльності",
     "allSubtitle": "Доступ до всього каталогу AVENQO",
     "unlimitedUsers": "Необмежена кількість користувачів",
+    "legacyNotice": "Активні підписки зберігають раніше встановлену ціну. Приватне сховище S3: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "Пакети кредитів ШІ",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Ціни без податків. Річна знижка на пакети не поширюється.",
+    "packCredits": "{n} кредитів ШІ",
+    "choosePack": "Вибрати пакет",
+    "customizeSubscription": "Налаштувати мою підписку",
+    "faqTitle": "Комерційні запитання",
     "benefits": [
       [
         "Персональна панель",
@@ -764,6 +841,13 @@ const copy = {
     "chooseSubtitle": "Επιλέξτε ανάλογα με τη δραστηριότητά σας",
     "allSubtitle": "Πρόσβαση σε όλο τον κατάλογο AVENQO",
     "unlimitedUsers": "Απεριόριστοι χρήστες",
+    "legacyNotice": "Οι ενεργές συνδρομές διατηρούν την κατοχυρωμένη τιμή τους. Ιδιωτικός χώρος S3: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "Πακέτα πιστώσεων ΤΝ",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Τιμές προ φόρων. Δεν ισχύει ετήσια έκπτωση για τα πακέτα.",
+    "packCredits": "{n} πιστώσεις ΤΝ",
+    "choosePack": "Επιλέξτε αυτό το πακέτο",
+    "customizeSubscription": "Προσαρμόστε τη συνδρομή μου",
+    "faqTitle": "Εμπορικές ερωτήσεις",
     "benefits": [
       [
         "Εξατομικευμένος πίνακας ελέγχου",
@@ -831,6 +915,13 @@ const copy = {
     "chooseSubtitle": "Välj enligt din verksamhet",
     "allSubtitle": "Tillgång till hela AVENQO-katalogen",
     "unlimitedUsers": "Obegränsat antal användare",
+    "legacyNotice": "Aktiva abonnemang behåller sitt tidigare pris. Privat S3-lagring: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "AI-kreditpaket",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Priser före skatt. Ingen årsrabatt på paketen.",
+    "packCredits": "{n} AI-krediter",
+    "choosePack": "Välj detta paket",
+    "customizeSubscription": "Anpassa mitt abonnemang",
+    "faqTitle": "Frågor om abonnemang",
     "benefits": [
       [
         "Personlig instrumentpanel",
@@ -898,6 +989,13 @@ const copy = {
     "chooseSubtitle": "Faaliyetinize göre seçin",
     "allSubtitle": "Tüm AVENQO kataloğuna erişim",
     "unlimitedUsers": "Sınırsız kullanıcı",
+    "legacyNotice": "Etkin aboneliklerin kazanılmış fiyatları korunur. Özel S3 depolaması: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "Yapay zekâ kredi paketleri",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Vergiler hariç fiyatlar. Paketlerde yıllık indirim yoktur.",
+    "packCredits": "{n} yapay zekâ kredisi",
+    "choosePack": "Bu paketi seç",
+    "customizeSubscription": "Aboneliğimi özelleştir",
+    "faqTitle": "Abonelik hakkında sorular",
     "benefits": [
       [
         "Kişiselleştirilmiş gösterge paneli",
@@ -965,6 +1063,13 @@ const copy = {
     "chooseSubtitle": "Vyberte podle své činnosti",
     "allSubtitle": "Přístup k celému katalogu AVENQO",
     "unlimitedUsers": "Neomezený počet uživatelů",
+    "legacyNotice": "Aktivní předplatná si ponechávají dosavadní cenu. Soukromé úložiště S3: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "Balíčky kreditů AI",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Ceny bez daně. Na balíčky se nevztahuje roční sleva.",
+    "packCredits": "{n} kreditů AI",
+    "choosePack": "Vybrat tento balíček",
+    "customizeSubscription": "Přizpůsobit předplatné",
+    "faqTitle": "Otázky k tarifům",
     "benefits": [
       [
         "Personalizovaný přehled",
@@ -1032,6 +1137,13 @@ const copy = {
     "chooseSubtitle": "აირჩიეთ საქმიანობის მიხედვით",
     "allSubtitle": "AVENQO-ს სრული კატალოგის წვდომა",
     "unlimitedUsers": "მომხმარებელთა შეუზღუდავი რაოდენობა",
+    "legacyNotice": "აქტიური გამოწერები ინარჩუნებს უკვე დადგენილ ფასს. კერძო S3 საცავი: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "AI კრედიტების პაკეტები",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). ფასები გადასახადებამდე. პაკეტებზე წლიური ფასდაკლება არ ვრცელდება.",
+    "packCredits": "{n} AI კრედიტი",
+    "choosePack": "ამ პაკეტის არჩევა",
+    "customizeSubscription": "ჩემი გამოწერის მორგება",
+    "faqTitle": "კომერციული კითხვები",
     "benefits": [
       [
         "პერსონალიზებული მართვის პანელი",
@@ -1099,6 +1211,13 @@ const copy = {
     "chooseSubtitle": "Ընտրեք ըստ գործունեության",
     "allSubtitle": "Մուտք AVENQO-ի ամբողջ կատալոգին",
     "unlimitedUsers": "Անսահմանափակ թվով օգտատերեր",
+    "legacyNotice": "Գործող բաժանորդագրությունները պահպանում են նախկինում սահմանված գինը։ Մասնավոր S3 պահեստ՝ {base} (Base), {pro} (Professional), {enterprise} (Enterprise)։",
+    "packHeading": "ԱԲ կրեդիտների փաթեթներ",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale)։ Գները՝ մինչև հարկերը։ Փաթեթների համար տարեկան զեղչ չի գործում։",
+    "packCredits": "{n} ԱԲ կրեդիտ",
+    "choosePack": "Ընտրել այս փաթեթը",
+    "customizeSubscription": "Հարմարեցնել իմ բաժանորդագրությունը",
+    "faqTitle": "Առևտրային հարցեր",
     "benefits": [
       [
         "Անհատականացված վահանակ",
@@ -1166,6 +1285,13 @@ const copy = {
     "chooseSubtitle": "اختر حسب نشاطك",
     "allSubtitle": "الوصول إلى كامل كتالوج AVENQO",
     "unlimitedUsers": "عدد غير محدود من المستخدمين",
+    "legacyNotice": "تحتفظ الاشتراكات النشطة بأسعارها السابقة. تخزين S3 خاص: {base} (Base)، {pro} (Professional)، {enterprise} (Enterprise).",
+    "packHeading": "حزم أرصدة الذكاء الاصطناعي",
+    "packTerms": "{starter} (Starter)، {growth} (Growth)، {scale} (Scale). الأسعار قبل الضرائب. لا يسري الخصم السنوي على الحزم.",
+    "packCredits": "{n} رصيد ذكاء اصطناعي",
+    "choosePack": "اختر هذه الحزمة",
+    "customizeSubscription": "تخصيص اشتراكي",
+    "faqTitle": "أسئلة حول الاشتراكات",
     "benefits": [
       [
         "لوحة معلومات مخصصة",
@@ -1233,6 +1359,13 @@ const copy = {
     "chooseSubtitle": "בחרו לפי הפעילות שלכם",
     "allSubtitle": "גישה לכל קטלוג AVENQO",
     "unlimitedUsers": "מספר משתמשים ללא הגבלה",
+    "legacyNotice": "מנויים פעילים שומרים על המחיר הקיים שלהם. אחסון S3 פרטי: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "חבילות קרדיטים לבינה מלאכותית",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). המחירים לפני מס. אין הנחה שנתית על החבילות.",
+    "packCredits": "{n} קרדיטים לבינה מלאכותית",
+    "choosePack": "בחירת חבילה זו",
+    "customizeSubscription": "התאמה אישית של המנוי שלי",
+    "faqTitle": "שאלות על מנויים",
     "benefits": [
       [
         "לוח מחוונים מותאם אישית",
@@ -1300,6 +1433,13 @@ const copy = {
     "chooseSubtitle": "متناسب با فعالیت خود انتخاب کنید",
     "allSubtitle": "دسترسی به تمام کاتالوگ AVENQO",
     "unlimitedUsers": "تعداد نامحدود کاربران",
+    "legacyNotice": "اشتراک‌های فعال قیمت قبلی خود را حفظ می‌کنند. فضای ذخیره‌سازی خصوصی S3: {base} (Base)، {pro} (Professional)، {enterprise} (Enterprise).",
+    "packHeading": "بسته‌های اعتبار هوش مصنوعی",
+    "packTerms": "{starter} (Starter)، {growth} (Growth)، {scale} (Scale). قیمت‌ها پیش از مالیات. تخفیف سالانه شامل بسته‌ها نیست.",
+    "packCredits": "{n} اعتبار هوش مصنوعی",
+    "choosePack": "انتخاب این بسته",
+    "customizeSubscription": "سفارشی‌سازی اشتراک من",
+    "faqTitle": "پرسش‌های تجاری",
     "benefits": [
       [
         "داشبورد شخصی‌سازی‌شده",
@@ -1367,6 +1507,13 @@ const copy = {
     "chooseSubtitle": "Chagua kulingana na shughuli yako",
     "allSubtitle": "Ufikiaji wa katalogi yote ya AVENQO",
     "unlimitedUsers": "Watumiaji bila kikomo",
+    "legacyNotice": "Usajili unaotumika unaendelea na bei yake ya awali. Hifadhi binafsi ya S3: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "Vifurushi vya salio la AI",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Bei kabla ya kodi. Hakuna punguzo la mwaka kwa vifurushi.",
+    "packCredits": "Salio {n} la AI",
+    "choosePack": "Chagua kifurushi hiki",
+    "customizeSubscription": "Badilisha usajili wangu",
+    "faqTitle": "Maswali kuhusu usajili",
     "benefits": [
       [
         "Dashibodi iliyobinafsishwa",
@@ -1434,6 +1581,13 @@ const copy = {
     "chooseSubtitle": "እንደ ሥራዎ ይምረጡ",
     "allSubtitle": "የAVENQO ሙሉ ካታሎግ መዳረሻ",
     "unlimitedUsers": "ያልተገደበ የተጠቃሚዎች ብዛት",
+    "legacyNotice": "ንቁ የደንበኝነት ምዝገባዎች ነባር ዋጋቸውን ይይዛሉ። የግል S3 ማከማቻ፦ {base} (Base), {pro} (Professional), {enterprise} (Enterprise)።",
+    "packHeading": "የAI ክሬዲት ጥቅሎች",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale)። ዋጋዎች ከግብር በፊት ናቸው። ጥቅሎቹ የዓመት ቅናሽ አያገኙም።",
+    "packCredits": "{n} የAI ክሬዲቶች",
+    "choosePack": "ይህን ጥቅል ይምረጡ",
+    "customizeSubscription": "ምዝገባዬን አብጅ",
+    "faqTitle": "የንግድ ጥያቄዎች",
     "benefits": [
       [
         "የግል ዳሽቦርድ",
@@ -1501,6 +1655,13 @@ const copy = {
     "chooseSubtitle": "Kies volgens jou bedrywigheid",
     "allSubtitle": "Toegang tot die hele AVENQO-katalogus",
     "unlimitedUsers": "Onbeperkte gebruikers",
+    "legacyNotice": "Aktiewe intekeninge behou hul bestaande prys. Privaat S3-berging: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "KI-kredietpakkette",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Pryse voor belasting. Geen jaarlikse afslag op pakkette nie.",
+    "packCredits": "{n} KI-krediete",
+    "choosePack": "Kies hierdie pakket",
+    "customizeSubscription": "Pas my intekening aan",
+    "faqTitle": "Vrae oor intekeninge",
     "benefits": [
       [
         "Gepersonaliseerde paneelbord",
@@ -1568,6 +1729,13 @@ const copy = {
     "chooseSubtitle": "Zaɓi bisa irin aikinka",
     "allSubtitle": "Samun dukkan kundin AVENQO",
     "unlimitedUsers": "Masu amfani ba tare da iyaka ba",
+    "legacyNotice": "Rajistar da ke aiki tana riƙe da farashinta na baya. Ma'ajiyar S3 ta sirri: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "Fakiti na kiredit na AI",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Farashi kafin haraji. Babu rangwamen shekara ga fakiti.",
+    "packCredits": "Kiredit AI {n}",
+    "choosePack": "Zaɓi wannan fakiti",
+    "customizeSubscription": "Keɓance rajistata",
+    "faqTitle": "Tambayoyin kasuwanci",
     "benefits": [
       [
         "Allon sarrafawa na musamman",
@@ -1624,7 +1792,7 @@ const copy = {
     "quote": "索取报价",
     "choose": "选择",
     "trial": "开始免费试用",
-    "beforeTax": "加元（税前）",
+    "beforeTax": "CAD（税前）",
     "modules": "{total} 个模块中任选 {n} 个",
     "seats": "包含 {n} 位用户",
     "credits": "每月 {n} 个 AI 积分",
@@ -1635,6 +1803,13 @@ const copy = {
     "chooseSubtitle": "按您的业务选择",
     "allSubtitle": "访问 AVENQO 全部模块目录",
     "unlimitedUsers": "用户数量不限",
+    "legacyNotice": "现有有效订阅保留原有价格。私有 S3 存储：{base}（Base）、{pro}（Professional）、{enterprise}（Enterprise）。",
+    "packHeading": "AI 积分包",
+    "packTerms": "{starter}（Starter）、{growth}（Growth）、{scale}（Scale）。价格不含税。积分包不享受年度折扣。",
+    "packCredits": "{n} 个 AI 积分",
+    "choosePack": "选择此积分包",
+    "customizeSubscription": "自定义我的订阅",
+    "faqTitle": "商业常见问题",
     "benefits": [
       [
         "个性化仪表盘",
@@ -1702,6 +1877,13 @@ const copy = {
     "chooseSubtitle": "業務に合わせて選択",
     "allSubtitle": "AVENQOの全カタログにアクセス",
     "unlimitedUsers": "ユーザー数無制限",
+    "legacyNotice": "有効な既存契約には従来の料金が適用されます。専用 S3 ストレージ：{base}（Base）、{pro}（Professional）、{enterprise}（Enterprise）。",
+    "packHeading": "AI クレジットパック",
+    "packTerms": "{starter}（Starter）、{growth}（Growth）、{scale}（Scale）。税抜価格です。パックに年額割引は適用されません。",
+    "packCredits": "AI クレジット {n}",
+    "choosePack": "このパックを選択",
+    "customizeSubscription": "契約内容をカスタマイズ",
+    "faqTitle": "契約に関する質問",
     "benefits": [
       [
         "パーソナライズされたダッシュボード",
@@ -1769,6 +1951,13 @@ const copy = {
     "chooseSubtitle": "업무에 맞게 선택",
     "allSubtitle": "AVENQO 전체 카탈로그 이용",
     "unlimitedUsers": "사용자 수 무제한",
+    "legacyNotice": "기존 활성 구독은 기존 가격을 유지합니다. 비공개 S3 저장 공간: {base}(Base), {pro}(Professional), {enterprise}(Enterprise).",
+    "packHeading": "AI 크레딧 패키지",
+    "packTerms": "{starter}(Starter), {growth}(Growth), {scale}(Scale). 세전 가격입니다. 패키지에는 연간 할인이 적용되지 않습니다.",
+    "packCredits": "AI 크레딧 {n}개",
+    "choosePack": "이 패키지 선택",
+    "customizeSubscription": "내 구독 맞춤 설정",
+    "faqTitle": "구독 관련 질문",
     "benefits": [
       [
         "맞춤형 대시보드",
@@ -1836,6 +2025,13 @@ const copy = {
     "chooseSubtitle": "अपने व्यवसाय के अनुसार चुनें",
     "allSubtitle": "पूरे AVENQO कैटलॉग तक पहुँच",
     "unlimitedUsers": "असीमित उपयोगकर्ता",
+    "legacyNotice": "सक्रिय सदस्यताओं का पहले से तय मूल्य बना रहता है। निजी S3 संग्रहण: {base} (Base), {pro} (Professional), {enterprise} (Enterprise)।",
+    "packHeading": "AI क्रेडिट पैक",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale)। कर से पहले की कीमतें। पैक पर वार्षिक छूट नहीं है।",
+    "packCredits": "{n} AI क्रेडिट",
+    "choosePack": "यह पैक चुनें",
+    "customizeSubscription": "मेरी सदस्यता अनुकूलित करें",
+    "faqTitle": "सदस्यता संबंधी प्रश्न",
     "benefits": [
       [
         "व्यक्तिगत डैशबोर्ड",
@@ -1903,6 +2099,13 @@ const copy = {
     "chooseSubtitle": "আপনার কাজ অনুযায়ী বেছে নিন",
     "allSubtitle": "AVENQO-এর সম্পূর্ণ ক্যাটালগে প্রবেশাধিকার",
     "unlimitedUsers": "সীমাহীন ব্যবহারকারী",
+    "legacyNotice": "সক্রিয় সাবস্ক্রিপশনগুলোর আগের মূল্য বহাল থাকে। ব্যক্তিগত S3 স্টোরেজ: {base} (Base), {pro} (Professional), {enterprise} (Enterprise)।",
+    "packHeading": "AI ক্রেডিট প্যাক",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale)। করের আগের মূল্য। প্যাকগুলোতে বার্ষিক ছাড় নেই।",
+    "packCredits": "{n} AI ক্রেডিট",
+    "choosePack": "এই প্যাক বেছে নিন",
+    "customizeSubscription": "আমার সাবস্ক্রিপশন কাস্টমাইজ করুন",
+    "faqTitle": "সাবস্ক্রিপশন সম্পর্কিত প্রশ্ন",
     "benefits": [
       [
         "ব্যক্তিগত ড্যাশবোর্ড",
@@ -1970,6 +2173,13 @@ const copy = {
     "chooseSubtitle": "اپنے کام کے مطابق منتخب کریں",
     "allSubtitle": "AVENQO کے مکمل کیٹلاگ تک رسائی",
     "unlimitedUsers": "لامحدود صارفین",
+    "legacyNotice": "فعال سبسکرپشنز اپنی سابقہ قیمت برقرار رکھتی ہیں۔ نجی S3 اسٹوریج: {base} (Base)، {pro} (Professional)، {enterprise} (Enterprise)۔",
+    "packHeading": "AI کریڈٹ پیک",
+    "packTerms": "{starter} (Starter)، {growth} (Growth)، {scale} (Scale)۔ ٹیکس سے پہلے کی قیمتیں۔ پیک پر سالانہ رعایت نہیں ہے۔",
+    "packCredits": "{n} AI کریڈٹس",
+    "choosePack": "یہ پیک منتخب کریں",
+    "customizeSubscription": "میری سبسکرپشن حسبِ ضرورت بنائیں",
+    "faqTitle": "سبسکرپشن سے متعلق سوالات",
     "benefits": [
       [
         "ذاتی ڈیش بورڈ",
@@ -2037,6 +2247,13 @@ const copy = {
     "chooseSubtitle": "உங்கள் தொழிலுக்கு ஏற்ப தேர்வு செய்யுங்கள்",
     "allSubtitle": "AVENQO முழு பட்டியலுக்கும் அணுகல்",
     "unlimitedUsers": "வரம்பற்ற பயனர்கள்",
+    "legacyNotice": "செயலில் உள்ள சந்தாக்கள் ஏற்கெனவே பெற்ற விலையைத் தக்கவைத்துக் கொள்ளும். தனியார் S3 சேமிப்பு: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "AI கிரெடிட் தொகுப்புகள்",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). வரிக்கு முந்தைய விலைகள். தொகுப்புகளுக்கு வருடாந்திர தள்ளுபடி இல்லை.",
+    "packCredits": "{n} AI கிரெடிட்கள்",
+    "choosePack": "இந்தத் தொகுப்பைத் தேர்ந்தெடு",
+    "customizeSubscription": "எனது சந்தாவைத் தனிப்பயனாக்கு",
+    "faqTitle": "சந்தா தொடர்பான கேள்விகள்",
     "benefits": [
       [
         "தனிப்பயன் டாஷ்போர்டு",
@@ -2104,6 +2321,13 @@ const copy = {
     "chooseSubtitle": "ਆਪਣੇ ਕੰਮ ਮੁਤਾਬਕ ਚੁਣੋ",
     "allSubtitle": "ਪੂਰੇ AVENQO ਕੈਟਾਲਾਗ ਤੱਕ ਪਹੁੰਚ",
     "unlimitedUsers": "ਅਸੀਮਤ ਵਰਤੋਂਕਾਰ",
+    "legacyNotice": "ਸਰਗਰਮ ਸਬਸਕ੍ਰਿਪਸ਼ਨਾਂ ਦੀ ਪਹਿਲਾਂ ਤੈਅ ਕੀਮਤ ਬਰਕਰਾਰ ਰਹਿੰਦੀ ਹੈ। ਨਿੱਜੀ S3 ਸਟੋਰੇਜ: {base} (Base), {pro} (Professional), {enterprise} (Enterprise)।",
+    "packHeading": "AI ਕ੍ਰੈਡਿਟ ਪੈਕ",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale)। ਟੈਕਸ ਤੋਂ ਪਹਿਲਾਂ ਦੀਆਂ ਕੀਮਤਾਂ। ਪੈਕਾਂ 'ਤੇ ਸਾਲਾਨਾ ਛੋਟ ਨਹੀਂ ਹੈ।",
+    "packCredits": "{n} AI ਕ੍ਰੈਡਿਟ",
+    "choosePack": "ਇਹ ਪੈਕ ਚੁਣੋ",
+    "customizeSubscription": "ਮੇਰੀ ਸਬਸਕ੍ਰਿਪਸ਼ਨ ਅਨੁਕੂਲ ਬਣਾਓ",
+    "faqTitle": "ਸਬਸਕ੍ਰਿਪਸ਼ਨ ਬਾਰੇ ਸਵਾਲ",
     "benefits": [
       [
         "ਨਿੱਜੀ ਡੈਸ਼ਬੋਰਡ",
@@ -2171,6 +2395,13 @@ const copy = {
     "chooseSubtitle": "आफ्नो व्यवसायअनुसार छान्नुहोस्",
     "allSubtitle": "सम्पूर्ण AVENQO क्याटलगमा पहुँच",
     "unlimitedUsers": "असीमित प्रयोगकर्ता",
+    "legacyNotice": "सक्रिय सदस्यताहरूले पहिले तय भएको मूल्य कायम राख्छन्। निजी S3 भण्डारण: {base} (Base), {pro} (Professional), {enterprise} (Enterprise)।",
+    "packHeading": "AI क्रेडिट प्याक",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale)। कर अघिका मूल्यहरू। प्याकमा वार्षिक छुट लागू हुँदैन।",
+    "packCredits": "{n} AI क्रेडिट",
+    "choosePack": "यो प्याक छान्नुहोस्",
+    "customizeSubscription": "मेरो सदस्यता अनुकूलित गर्नुहोस्",
+    "faqTitle": "सदस्यता सम्बन्धी प्रश्नहरू",
     "benefits": [
       [
         "व्यक्तिगत ड्यासबोर्ड",
@@ -2238,6 +2469,13 @@ const copy = {
     "chooseSubtitle": "Chọn theo hoạt động kinh doanh",
     "allSubtitle": "Truy cập toàn bộ danh mục AVENQO",
     "unlimitedUsers": "Không giới hạn người dùng",
+    "legacyNotice": "Các gói đăng ký đang hoạt động giữ nguyên mức giá đã có. Lưu trữ riêng S3: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "Gói tín dụng AI",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Giá trước thuế. Các gói không được giảm giá theo năm.",
+    "packCredits": "{n} tín dụng AI",
+    "choosePack": "Chọn gói này",
+    "customizeSubscription": "Tùy chỉnh đăng ký của tôi",
+    "faqTitle": "Câu hỏi về đăng ký",
     "benefits": [
       [
         "Bảng điều khiển cá nhân hóa",
@@ -2305,6 +2543,13 @@ const copy = {
     "chooseSubtitle": "เลือกตามกิจการของคุณ",
     "allSubtitle": "เข้าถึงแคตตาล็อก AVENQO ทั้งหมด",
     "unlimitedUsers": "ไม่จำกัดจำนวนผู้ใช้",
+    "legacyNotice": "การสมัครใช้งานที่ยังมีผลจะคงราคาเดิมไว้ พื้นที่จัดเก็บ S3 แบบส่วนตัว: {base} (Base), {pro} (Professional), {enterprise} (Enterprise)",
+    "packHeading": "แพ็กเครดิต AI",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale) ราคาก่อนภาษี แพ็กไม่รับส่วนลดรายปี",
+    "packCredits": "เครดิต AI {n} หน่วย",
+    "choosePack": "เลือกแพ็กนี้",
+    "customizeSubscription": "ปรับแต่งการสมัครใช้งานของฉัน",
+    "faqTitle": "คำถามเกี่ยวกับการสมัครใช้งาน",
     "benefits": [
       [
         "แดชบอร์ดส่วนบุคคล",
@@ -2372,6 +2617,13 @@ const copy = {
     "chooseSubtitle": "Pilih sesuai kegiatan usaha",
     "allSubtitle": "Akses seluruh katalog AVENQO",
     "unlimitedUsers": "Pengguna tanpa batas",
+    "legacyNotice": "Langganan aktif tetap mempertahankan harga sebelumnya. Penyimpanan S3 privat: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "Paket kredit AI",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Harga sebelum pajak. Paket tidak mendapat diskon tahunan.",
+    "packCredits": "{n} kredit AI",
+    "choosePack": "Pilih paket ini",
+    "customizeSubscription": "Sesuaikan langganan saya",
+    "faqTitle": "Pertanyaan tentang langganan",
     "benefits": [
       [
         "Dasbor yang dipersonalisasi",
@@ -2439,6 +2691,13 @@ const copy = {
     "chooseSubtitle": "Pilih mengikut aktiviti anda",
     "allSubtitle": "Akses seluruh katalog AVENQO",
     "unlimitedUsers": "Pengguna tanpa had",
+    "legacyNotice": "Langganan aktif mengekalkan harga sedia ada. Storan S3 peribadi: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "Pakej kredit AI",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Harga sebelum cukai. Pakej tidak menerima diskaun tahunan.",
+    "packCredits": "{n} kredit AI",
+    "choosePack": "Pilih pakej ini",
+    "customizeSubscription": "Sesuaikan langganan saya",
+    "faqTitle": "Soalan mengenai langganan",
     "benefits": [
       [
         "Papan pemuka diperibadikan",
@@ -2506,6 +2765,13 @@ const copy = {
     "chooseSubtitle": "Pumili ayon sa iyong negosyo",
     "allSubtitle": "Access sa buong katalogo ng AVENQO",
     "unlimitedUsers": "Walang limitasyong gumagamit",
+    "legacyNotice": "Mananatili ang dating presyo ng mga aktibong subscription. Pribadong imbakan sa S3: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "Mga pakete ng AI credit",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Mga presyo bago ang buwis. Walang taunang diskuwento sa mga pakete.",
+    "packCredits": "{n} AI credit",
+    "choosePack": "Piliin ang paketeng ito",
+    "customizeSubscription": "Iangkop ang aking subscription",
+    "faqTitle": "Mga tanong tungkol sa subscription",
     "benefits": [
       [
         "Personalized dashboard",
@@ -2573,6 +2839,13 @@ const copy = {
     "chooseSubtitle": "လုပ်ငန်းအလိုက် ရွေးချယ်ပါ",
     "allSubtitle": "AVENQO ကတ်တလောက် အားလုံးကို အသုံးပြုနိုင်သည်",
     "unlimitedUsers": "အသုံးပြုသူ အကန့်အသတ်မရှိ",
+    "legacyNotice": "အသက်ဝင်နေသော စာရင်းသွင်းမှုများသည် ယခင်သတ်မှတ်ထားသည့် ဈေးနှုန်းကို ဆက်လက်ရရှိမည်။ သီးသန့် S3 သိုလှောင်မှု - {base} (Base), {pro} (Professional), {enterprise} (Enterprise)။",
+    "packHeading": "AI ခရက်ဒစ် ပက်ကေ့ဂျ်များ",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale)။ အခွန်မပါ ဈေးနှုန်းများ။ ပက်ကေ့ဂျ်များတွင် နှစ်စဉ်လျှော့ဈေး မရှိပါ။",
+    "packCredits": "AI ခရက်ဒစ် {n}",
+    "choosePack": "ဤပက်ကေ့ဂျ်ကို ရွေးပါ",
+    "customizeSubscription": "ကျွန်ုပ်၏ စာရင်းသွင်းမှုကို စိတ်ကြိုက်ပြင်ဆင်ပါ",
+    "faqTitle": "စာရင်းသွင်းမှုဆိုင်ရာ မေးခွန်းများ",
     "benefits": [
       [
         "စိတ်ကြိုက် ဒက်ရှ်ဘုတ်",
@@ -2640,6 +2913,13 @@ const copy = {
     "chooseSubtitle": "ជ្រើសតាមអាជីវកម្មរបស់អ្នក",
     "allSubtitle": "ចូលប្រើកាតាឡុក AVENQO ទាំងមូល",
     "unlimitedUsers": "អ្នកប្រើប្រាស់មិនកំណត់",
+    "legacyNotice": "ការជាវដែលកំពុងសកម្ម រក្សាតម្លៃដែលបានកំណត់ពីមុន។ ទំហំផ្ទុក S3 ឯកជន៖ {base} (Base), {pro} (Professional), {enterprise} (Enterprise)។",
+    "packHeading": "កញ្ចប់ក្រេឌីត AI",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale)។ តម្លៃមុនពន្ធ។ កញ្ចប់មិនទទួលបានការបញ្ចុះតម្លៃប្រចាំឆ្នាំទេ។",
+    "packCredits": "ក្រេឌីត AI {n}",
+    "choosePack": "ជ្រើសរើសកញ្ចប់នេះ",
+    "customizeSubscription": "កំណត់ការជាវរបស់ខ្ញុំតាមតម្រូវការ",
+    "faqTitle": "សំណួរអំពីការជាវ",
     "benefits": [
       [
         "ផ្ទាំងគ្រប់គ្រងផ្ទាល់ខ្លួន",
@@ -2707,6 +2987,13 @@ const copy = {
     "chooseSubtitle": "Үйл ажиллагаандаа тохируулан сонгоно уу",
     "allSubtitle": "AVENQO-ийн бүх каталогт хандах эрх",
     "unlimitedUsers": "Хэрэглэгчийн тоо хязгааргүй",
+    "legacyNotice": "Идэвхтэй захиалгууд өмнө тогтоосон үнээ хадгална. Хувийн S3 хадгалалт: {base} (Base), {pro} (Professional), {enterprise} (Enterprise).",
+    "packHeading": "AI кредитийн багцууд",
+    "packTerms": "{starter} (Starter), {growth} (Growth), {scale} (Scale). Татварын өмнөх үнэ. Багцад жилийн хөнгөлөлт үйлчлэхгүй.",
+    "packCredits": "{n} AI кредит",
+    "choosePack": "Энэ багцыг сонгох",
+    "customizeSubscription": "Миний захиалгыг тохируулах",
+    "faqTitle": "Захиалгын талаарх асуултууд",
     "benefits": [
       [
         "Хувийн хяналтын самбар",
