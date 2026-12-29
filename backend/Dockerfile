@@ -67,6 +67,8 @@ COPY shared shared
 COPY payments payments
 COPY modules modules
 COPY scripts scripts
+# Only the versioned TEST provisioning matrix, not arbitrary documentation.
+COPY docs/AVENQO_MASTER_INTERNATIONAL_BILLING_MATRIX.csv docs/AVENQO_MASTER_INTERNATIONAL_BILLING_MATRIX.csv
 COPY legal legal
 COPY frontend/assets/i18n frontend/assets/i18n
 

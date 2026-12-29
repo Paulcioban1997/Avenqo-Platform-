@@ -14,7 +14,8 @@ frontend/*
 frontend/assets/*
 !frontend/assets/i18n/
 !frontend/assets/i18n/**
-docs
+docs/*
+!docs/AVENQO_MASTER_INTERNATIONAL_BILLING_MATRIX.csv
 notebooks
 platform_knowledge
 tmp_e2e_avenqo

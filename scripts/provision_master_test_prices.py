@@ -166,6 +166,7 @@ def main():
     require(os.environ.get('RAILWAY_ENVIRONMENT_NAME') == 'sandbox', 'Explicit Railway Sandbox context required')
     require(not args.apply or args.output is not None, '--apply requires --output')
     require(not args.output or not args.output.exists(), 'Output already exists; choose a new file')
+    require(Path(args.matrix).is_file(), 'Versioned billing matrix missing from deployment image')
     result = sync(StripeTest(os.environ.get('STRIPE_SECRET_KEY', '')), read_matrix(args.matrix), args.apply)
     mapping = result.pop('mapping', None)
     if mapping is not None:
