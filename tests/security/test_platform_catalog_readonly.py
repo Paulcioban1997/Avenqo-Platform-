@@ -66,12 +66,12 @@ def test_platform_catalog_is_read_only_and_locks_canonical_figures(catalog_clien
     assert response.headers["cache-control"] == "no-store"
     body = response.json()
     plans = {plan["code"]: plan for plan in body["plans"]}
-    assert plans["base"]["monthly_price_cad"] == 39.99
+    assert plans["base"]["monthly_price_cad"] == 69.99
     assert plans["base"]["included_monthly_credits"] == 6500
-    assert plans["professional"]["monthly_price_cad"] == 89.99
+    assert plans["professional"]["monthly_price_cad"] == 199.99
     assert plans["professional"]["included_monthly_credits"] == 25000
-    assert plans["enterprise"]["monthly_price_cad"] == 249.99
-    assert plans["enterprise"]["included_monthly_credits"] is None
+    assert plans["enterprise"]["monthly_price_cad"] == 449.99
+    assert plans["enterprise"]["included_monthly_credits"] == 50000
     add_ons = {pack["code"]: pack for pack in body["credit_add_ons"]}
     assert add_ons["credits_25000"]["kind"] == "add_on"
     assert add_ons["credits_25000"]["credits"] == 25000

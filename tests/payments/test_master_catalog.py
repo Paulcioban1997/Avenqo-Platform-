@@ -47,3 +47,25 @@ def test_margin_scenario_with_explicit_example_inputs(offer, interval, companies
 def test_negative_cost_rejected():
     with pytest.raises(ValueError):
         MonthlyDirectCosts(Decimal("-1"), *(Decimal(0) for _ in range(10))).total()
+
+
+def test_growth_matrix_requires_every_offer_and_usage_scenario():
+    from decimal import Decimal
+    from payments.master_catalog import MonthlyDirectCosts, OFFERS, simulate_growth
+    from dataclasses import fields
+    import pytest
+
+    normal = MonthlyDirectCosts(**{field.name: Decimal("1") for field in fields(MonthlyDirectCosts)})
+    maximum = MonthlyDirectCosts(**{field.name: Decimal("2") for field in fields(MonthlyDirectCosts)})
+    costs = {offer.code: {"normal": normal, "maximum": maximum} for offer in OFFERS}
+    settings = {"platform_monthly_cad_by_size": {size: Decimal("100") for size in (100, 500, 1000, 5000, 10000)},
+                "stripe_rate": Decimal("0.036"), "stripe_fixed_cad": Decimal("0.30")}
+    rows = simulate_growth(costs, **settings)
+    assert len(rows) == 90
+    assert {row["companies"] for row in rows} == {100, 500, 1000, 5000, 10000}
+    assert {row["scenario"] for row in rows} == {"normal", "maximum", "maximum_plus_20_percent"}
+    assert all(row["evidence_status"] == "scenario_only" for row in rows)
+    assert all(row["target_70_met"] is (row["margin"] >= Decimal("0.70")) for row in rows)
+    costs["enterprise"].pop("maximum")
+    with pytest.raises(ValueError):
+        simulate_growth(costs, **settings)

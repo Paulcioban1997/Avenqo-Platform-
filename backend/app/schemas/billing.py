@@ -17,6 +17,8 @@ class PlanResponse(BaseModel):
     currency: str = "CAD"
     module_limit: int | None = None
     max_users: int | None = None
+    monthly_ai_credits: int | None = None
+    max_sites: int | None = None
     modules: list[dict[str, str | bool]] = Field(default_factory=list)
 
 

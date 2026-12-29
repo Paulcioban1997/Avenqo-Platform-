@@ -144,3 +144,47 @@ def margin_for_offer(
         "monthly_cost_budget_at_70_percent": (price * Decimal("0.30") - fee) / months,
         "monthly_cost_budget_at_85_percent": (price * Decimal("0.15") - fee) / months,
     }
+
+
+def simulate_growth(
+    costs_by_offer: dict[str, dict[str, MonthlyDirectCosts]],
+    *,
+    platform_monthly_cad_by_size: dict[int, Decimal],
+    stripe_rate: Decimal,
+    stripe_fixed_cad: Decimal,
+) -> list[dict[str, object]]:
+    """Evaluate every offer in normal, maximum and +20% scenarios.
+
+    Supply every per-company cost category and overhead for every scale.
+    These are mathematical scenarios, not certified invoices or load tests.
+    """
+    if set(costs_by_offer) != set(OFFERS_BY_CODE):
+        raise ValueError("All three offers require costs")
+    if set(platform_monthly_cad_by_size) != set(GROWTH_COMPANIES):
+        raise ValueError("Measured or estimated overhead must be supplied for every size")
+    rows: list[dict[str, object]] = []
+    for offer in OFFERS:
+        inputs = costs_by_offer[offer.code]
+        if set(inputs) != {"normal", "maximum"}:
+            raise ValueError("Both normal and maximum utilization are required")
+        for companies in GROWTH_COMPANIES:
+            for interval in ("month", "year"):
+                for scenario, costs, multiplier in (
+                    ("normal", inputs["normal"], Decimal("1")),
+                    ("maximum", inputs["maximum"], Decimal("1")),
+                    ("maximum_plus_20_percent", inputs["maximum"], Decimal("1.20")),
+                ):
+                    result = margin_for_offer(
+                        offer, interval, costs, companies=companies,
+                        platform_monthly_cad=platform_monthly_cad_by_size[companies],
+                        stripe_rate=stripe_rate, stripe_fixed_cad=stripe_fixed_cad,
+                        provider_multiplier=multiplier,
+                    )
+                    rows.append({
+                        "offer": offer.code, "interval": interval, "companies": companies,
+                        "scenario": scenario, **result,
+                        "target_70_met": result["margin"] >= Decimal("0.70"),
+                        "target_85_met": result["margin"] >= Decimal("0.85"),
+                        "evidence_status": "scenario_only",
+                    })
+    return rows

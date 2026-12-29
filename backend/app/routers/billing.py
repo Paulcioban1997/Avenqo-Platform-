@@ -301,6 +301,8 @@ def plans() -> list[PlanResponse]:
         currency="CAD",
         module_limit=plan.max_selectable_modules,
         max_users=plan.max_users,
+        monthly_ai_credits=plan.monthly_ai_credits,
+        max_sites=plan.max_sites,
         modules=[{"key": module.key, "display_name": module.display_name,
             "description": module.description, "availability": module.availability.value,
             "selectable": module.is_available and module.availability == ModuleAvailability.AVAILABLE}
