@@ -209,11 +209,11 @@ def _render_thermal(
         _draw_hr(c, margin, width - margin, y)
         y -= 3.8 * mm
 
-        def _row(lbl: str, amt: int, bold: bool = False) -> None:
+        def _row(lbl: str, amt: int, bold: bool = False, payment_currency: str | None = None) -> None:
             nonlocal y
             c.setFont("Helvetica-Bold" if bold else "Helvetica", font_md if bold else font_sm)
             c.drawString(margin, y, lbl)
-            c.drawRightString(width - margin, y, format_minor(amt, currency))
+            c.drawRightString(width - margin, y, format_minor(amt, payment_currency or currency))
             y -= (4.3 if bold else 3.4) * mm
 
         _row("Sous-total", int(sale.get("subtotal_minor", 0)))
@@ -239,7 +239,7 @@ def _render_thermal(
                 p_label = str(pay.get("method") or "").capitalize()
                 if pay.get("card_last4"):
                     p_label = f"{p_label} ••••{pay['card_last4']}"
-                _row(p_label, int(pay.get("amount_minor", 0)))
+                _row(p_label, int(pay.get("amount_minor", 0)), payment_currency=str(pay.get("currency") or currency))
 
         if document_kind == "invoice_merchant":
             y -= 1.2 * mm

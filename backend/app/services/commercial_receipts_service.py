@@ -183,11 +183,18 @@ class CommercialReceiptsService:
         computed_total = total_minor if total_minor > 0 else (
             subtotal_minor - discount_minor + shipping_minor + tax_total_minor + tip_minor
         )
+        # Minor units are only comparable within the same currency. An omitted
+        # payment currency is explicitly defined by this ingestion contract as
+        # the sale currency; foreign payments need a reconciled FX settlement.
+        currency_confirmed = bool(re.fullmatch(r"[A-Z]{3}", cur)) and cur != "XXX"
         paid_sum = sum(
             int(p["amount_minor"]) for p in payments
-            if str(p.get("payment_status") or "received") in {"approved", "received", "bank_settled"}
+            if currency_confirmed
+            and str(p.get("payment_status") or "received") in {"approved", "received", "bank_settled"}
+            and str(p.get("currency") or cur).strip().upper() == cur
+            and int(p["amount_minor"]) > 0
         )
-        status = "paid" if paid_sum >= computed_total else ("partially_paid" if paid_sum > 0 else "pending")
+        status = "paid" if currency_confirmed and paid_sum >= computed_total else ("partially_paid" if paid_sum > 0 else "pending")
 
         sale = CommercialSale(
             company_id=company_id,
@@ -471,7 +478,7 @@ class CommercialReceiptsService:
             if ref in seen:
                 continue
             seen.add(ref)
-            cur = (tx.currency or "CAD").upper()
+            cur = (tx.currency or "XXX").strip().upper() or "XXX"
             amt_minor = to_minor(Decimal(str(tx.amount or 0)), cur)
             is_order = tx.entry_kind == "order"
             out.append({

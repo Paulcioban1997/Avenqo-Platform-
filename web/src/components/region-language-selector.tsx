@@ -4,9 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Globe } from "lucide-react";
 import { REGIONS, LOCALES } from "@/lib/i18n/locales";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { countryOptions } from "@/lib/worldwide-location";
+import { countryCurrencyLabel, groupedCountryOptions, regionMenuLabel } from "@/lib/i18n/region-menu-copy";
 import { billingCountry, countryForLocale } from "@/lib/master-local-prices";
-import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
 import type { RegionCode } from "@/lib/i18n/types";
 import { useOptionalSession } from "@/lib/session-context";
 
@@ -36,15 +35,6 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
   }, []);
 
   const byRegion = (region: RegionCode) => LOCALES.filter((entry) => entry.region === region);
-  // CLDR region labels follow display language rather than a binary fr/en choice.
-  function localizedRegion(region: RegionCode): string {
-    const codes: Record<RegionCode, readonly string[]> = {
-      americas: ["019"], europe: ["150"], "middle-east-africa": ["145", "002"], "asia-pacific": ["142", "009"],
-    };
-    const names = new Intl.DisplayNames([locale], { type: "region" });
-    return codes[region].map(code => names.of(code) ?? code).join(" / ");
-  }
-
   const appTrigger = appearance === "app";
   return (
     <div className={appTrigger ? "relative shrink-0" : "region-language-selector"} ref={rootRef}>
@@ -68,9 +58,13 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
           : "region-language-panel"} role="menu">
           {appearance === "marketing" && (
             <div className="region-language-group">
-              <label className="region-language-group-title" htmlFor="avenqo-region-country">{getOnboardingCopy(locale).company.country}</label>
-              <select id="avenqo-region-country" aria-label={getOnboardingCopy(locale).company.country} value={billingCountryCode || countryForLocale(locale)?.code || "CA"} onChange={e => setBillingCountry?.(e.target.value)} className="w-full rounded-md border border-current bg-transparent p-2 text-sm">
-                {countryOptions(locale, "").map(option => <option key={option.code} value={option.code} className="bg-slate-900 text-white">{option.label}{option.currency && option.currency !== "XXX" ? ` — ${option.currency}` : ""}</option>)}
+              <label className="region-language-group-title" htmlFor="avenqo-region-country">{countryCurrencyLabel(locale)}</label>
+              <select id="avenqo-region-country" aria-label={countryCurrencyLabel(locale)} value={billingCountryCode || countryForLocale(locale)?.code || "CA"} onChange={e => setBillingCountry?.(e.target.value)} className="w-full rounded-md border border-current bg-transparent p-2 text-sm">
+                {groupedCountryOptions(locale).map(group => (
+                  <optgroup key={group.key} label={group.label} className="bg-slate-900 text-white">
+                    {group.options.map(option => <option key={option.code} value={option.code}>{option.label}{option.currency && option.currency !== "XXX" ? ` — ${option.currency}` : ""}</option>)}
+                  </optgroup>
+                ))}
               </select>
             </div>
           )}
@@ -80,7 +74,7 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
             return (
               <div className={appTrigger ? "py-1" : "region-language-group"} key={region.code}>
                 <div className={appTrigger ? "px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-500" : "region-language-group-title"}>
-                  {localizedRegion(region.code)}
+                  {regionMenuLabel(region.code, locale)}
                 </div>
                 {entries.map((entry) => (
                   <button
