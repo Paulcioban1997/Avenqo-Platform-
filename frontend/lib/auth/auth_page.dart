@@ -552,6 +552,7 @@ class _AuthPageState extends State<AuthPage> {
           const SizedBox(height: 14),
           _field(_companySize, onboarding.teamSizeLabel, t: t),
           DropdownButtonFormField<String>(
+            key: const ValueKey('signup-country'),
             initialValue: _country.text,
             decoration: const InputDecoration(labelText: 'Country'),
             isExpanded: true,
@@ -568,6 +569,7 @@ class _AuthPageState extends State<AuthPage> {
           ),
           const SizedBox(height: 14),
           DropdownButtonFormField<String>(
+            key: const ValueKey('signup-timezone'),
             initialValue: _timezone,
             decoration: const InputDecoration(labelText: 'Timezone'),
             isExpanded: true,
