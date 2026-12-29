@@ -17,7 +17,8 @@ from modules.registry import (
     BusinessModuleDefinition,
     ModuleAvailability,
 )
-from payments import SubscriptionPlan, get_plan
+from payments import SubscriptionPlan
+from payments.plans import plan_for_account
 from shared.ai_engine.contracts import TenantContext
 
 
@@ -86,7 +87,8 @@ class ModuleEntitlementService:
         account = self._session.scalar(
             select(BillingAccount).execution_options(populate_existing=True).where(BillingAccount.company_id == tenant.company_id)
         )
-        return get_plan(account.plan_code if account is not None else company.subscription_plan)
+        return plan_for_account(account.plan_code if account is not None else company.subscription_plan,
+                                account.price_schedule if account is not None else None)
 
     def get_active_modules(self, tenant: TenantContext) -> tuple[str, ...]:
         plan = self.get_company_plan(tenant)

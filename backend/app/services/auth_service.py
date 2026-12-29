@@ -36,7 +36,8 @@ from backend.app.schemas.auth import RegisterRequest
 from backend.app.services.account_notifications import AccountNotifier
 from backend.app.services.city_geocoding_service import CityGeocodingError, CityGeocodingService
 from backend.app.services.onboarding_service import OnboardingService
-from payments.plans import get_plan
+from payments.plans import plan_for_account
+from payments.master_catalog import CATALOG_VERSION
 from shared.ai_engine.contracts import TenantContext
 
 logger = logging.getLogger(__name__)
@@ -73,7 +74,9 @@ class AuthService:
     def register(self, request: RegisterRequest) -> tuple[Company, User, bool]:
         email = str(request.email).strip().lower()
         company_email = str(request.company_email).strip().lower()
-        plan = get_plan(request.plan_code)
+        settings = get_settings()
+        schedule = CATALOG_VERSION if settings.stripe_master_plan_prices else "current"
+        plan = plan_for_account(request.plan_code, schedule)
         selected_modules = set(request.selected_modules)
         from modules.registry import BUSINESS_MODULES_BY_KEY
         if not plan.allows_selection(selected_modules) or any(
@@ -90,7 +93,6 @@ class AuthService:
 
         from backend.app.core.locale_catalog import currency_for_country
 
-        settings = get_settings()
         card_first = getattr(settings, "sandbox_card_first_signup_enabled", False) and not plan.requires_sales_contact
         if card_first and (not request.trial_terms_accepted or "trial_terms_accepted" not in request.model_fields_set):
             raise ValueError("Explicit acceptance of the free trial terms is required")
@@ -192,7 +194,7 @@ class AuthService:
                 subsector_code=request.subsector_code,
             )
         plan_code = "base" if (request.plan_code or "").lower() in {"base", "demo"} else request.plan_code
-        enterprise = plan_code == "enterprise"
+        enterprise = plan.requires_sales_contact
         now = datetime.now(timezone.utc)
         trial_days = settings.trial_duration_days
         trial_ai_credits = (
@@ -200,13 +202,14 @@ class AuthService:
             if enterprise
             else (
                 settings.trial_ai_credits_professional
-                if plan_code == "professional"
+                if plan_code in {"professional", "enterprise"}
                 else settings.trial_ai_credits_base
             )
         )
         billing_account = BillingAccount(
             company_id=company.id,
             plan_code=plan_code,
+            price_schedule=schedule,
             status="pending_contract" if enterprise else ("pending_card" if card_first else "trialing"),
             cancel_at_period_end=False,
             billing_mode="test" if card_first else "live",
@@ -224,7 +227,7 @@ class AuthService:
             "selected_plan": {
                 "plan_code": plan_code,
                 "billing_cycle": request.billing_cycle,
-                "currency": company.currency_code,
+                "currency": "CAD" if schedule == CATALOG_VERSION else company.currency_code,
             },
             "selected_modules": list(request.selected_modules),
             "trial_policy": {

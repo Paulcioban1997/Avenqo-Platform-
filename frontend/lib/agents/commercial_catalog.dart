@@ -1,3 +1,4 @@
+import 'master_catalog_generated.dart';
 import 'package:intl/intl.dart';
 import 'package:avenqo/i18n/commercial_billing_copy.generated.dart';
 
@@ -65,35 +66,26 @@ String _formatCommercialNumber(String locale, num n, {bool price = false}) {
 
 String commercialPlanModuleCount(String locale, int index, {int? catalogSize}) {
   final total = catalogSize ?? commercialModuleKeys.length;
-  final cap = index == 2 ? total : (index == 0 ? 2 : 5);
+  final cap = masterModules[index];
   final count = cap > total ? total : cap;
   return commercialBillingLabel(locale, 'modules').replaceAll('{n}', _formatCommercialNumber(locale, count)).replaceAll('{total}', _formatCommercialNumber(locale, total));
 }
 
 String commercialPlanPrice(String locale, int index, {bool annual = false, num? amount}) {
-  final price = amount ?? (annual ? [399.99, 899.99, 2499.99][index] : [39.99, 89.99, 249.99][index]);
-  final prefix = index == 2 ? '${commercialBillingLabel(locale, 'from')} ' : '';
-  return '$prefix${_formatCommercialNumber(locale, price, price: true)} CAD / ${commercialBillingLabel(locale, annual ? 'year' : 'month')}';
+  final price = amount ?? (annual ? masterAnnualCents[index] / 100 : masterMonthlyCents[index] / 100);
+  return '${_formatCommercialNumber(locale, price, price: true)} CAD / ${commercialBillingLabel(locale, annual ? 'year' : 'month')}';
 }
 
 String commercialPlanTitle(String locale, int index) => commercialBillingLabel(locale, ['baseTitle', 'proTitle', 'enterpriseTitle'][index]);
 
 List<String> commercialPlanBenefits(String locale, int index) {
   final fr = locale.startsWith('fr');
-  final benefits = commercialLocalizedBenefits(locale, index);
+  final benefits = commercialLocalizedBenefits(locale, index == 2 ? 1 : index);
   final comparison = Map<String, String>.from(commercialBillingCopy(locale)['comparison'] as Map);
-  if (index == 2) return [
-    commercialBillingLabel(locale, 'allSubtitle'),
-    "${comparison['totalStorage']}: ${comparison['upTo']!.replaceAll('{n}', fr ? '100 To' : '100 TB')}",
-    "${comparison['maxFile']}: ${fr ? '5 Go' : '5 GB'}",
-    "${comparison['dataImportFile']}: ${fr ? '250 Mo' : '250 MB'}",
-    comparison['quoteNote']!,
-    ...benefits,
-  ];
   return [
-    commercialBillingLabel(locale, 'credits').replaceAll('{n}', _formatCommercialNumber(locale, index == 0 ? 6500 : 25000)),
-    "${comparison['totalStorage']}: ${index == 0 ? (fr ? '500 Go' : '500 GB') : (fr ? '2 To' : '2 TB')}",
-    "${comparison['maxFile']}: ${index == 0 ? (fr ? '250 Mo' : '250 MB') : (fr ? '1 Go' : '1 GB')}",
+    commercialBillingLabel(locale, 'credits').replaceAll('{n}', _formatCommercialNumber(locale, masterCredits[index])),
+    "${comparison['totalStorage']}: ${(fr ? ['100 Go', '300 Go', '1 To'] : ['100 GB', '300 GB', '1 TB'])[index]}",
+    "${comparison['maxFile']}: ${(fr ? ['250 Mo', '1 Go', '2 Go'] : ['250 MB', '1 GB', '2 GB'])[index]}",
     "${comparison['dataImportFile']}: ${fr ? '250 Mo' : '250 MB'}",
     ...benefits,
   ];

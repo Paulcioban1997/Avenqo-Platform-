@@ -33,15 +33,22 @@ pytestmark = pytest.mark.asyncio
 @pytest.mark.parametrize("plan", ["base", "professional", "enterprise"])
 @pytest.mark.parametrize("module", ["retail", "crm", "accounting"])
 @pytest.mark.parametrize("enabled", [False, True])
-async def test_native_voice_capability_context_uses_real_plan_and_authorized_agents(db_session, plan, module, enabled):
+@pytest.mark.parametrize("master_catalog", [False, True], ids=["grandfathered", "master"])
+async def test_native_voice_capability_context_uses_real_plan_and_authorized_agents(
+    db_session, plan, module, enabled, master_catalog
+):
     from backend.app.core.permissions import permissions_for
     from backend.app.ai.tools.business.capability_tools import GetSubscriptionOptionsTool
     from backend.app.ai.tools.base import ToolArguments
     from backend.app.ai.tools.contracts import ToolExecutionContext
-    from payments.plans import PUBLIC_PLANS, get_plan
+    from payments.master_catalog import CATALOG_VERSION
+    from payments.plans import PUBLIC_PLANS
 
     company, user = make_company(db_session, plan="enterprise")
-    account = BillingAccount(company_id=company.id, plan_code=plan, status="active")
+    account = BillingAccount(
+        company_id=company.id, plan_code=plan, status="active",
+        price_schedule=CATALOG_VERSION if master_catalog else "current",
+    )
     db_session.add(account)
     db_session.flush()
     tenant = TenantContext(company.id, user.id)
@@ -67,7 +74,18 @@ async def test_native_voice_capability_context_uses_real_plan_and_authorized_age
     assert data["timezone"] == "America/Toronto"
     assert data["paid_changes_require_confirmation"] is True
     assert [item["code"] for item in data["plan_options"]] == [item.code.value for item in PUBLIC_PLANS]
-    assert context.module_limit == get_plan(plan).max_selectable_modules
+    # Effective entitlements must follow the account schedule, not the public upgrade catalog.
+    expected_limit = {"base": 2, "professional": 5, "enterprise": 10 if master_catalog else None}[plan]
+    assert context.module_limit == expected_limit
+    if master_catalog:
+        assert context.ai_credit_balance["monthly_included"] == {
+            "base": 6500, "professional": 25000, "enterprise": 50000,
+        }[plan]
+    elif plan == "enterprise":
+        assert context.ai_credit_balance["monthly_included"] is None
+    enterprise_option = next(item for item in data["plan_options"] if item["code"] == "enterprise")
+    assert enterprise_option["module_limit"] == 10
+    assert enterprise_option["requires_sales_contact"] is False
     tool = GetSubscriptionOptionsTool(db_session)
     result = await tool.run(ToolExecutionContext(tenant, user.id, permissions, "upgrade-read"), ToolArguments())
     assert result.data["subscription_plan"] == plan

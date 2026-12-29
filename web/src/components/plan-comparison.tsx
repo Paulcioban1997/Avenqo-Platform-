@@ -4,7 +4,7 @@ import { commercialModuleCount } from "@/lib/commercial-plan-copy";
 import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
 
 export function PlanComparison({ locale, interval }: { locale: string; interval: BillingInterval }) {
-  const { comparison: c, quote } = commercialBillingCopy(locale);
+  const { comparison: c, trial } = commercialBillingCopy(locale);
   const { base, professional, enterprise } = COMMERCIAL_PREVIEW;
   const num = (value: number) => new Intl.NumberFormat(locale).format(value);
   const size = (value: number) => formatCommercialCapacity(value, locale);
@@ -12,9 +12,9 @@ export function PlanComparison({ locale, interval }: { locale: string; interval:
   const columns = ["Base", "Professional", "Enterprise"];
   const rows = [
     [c.activeModules, commercialModuleCount(locale, base.modules), commercialModuleCount(locale, professional.modules), commercialModuleCount(locale, null)],
-    [c.monthlyCredits, num(base.monthlyCredits), num(professional.monthlyCredits), c.custom],
-    [c.sites, num(base.sites), num(professional.sites), c.custom],
-    [c.totalStorage, size(base.storageQuotaBytes), size(professional.storageQuotaBytes), c.upTo.replace("{n}", size(enterprise.storageQuotaBytes))],
+    [c.monthlyCredits, num(base.monthlyCredits), num(professional.monthlyCredits), num(enterprise.monthlyCredits)],
+    [c.sites, num(base.sites), num(professional.sites), num(enterprise.sites)],
+    [c.totalStorage, size(base.storageQuotaBytes), size(professional.storageQuotaBytes), size(enterprise.storageQuotaBytes)],
     [c.maxFile, size(base.maxFileBytes), size(professional.maxFileBytes), size(enterprise.maxFileBytes)],
     [c.dataImportFile, importLimit, importLimit, importLimit],
     [c.workspace, c.included, c.included, c.included],
@@ -23,7 +23,7 @@ export function PlanComparison({ locale, interval }: { locale: string; interval:
     [c.reports, c.selected, c.selected, c.selected],
   ];
 
-  const contact = `/contact?plan=enterprise&interval=${interval}&lang=${encodeURIComponent(locale)}`;
+  const signup = `/signup?plan=enterprise&interval=${interval}&lang=${encodeURIComponent(locale)}&currency=CAD`;
   return (
     <section className="commercial-comparison" style={{ marginTop: 40 }}>
       <h3 style={{ fontSize: 24, marginBottom: 16 }}>{c.heading}</h3>
@@ -42,8 +42,7 @@ export function PlanComparison({ locale, interval }: { locale: string; interval:
         ))}
       </div>
       <div style={{ marginTop: 16, padding: 16, border: "1px solid var(--border)", borderRadius: 12 }}>
-        <p style={{ color: "var(--muted)", marginBottom: 12 }}>{c.quoteNote}</p>
-        <Link href={contact} style={{ fontWeight: 700, color: "var(--blue)", textDecoration: "underline" }}>{quote}</Link>
+        <Link href={signup} style={{ fontWeight: 700, color: "var(--blue)", textDecoration: "underline" }}>{trial}</Link>
       </div>
       <style>{`
         .commercial-comparison .comparison-mobile { display: none; }

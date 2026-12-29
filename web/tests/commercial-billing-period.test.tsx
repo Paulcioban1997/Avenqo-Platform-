@@ -34,8 +34,9 @@ describe("commercial billing cards", () => {
         expect(scope.getByText(exact(plans[index].title))).toBeVisible();
         expect(scope.getByText(exact(plans[index].moduleCount))).toBeVisible();
         const link = scope.getByRole("link");
+        expect(link).toHaveTextContent(copy.trial);
         expect(link.getAttribute("href")).toContain(`interval=${annual ? "year" : "month"}`);
-        expect(link.getAttribute("href")).toContain(index === 2 ? "/contact?plan=enterprise" : "/signup?plan=");
+        expect(link.getAttribute("href")).toContain(`/signup?plan=${["base", "professional", "enterprise"][index]}`);
         // The seat-limit marketing row was intentionally removed. Assert the exact
         // localized benefits instead of a stale minimum count.
         const renderedItems = Array.from(card.querySelectorAll("li")).map(li => li.textContent?.replace(/\s+/g, " ").trim());

@@ -1776,11 +1776,8 @@ class _PricingSectionState extends State<_PricingSection> {
                     creditAllowance: commercialPlanModuleCount(AvenqoLocaleScope.of(context).code, i),
                     creditExtra: "",
                     items: commercialPlanBenefits(AvenqoLocaleScope.of(context).code, i),
-                    action: commercialBillingLabel(locale, i == 2 ? "quote" : "trial"),
-                    onAction:
-                        i != 2
-                        ? () => context.go('/register?plan=${i == 0 ? "base" : "professional"}&interval=${_annual ? "year" : "month"}')
-                        : () => launchUrl(Uri(scheme: "mailto", path: AppConfig.publicContactEmail, query: "subject=${Uri.encodeComponent('Enterprise — ${commercialBillingLabel(locale, "quote")} — ${commercialBillingLabel(locale, _annual ? "annual" : "monthly")}')}")),
+                    action: commercialBillingLabel(locale, "trial"),
+                    onAction: () => context.go('/register?plan=${["base", "professional", "enterprise"][i]}&interval=${_annual ? "year" : "month"}'),
                     featured: i == 1,
                     popularLabel: t.popular,
                   ),

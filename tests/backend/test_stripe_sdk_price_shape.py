@@ -295,3 +295,32 @@ def test_gateway_plan_change_never_replaces_addon_or_switches_period(monkeypatch
         with pytest.raises(ValueError, match="preserve the current billing interval"):
             gateway.change_subscription("sub_fixture", "price_base_month", current_price_id="price_pro_year")
         modify.assert_not_called()
+
+
+@pytest.mark.parametrize("plan,interval,cents", [
+    ("base", "month", 6999), ("base", "year", 74999),
+    ("professional", "month", 19999), ("professional", "year", 214999),
+    ("enterprise", "month", 44999), ("enterprise", "year", 479999),
+])
+def test_master_checkout_mapping_and_amount_are_verified(plan, interval, cents):
+    from unittest.mock import Mock
+    from backend.app.services.billing_service import BillingService, BillingConfigurationError
+    from payments import PlanCode
+    prices = {f"{code}:{period}": f"price_master_{code}_{period}"
+              for code in ("base", "professional", "enterprise") for period in ("month", "year")}
+    settings = Settings(_env_file=None, environment="development", stripe_master_plan_prices=prices,
+                        stripe_price_base="price_grandfathered_base")
+    provider = SimpleNamespace(retrieve_price=Mock(return_value={"unit_amount": cents, "currency": "cad", "interval": interval}))
+    service = BillingService(Mock(), provider, settings, Mock(), Mock())
+    expected = prices[f"{plan}:{interval}"]
+    assert settings.stripe_plan_code(expected) == plan
+    assert settings.stripe_plan_code("price_grandfathered_base") == "base"
+    assert service._required_price(PlanCode(plan), "CAD", interval, master=True) == expected
+    provider.retrieve_price.return_value["unit_amount"] = cents - 1
+    with pytest.raises(BillingConfigurationError):
+        service._required_price(PlanCode(plan), "CAD", interval, master=True)
+
+
+def test_master_price_configuration_rejects_incomplete_mapping():
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, environment="development", stripe_master_plan_prices={"base:month": "price_only"})

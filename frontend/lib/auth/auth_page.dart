@@ -71,6 +71,7 @@ class _AuthPageState extends State<AuthPage> {
   String get _localeCode => AvenqoLocaleScope.of(context).code;
   String _signupPlan = 'demo';
   bool _annual = false;
+  bool _trialTermsAccepted = false;
   String _billingCurrency = 'CAD';
   final _signupModules = <String>{};
   String? _message;
@@ -167,6 +168,10 @@ class _AuthPageState extends State<AuthPage> {
             _show(t.genericError, isError: true);
             return;
           }
+          if (!_trialTermsAccepted) {
+            _show(_localeCode.startsWith('fr') ? 'Acceptez les conditions de l’essai gratuit avant de créer votre compte.' : 'Accept the free trial terms before creating your account.', isError: true);
+            return;
+          }
           final response = await widget.auth.register(_signupPayload());
           if (mounted) {
             final email = Uri.encodeQueryComponent(_email.text.trim());
@@ -215,6 +220,7 @@ class _AuthPageState extends State<AuthPage> {
         if (_signupSectorCode == 'custom') 'business_description': _businessDescription.text.trim(),
         'plan_code': _signupPlan,
         'billing_cycle': _annual ? 'annual' : 'monthly',
+        'trial_terms_accepted': _trialTermsAccepted,
         'selected_modules': _signupModules.toList(),
       };
 
@@ -734,6 +740,13 @@ class _AuthPageState extends State<AuthPage> {
                 .join(' · '),
           ),
           const SizedBox(height: 8),
+          Text(commercialPlanPrice(_localeCode, _signupPlan == 'professional' ? 1 : _signupPlan == 'enterprise' ? 2 : 0, annual: _annual)),
+          CheckboxListTile(
+            value: _trialTermsAccepted,
+            onChanged: (value) => setState(() => _trialTermsAccepted = value ?? false),
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(_localeCode.startsWith('fr') ? 'J’accepte les conditions de l’essai gratuit de 7 jours et le traitement de mes données. Le paiement nécessite une autorisation séparée.' : 'I accept the 7-day free trial and data processing terms. Payment requires a separate authorization.'),
+          ),
           Text(translations.finalCta.title),
         ],
       );

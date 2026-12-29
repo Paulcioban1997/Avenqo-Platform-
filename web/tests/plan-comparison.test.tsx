@@ -15,13 +15,13 @@ describe("commercial comparison", () => {
     const row = (label: string) => within(within(table).getByRole("rowheader", { name: label }).closest("tr")!).getAllByRole("cell").map(cell => cell.textContent);
     const capacity = (value: number) => formatCommercialCapacity(value, locale);
     const { base, professional, enterprise } = COMMERCIAL_PREVIEW;
-    expect(row(c.totalStorage)).toEqual([capacity(base.storageQuotaBytes), capacity(professional.storageQuotaBytes), c.upTo.replace("{n}", capacity(enterprise.storageQuotaBytes))]);
+    expect(row(c.totalStorage)).toEqual([capacity(base.storageQuotaBytes), capacity(professional.storageQuotaBytes), capacity(enterprise.storageQuotaBytes)]);
     expect(row(c.maxFile)).toEqual([capacity(base.maxFileBytes), capacity(professional.maxFileBytes), capacity(enterprise.maxFileBytes)]);
     expect(row(c.dataImportFile)).toEqual(Array(3).fill(capacity(DATA_IMPORT_MAX_FILE_BYTES)));
     expect(within(table).queryByRole("rowheader", { name: c.users })).not.toBeInTheDocument();
-    for (const label of [c.monthlyCredits, c.sites]) expect(row(label)[2]).toBe(c.custom);
-    expect(screen.getByText(c.quoteNote)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: commercialBillingCopy(locale).quote })).toHaveAttribute("href", `/contact?plan=enterprise&interval=year&lang=${encodeURIComponent(locale)}`);
+    expect(row(c.monthlyCredits)[2]).toBe(new Intl.NumberFormat(locale).format(enterprise.monthlyCredits));
+    expect(row(c.sites)[2]).toBe(new Intl.NumberFormat(locale).format(enterprise.sites));
+    expect(screen.getByRole("link", { name: commercialBillingCopy(locale).trial })).toHaveAttribute("href", `/signup?plan=enterprise&interval=year&lang=${encodeURIComponent(locale)}&currency=CAD`);
     expect(container.querySelectorAll(".comparison-mobile .comparison-row")).toHaveLength(10);
   });
   it("clear French copy and units correspond to the existing server quotas", () => {
@@ -30,8 +30,8 @@ describe("commercial comparison", () => {
     expect(c.maxFile).toBe("Taille maximale par document");
     expect(c.dataImportFile).toContain("Import de données");
     expect(c.custom).toBe("Sur devis personnalisé");
-    expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.base.storageQuotaBytes, "fr").replace(/\s/g, " ")).toBe("500 Go");
-    expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.professional.storageQuotaBytes, "fr").replace(/\s/g, " ")).toBe("2 To");
+    expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.base.storageQuotaBytes, "fr").replace(/\s/g, " ")).toBe("100 Go");
+    expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.professional.storageQuotaBytes, "fr").replace(/\s/g, " ")).toBe("300 Go");
     expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.base.maxFileBytes, "fr").replace(/\s/g, " ")).toBe("250 Mo");
     expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.professional.maxFileBytes, "fr").replace(/\s/g, " ")).toBe("1 Go");
   });

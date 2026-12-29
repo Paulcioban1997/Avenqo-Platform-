@@ -88,11 +88,7 @@ describe("CosmicSignupWizard (9 steps)", () => {
     // No manual team size field anywhere
     expect(screen.queryByText(/Taille de l'équipe/i)).not.toBeInTheDocument();
 
-    // Step 1: Confirm 18+ age eligibility gate (1-click for adults) + Account
-    expect(screen.getByTestId("age-eligibility-gate")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("age-gate-minor-btn"));
-    expect(screen.getByTestId("age-gate-minor-notice")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("age-gate-confirm-adult"));
+    // Step 1: account fields are available immediately, with no age gate.
     expect(screen.queryByTestId("age-eligibility-gate")).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Prénom"), { target: { value: "Claire" } });
@@ -156,6 +152,11 @@ describe("CosmicSignupWizard (9 steps)", () => {
     expect(screen.getByText(/Transport Nord Inc\./)).toBeInTheDocument();
     expect(screen.getByText(/\(Annuel\)/)).toBeInTheDocument();
     expect(screen.getByTestId("signup-activate-btn")).toBeInTheDocument();
+    expect(screen.getByTestId("age-eligibility-gate")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("age-gate-minor-btn"));
+    expect(screen.getByTestId("age-gate-minor-notice")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("age-gate-confirm-adult"));
+    expect(screen.queryByTestId("age-eligibility-gate")).not.toBeInTheDocument();
 
     // Back preserves state
     fireEvent.click(screen.getByRole("button", { name: "Précédent" }));
@@ -181,7 +182,7 @@ describe("CosmicSignupWizard (9 steps)", () => {
       });
       vi.stubGlobal("fetch", request);
       render(<CosmicSignupWizard />);
-      fireEvent.click(screen.getByTestId("age-gate-confirm-adult"));
+      expect(screen.queryByTestId("age-eligibility-gate")).not.toBeInTheDocument();
       for (const [label, value] of [["Prénom", "Claire"], ["Nom", "Test"], ["Courriel professionnel", "claire@example.com"], ["Mot de passe", "StrongPassword!123"], ["Confirmer le mot de passe", "StrongPassword!123"]]) {
         fireEvent.change(screen.getByLabelText(label), { target: { value } });
       }
@@ -202,6 +203,10 @@ describe("CosmicSignupWizard (9 steps)", () => {
       next(); next(); next();
       expect(screen.getByText(/Étape 9 sur 9/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("checkbox"));
+      fireEvent.click(screen.getByTestId("signup-activate-btn"));
+      expect(screen.getByText("Veuillez confirmer votre admissibilité avant l'activation du compte.")).toBeInTheDocument();
+      expect(request.mock.calls.some(([url]) => url.includes("/api/auth/register"))).toBe(false);
+      fireEvent.click(screen.getByTestId("age-gate-confirm-adult"));
       fireEvent.click(screen.getByTestId("signup-activate-btn"));
       await waitFor(() => expect(request.mock.calls.some(([url]) => url.includes("/api/auth/register"))).toBe(true));
       expect(await screen.findByText("Compte créé")).toBeInTheDocument();

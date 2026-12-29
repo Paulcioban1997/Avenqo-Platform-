@@ -70,6 +70,9 @@ interface SubscriptionInfo {
   monthly_price_usd?: number;
   monthly_price?: number | null;
   billing_frequency?: string;
+  billing_amount?: number | null;
+  billing_amount_verified?: boolean;
+  requires_sales_contact?: boolean;
   currency?: string;
   stripe_subscription_linked?: boolean;
   entitlement_status?: string | null;
@@ -729,14 +732,14 @@ export function BillingView() {
           <div>
             <div className="text-xs text-slate-400 dark:text-slate-500">{companyTranslations.billingTitle}</div>
             <div className="text-lg font-extrabold text-slate-900 dark:text-[#F4F7FB] mt-0.5">
-              {subscription.plan_code === "enterprise"
-                ? "Sur devis"
-                : subscription.monthly_price !== null && subscription.monthly_price !== undefined
-                  ? new Intl.NumberFormat(locale, { style: "currency", currency: subscription.currency || "CAD" }).format(subscription.monthly_price)
+              {subscription.requires_sales_contact && !subscription.billing_amount_verified
+                ? (locale.startsWith("fr") ? "Sur devis" : "Custom quote")
+                : (subscription.billing_amount ?? (subscription.billing_frequency !== "annual" ? subscription.monthly_price : null)) != null
+                  ? new Intl.NumberFormat(locale, { style: "currency", currency: subscription.currency || "CAD" }).format((subscription.billing_amount ?? subscription.monthly_price)!)
                   : "—"}
             </div>
             <div className="text-xs text-slate-500 dark:text-[#94A3B8] mt-1 capitalize">
-              {subscription.plan_code === "enterprise" ? "" : "/ mois"}
+              {subscription.requires_sales_contact && !subscription.billing_amount_verified ? "" : subscription.billing_frequency === "annual" ? (locale.startsWith("fr") ? "/ an" : "/ year") : (locale.startsWith("fr") ? "/ mois" : "/ month")}
             </div>
             <a href="/billing/customize" className="text-xs text-[#0076FF] underline">
               {locale.startsWith("fr") ? "Personnaliser mon abonnement" : "Customize my subscription"}

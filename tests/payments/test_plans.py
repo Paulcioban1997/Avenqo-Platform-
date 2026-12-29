@@ -41,27 +41,27 @@ def test_catalogue_public_ne_contient_pas_custom_enterprise() -> None:
 def test_allocations_mensuelles_de_credits_sont_centralisees_par_offre() -> None:
     assert get_plan("demo").monthly_ai_credits == 6_500
     assert get_plan("professional").monthly_ai_credits == 25_000
-    assert get_plan("enterprise").monthly_ai_credits is None
+    assert get_plan("enterprise").monthly_ai_credits == 50_000
 
 
 def test_official_module_quotas_are_two_and_five() -> None:
     assert get_plan("base").max_selectable_modules == 2
     assert get_plan("demo").max_selectable_modules == 2
     assert get_plan("professional").max_selectable_modules == 5
-    assert get_plan("enterprise").max_selectable_modules is None
+    assert get_plan("enterprise").max_selectable_modules == 10
 
 
 def test_tarification_canonique_cad_et_usd_est_definie() -> None:
     base = get_plan("base")
-    assert base.monthly_price_cad == 39.99
-    assert base.monthly_price_usd == 21.99
+    assert base.monthly_price_cad == 69.99
+    assert base.monthly_price_usd is None
 
     pro = get_plan("professional")
-    assert pro.monthly_price_cad == 89.99
-    assert pro.monthly_price_usd == 36.99
+    assert pro.monthly_price_cad == 199.99
+    assert pro.monthly_price_usd is None
 
     enterprise = get_plan("enterprise")
-    assert enterprise.monthly_price_cad == 249.99
+    assert enterprise.monthly_price_cad == 449.99
     assert enterprise.monthly_price_usd is None
 
 
@@ -87,23 +87,23 @@ def test_platform_catalog_locks_prices_and_labels_25000_as_addon() -> None:
     assert [plan["code"] for plan in catalog["plans"]] == ["base", "professional", "enterprise"]
 
     plans = {plan["code"]: plan for plan in catalog["plans"]}
-    assert plans["base"]["monthly_price_cad"] == 39.99
+    assert plans["base"]["monthly_price_cad"] == 69.99
     assert plans["base"]["included_monthly_credits"] == 6_500
     assert plans["base"]["max_selectable_modules"] == 2
     assert plans["base"]["max_users"] is None
     assert plans["base"]["max_sites"] == 1
     assert plans["base"]["max_voice_agents"] == 1
     assert plans["base"]["max_concurrent_calls"] == 1
-    assert plans["professional"]["monthly_price_cad"] == 89.99
+    assert plans["professional"]["monthly_price_cad"] == 199.99
     assert plans["professional"]["included_monthly_credits"] == 25_000
     assert plans["professional"]["max_selectable_modules"] == 5
     assert plans["professional"]["max_users"] is None
     assert plans["professional"]["max_sites"] == 3
     assert plans["professional"]["max_voice_agents"] == 3
     assert plans["professional"]["max_concurrent_calls"] == 2
-    assert plans["enterprise"]["monthly_price_cad"] == 249.99
-    assert plans["enterprise"]["included_monthly_credits"] is None
-    assert plans["enterprise"]["requires_sales_contact"] is True
+    assert plans["enterprise"]["monthly_price_cad"] == 449.99
+    assert plans["enterprise"]["included_monthly_credits"] == 50_000
+    assert plans["enterprise"]["requires_sales_contact"] is False
     assert plans["professional"]["included_monthly_credits"] == 25_000
     assert plans["base"]["included_monthly_credits"] != 25_000
 
@@ -131,3 +131,26 @@ def test_platform_catalog_locks_prices_and_labels_25000_as_addon() -> None:
     }]
     assert "usd" not in str(catalog).lower()
 
+
+@pytest.mark.parametrize("code,monthly,annual,modules,credits,sites", [
+    ("base", 69.99, 749.99, 2, 6500, 1),
+    ("professional", 199.99, 2149.99, 5, 25000, 3),
+    ("enterprise", 449.99, 4799.99, 10, 50000, 10),
+])
+def test_master_new_accounts_and_grandfathered_catalog(code, monthly, annual, modules, credits, sites):
+    from payments.master_catalog import CATALOG_VERSION
+    from payments.plans import plan_for_account
+    master = plan_for_account(code, CATALOG_VERSION)
+    assert (master.monthly_price_cad, master.annual_price_cad, master.max_selectable_modules, master.monthly_ai_credits, master.max_sites) == (monthly, annual, modules, credits, sites)
+    assert master.requires_sales_contact is False and master.max_users is None
+    old = plan_for_account(code, "current")
+    assert old.monthly_price_cad == {"base": 39.99, "professional": 89.99, "enterprise": 249.99}[code]
+    assert old.requires_sales_contact is (code == "enterprise")
+
+
+def test_generated_master_catalog_is_in_sync():
+    from pathlib import Path
+    from scripts.generate_master_catalog import generated_files
+    root = Path(__file__).resolve().parents[2]
+    for relative, content in generated_files():
+        assert (root / relative).read_text(encoding="utf-8") == content

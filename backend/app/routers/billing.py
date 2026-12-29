@@ -212,14 +212,31 @@ def subscription_response(
     plan_name = plan_obj.name if plan_obj else account.plan_code.capitalize()
     currency = (company.currency_code or "CAD").upper() if company else "CAD"
     usd, price = _plan_display_price(plan_obj, currency)
-    if getattr(account, "price_schedule", "current") == "legacy_2026" and currency == "CAD":
-        from payments.plans import LEGACY_MONTHLY_PRICE_CAD
-
-        legacy = LEGACY_MONTHLY_PRICE_CAD.get(account.plan_code)
-        if legacy is not None:
-            price = legacy
+    from payments.master_catalog import CATALOG_VERSION
+    from payments.plans import contractual_monthly_cad, plan_for_account
+    schedule = getattr(account, "price_schedule", "current")
+    if schedule == CATALOG_VERSION:
+        currency = "CAD"
+    historical_plan = None
+    if plan_obj is not None:
+        historical_plan = plan_for_account(account.plan_code, schedule)
+        usd, price = _plan_display_price(historical_plan, currency)
+        if currency == "CAD":
+            price = contractual_monthly_cad(account.plan_code, schedule)
     comp_name = company.name if company else None
     stripe_linked = bool(account.stripe_subscription_id)
+    notes = getattr(account, "trial_notifications_json", None) or {}
+    verified_interval = notes.get("verified_billing_interval")
+    interval = verified_interval or notes.get("card_first_interval", "month")
+    amount_cents = notes.get("verified_billing_amount_cents")
+    verified_amount = stripe_linked and verified_interval in {"month", "year"} and isinstance(amount_cents, int)
+    if verified_amount and isinstance(amount_cents, int):
+        currency = str(notes.get("verified_billing_currency") or currency).upper()
+        billing_amount = amount_cents / 100
+    elif schedule == CATALOG_VERSION and historical_plan is not None and interval == "year":
+        billing_amount = historical_plan.annual_price_cad
+    else:
+        billing_amount = price if interval == "month" else None
     entitlement_status = str(account.status or "inactive")
     stripe_payment_status = (
         "canceling_at_period_end"
@@ -240,7 +257,10 @@ def subscription_response(
         plan_name=plan_name,
         monthly_price_usd=usd,
         monthly_price=price,
-        billing_frequency="monthly",
+        billing_frequency="annual" if interval == "year" else "monthly",
+        billing_amount=billing_amount,
+        billing_amount_verified=verified_amount,
+        requires_sales_contact=bool(historical_plan and historical_plan.requires_sales_contact),
         currency=currency,
         stripe_subscription_linked=stripe_linked,
         entitlement_status=entitlement_status,
@@ -281,6 +301,8 @@ def plans() -> list[PlanResponse]:
         currency="CAD",
         module_limit=plan.max_selectable_modules,
         max_users=plan.max_users,
+        monthly_ai_credits=plan.monthly_ai_credits,
+        max_sites=plan.max_sites,
         modules=[{"key": module.key, "display_name": module.display_name,
             "description": module.description, "availability": module.availability.value,
             "selectable": module.is_available and module.availability == ModuleAvailability.AVAILABLE}
@@ -1351,8 +1373,8 @@ async def webhook_test(
             account.current_period_end = datetime.fromtimestamp(cpe, tz=timezone.utc)
         if new_status == "active":
             account.lifecycle_state = "SUBSCRIPTION_ACTIVE"
-            account.price_schedule = "current"
-            account.acquired_monthly_ai_credits = None
+            # Keep acquired price/credit rights. Core Stripe webhook reconciliation
+            # adopts a new catalog only on a verified Master price ID.
             comp = db.get(Company, account.company_id)
             if comp is not None and not comp.subscription_plan:
                 comp.subscription_plan = account.plan_code

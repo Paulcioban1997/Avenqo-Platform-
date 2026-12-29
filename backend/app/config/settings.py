@@ -304,6 +304,11 @@ class Settings(BaseSettings):
         default_factory=dict,
         alias="STRIPE_PRICES_BY_CURRENCY",
     )
+    # Six owner-approved CAD prices. Keep old price variables for historical
+    # subscriptions, reconciliation, and pre-Master checkout attempts.
+    stripe_master_plan_prices: Annotated[dict[str, str], NoDecode] = Field(
+        default_factory=dict, alias="STRIPE_MASTER_PLAN_PRICES",
+    )
     # Historical Stripe prices are recognized on incoming webhooks only.
     # They must never be selected by a new checkout.
     stripe_legacy_plan_prices: Annotated[dict[str, str], NoDecode] = Field(
@@ -668,6 +673,22 @@ class Settings(BaseSettings):
                 return {}
             return parsed if isinstance(parsed, dict) else {}
         return {}
+
+    @field_validator("stripe_master_plan_prices", mode="before")
+    @classmethod
+    def parse_stripe_master_plan_prices(cls, value: object) -> object:
+        if value in (None, "", {}):
+            return {}
+        if isinstance(value, str):
+            value = json.loads(value)
+        if value == {}:
+            return {}
+        keys = {f"{plan}:{interval}" for plan in ("base", "professional", "enterprise") for interval in ("month", "year")}
+        if not isinstance(value, dict) or set(value) != keys or len(set(value.values())) != len(keys):
+            raise ValueError("STRIPE_MASTER_PLAN_PRICES requires six distinct plan/interval prices")
+        if any(not isinstance(price_id, str) or not price_id.startswith("price_") for price_id in value.values()):
+            raise ValueError("Invalid Master Stripe price ID")
+        return value
 
     @field_validator("stripe_legacy_plan_prices", mode="before")
     @classmethod
@@ -1058,7 +1079,17 @@ class Settings(BaseSettings):
             "professional": self.stripe_price_professional,
         }.get(normalized_plan)
 
+    def stripe_master_price_id(self, plan_code: str, interval: str) -> str | None:
+        code = "base" if plan_code.strip().lower() == "demo" else plan_code.strip().lower()
+        return self.stripe_master_plan_prices.get(f"{code}:{interval}")
+
+    def stripe_master_plan_code(self, price_id: str) -> str | None:
+        return next((key.split(":", 1)[0] for key, value in self.stripe_master_plan_prices.items() if value == price_id), None)
+
     def stripe_plan_code(self, price_id: str) -> str | None:
+        master = self.stripe_master_plan_code(price_id)
+        if master is not None:
+            return master
         base_price = self.stripe_price_base or self.stripe_price_demo
         prices = {
             base_price: "base",

@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 
 from backend.app.models import BillingAccount, Company, CompanyMembership, EmployeeInvitation, User
 from backend.app.models.enterprise_override import EnterpriseOverride
-from payments import get_plan
+from payments.plans import plan_for_account
 
 LIMIT_KEYS = ("max_users", "max_sites", "max_voice_agents", "max_concurrent_calls")
 
@@ -53,7 +53,8 @@ class PlanLimitsService:
         account = self._session.scalar(
             select(BillingAccount).where(BillingAccount.company_id == company_id)
         )
-        plan = get_plan(account.plan_code if account is not None else company.subscription_plan)
+        plan = plan_for_account(account.plan_code if account is not None else company.subscription_plan,
+                                account.price_schedule if account is not None else None)
         values = {key: getattr(plan, key) for key in LIMIT_KEYS}
         override = self._session.scalar(
             select(EnterpriseOverride).where(EnterpriseOverride.company_id == company_id)

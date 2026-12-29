@@ -178,10 +178,10 @@ void main() {
       }
     }
     final fr = commercialPlanBenefits('fr', 0);
-    expect(fr, contains('Stockage total des documents par entreprise: 500 Go'));
+    expect(fr, contains('Stockage total des documents par entreprise: 100 Go'));
     expect(fr, contains('Taille maximale par document: 250 Mo'));
     expect(commercialPlanBenefits('fr', 1), contains('Taille maximale par document: 1 Go'));
-    expect(commercialPlanBenefits('fr', 2), contains('Taille maximale par document: 5 Go'));
+    expect(commercialPlanBenefits('fr', 2), contains('Taille maximale par document: 2 Go'));
   });
 
   testWidgets(

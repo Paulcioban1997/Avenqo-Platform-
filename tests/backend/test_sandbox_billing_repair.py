@@ -38,8 +38,21 @@ class _Settings:
         self.provider_contracts_published = False
         self.artifact_root = values.get("artifact_root", ".")
         self.stripe_addon_prices = values.get("stripe_addon_prices", {})
+        self.stripe_master_plan_prices = values.get("stripe_master_plan_prices", {})
+        self.stripe_price_base = "price_base_existing"
+        self.stripe_price_demo = "price_base_existing"
+        self.stripe_price_professional = "price_professional_existing"
+        self.stripe_price_base_annual = None
+        self.stripe_price_professional_annual = None
+        self.stripe_price_enterprise = None
+        self.stripe_price_enterprise_annual = None
+        self.stripe_prices_by_currency = {}
+        self.stripe_legacy_plan_prices = {}
 
     stripe_addon_code = Settings.stripe_addon_code
+    stripe_master_price_id = Settings.stripe_master_price_id
+    stripe_master_plan_code = Settings.stripe_master_plan_code
+    stripe_plan_code = Settings.stripe_plan_code
 
     def stripe_price_id(self, plan_code: str, currency: str, interval: str = "month") -> str:
         return "price_professional_existing"
@@ -230,6 +243,52 @@ def test_production_does_not_replace_a_missing_customer(db_session):
     reloaded = db_session.scalar(select(BillingAccount).where(BillingAccount.company_id == company.id))
     assert reloaded.stripe_customer_id == "cus_keep"
     assert reloaded.stripe_subscription_id == "sub_keep"
+
+
+@pytest.mark.parametrize(
+    "plan,monthly,modules,credits",
+    [("base", 69.99, 2, 6500), ("professional", 199.99, 5, 25000), ("enterprise", 449.99, 10, 50000)],
+)
+def test_master_contract_reconciles_account_catalog_and_stripe_prices(db_session, plan, monthly, modules, credits):
+    from payments.master_catalog import CATALOG_VERSION
+
+    company = _company(db_session)
+    company.subscription_plan = plan
+    company.currency_code = "USD"
+    account = BillingAccount(company_id=company.id, plan_code=plan, status="trialing", price_schedule=CATALOG_VERSION)
+    db_session.add(account)
+    db_session.commit()
+    settings = Settings(
+        _env_file=None, environment="sandbox", stripe_secret_key="sk_test_fixture",
+        auth_jwt_secret="fixture-only-auth-secret-at-least-32-chars",
+        stripe_master_plan_prices={
+            f"{code}:{interval}": f"price_test_{code}_{interval}"
+            for code in ("base", "professional", "enterprise")
+            for interval in ("month", "year")
+        },
+    )
+    schedule = CommercialReconciler.reconcile(company, settings)
+    assert not schedule.is_blocked
+    assert (schedule.monthly_price, schedule.currency, schedule.max_selectable_modules, schedule.included_ai_credits) == (
+        monthly, "CAD", modules, credits,
+    )
+    assert settings.stripe_plan_code(f"price_test_{plan}_year") == plan
+    missing = settings.model_copy(update={"stripe_master_plan_prices": {}})
+    assert CommercialReconciler.reconcile(company, missing).is_blocked
+
+
+@pytest.mark.parametrize("price_schedule,monthly", [("current", 89.99), ("legacy_2026", 49.99)])
+def test_existing_contract_retains_acquired_price_and_credits(db_session, price_schedule, monthly):
+    company = _company(db_session)
+    db_session.add(BillingAccount(
+        company_id=company.id, plan_code="professional", status="active",
+        price_schedule=price_schedule, acquired_monthly_ai_credits=20000,
+    ))
+    db_session.commit()
+    schedule = CommercialReconciler.reconcile(company, Settings(_env_file=None, environment="test", stripe_secret_key=None))
+    assert not schedule.is_blocked
+    assert schedule.monthly_price == monthly
+    assert schedule.included_ai_credits == 20000
 
 
 def test_sandbox_checkout_uses_the_existing_price_after_pilot_saas_acceptance(db_session, tmp_path):
