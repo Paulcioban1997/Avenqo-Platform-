@@ -21,7 +21,7 @@ export function commercialPlanCopy(locale: string) {
       items: items(base.monthlyCredits, base.storageQuotaBytes, 0) },
     { title: copy.proTitle, moduleCount: commercialModuleCount(locale, professional.modules), moduleSubtitle: copy.chooseSubtitle,
       items: items(professional.monthlyCredits, professional.storageQuotaBytes, 1) },
-    { title: copy.enterpriseTitle, moduleCount: commercialModuleCount(locale, null), moduleSubtitle: copy.allSubtitle,
+    { title: copy.enterpriseTitle, moduleCount: commercialModuleCount(locale, enterprise.modules), moduleSubtitle: copy.allSubtitle,
       items: items(enterprise.monthlyCredits, enterprise.storageQuotaBytes, 1) },
   ];
 }

@@ -37,7 +37,7 @@ class MasterOffer:
 OFFERS = (
     MasterOffer("base", 6999, 74999, 2, 6500, 100 * GB, 250 * MB, 2 * GB, 100 * MB, 1),
     MasterOffer("professional", 19999, 214999, 5, 25000, 300 * GB, GB, 4 * GB, 250 * MB, 3),
-    MasterOffer("enterprise", 44999, 479999, 10, 50000, TB, 2 * GB, 10 * GB, 500 * MB, 10),
+    MasterOffer("enterprise", 44999, 479999, 11, 50000, TB, 2 * GB, 10 * GB, 500 * MB, 10),
 )
 OFFERS_BY_CODE = {offer.code: offer for offer in OFFERS}
 

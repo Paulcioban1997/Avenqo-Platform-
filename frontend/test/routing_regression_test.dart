@@ -297,9 +297,9 @@ void main() {
         );
         await tester.pumpAndSettle(const Duration(seconds: 1));
 
-        expect(find.text('2 modules sur 10'), findsOneWidget);
-        expect(find.text('5 modules sur 10'), findsOneWidget);
-        expect(find.text('10 modules sur 10'), findsOneWidget);
+        expect(find.text('2 modules sur 13'), findsOneWidget);
+        expect(find.text('5 modules sur 13'), findsOneWidget);
+        expect(find.text('11 modules sur 13'), findsOneWidget);
         expect(find.textContaining('Retail Intelligence'), findsNothing);
         expect(tester.takeException(), isNull);
       },

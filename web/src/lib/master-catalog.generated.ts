@@ -21,7 +21,7 @@ export const MASTER_CATALOG = {
   "enterprise": {
     "monthlyCadCents": 44999,
     "annualCadCents": 479999,
-    "modules": 10,
+    "modules": 11,
     "monthlyCredits": 50000,
     "storageQuotaBytes": 1000000000000,
     "maxFileBytes": 2000000000,

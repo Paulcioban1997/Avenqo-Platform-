@@ -2,4 +2,4 @@
 const masterMonthlyCents = <int>[6999, 19999, 44999];
 const masterAnnualCents = <int>[74999, 214999, 479999];
 const masterCredits = <int>[6500, 25000, 50000];
-const masterModules = <int>[2, 5, 10];
+const masterModules = <int>[2, 5, 11];

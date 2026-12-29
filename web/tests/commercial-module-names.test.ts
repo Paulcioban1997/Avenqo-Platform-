@@ -7,18 +7,21 @@ import { commercialModuleCount, commercialPlanCopy } from "@/lib/commercial-plan
 
 describe("commercial catalog", () => {
   it("has exactly ten stable commercial keys and localized labels for all official locales", () => {
-    expect(COMMERCIAL_MODULE_KEYS).toHaveLength(10);
-    expect(new Set(COMMERCIAL_MODULE_KEYS).size).toBe(10);
+    expect(COMMERCIAL_MODULE_KEYS).toHaveLength(13);
+    expect(new Set(COMMERCIAL_MODULE_KEYS).size).toBe(13);
     expect(CANONICAL_LOCALES).toHaveLength(44);
     for (const { code } of CANONICAL_LOCALES) {
       const labels = COMMERCIAL_MODULE_KEYS.map(key => commercialModuleName(key, code));
       expect(labels.every(Boolean), code).toBe(true);
-      expect(new Set(labels).size, code).toBe(10);
+      expect(new Set(labels).size, code).toBe(13);
       expect(COMMERCIAL_MODULE_KEYS.map(key => localizeModuleName(key, code))).toEqual(labels);
     }
     expect(commercialModuleName("appointments", "fr")).toBeUndefined();
-    expect(commercialModuleName("retail", "fr")).toBe("Ventes et commerce");
-    expect(commercialModuleName("crm", "fr")).toBe("Clients et rendez-vous");
+    expect(commercialModuleName("retail", "fr")).toBe("Commerce");
+    expect(commercialModuleName("crm", "fr")).toBe("CRM");
+    expect(commercialModuleName("procurement", "fr")).toBe("Approvisionnement");
+    expect(commercialModuleName("projects", "fr")).toBe("Projets");
+    expect(commercialModuleName("manufacturing", "fr")).toBe("Fabrication");
   });
 
   it("updates the display as the commercial catalog expands", () => {
@@ -30,11 +33,11 @@ describe("commercial catalog", () => {
 
   it("distinguishes module caps and credits without a per-plan employee row", () => {
     const [base, pro, enterprise] = commercialPlanCopy("fr");
-    expect(base.moduleCount).toBe("2 modules sur 10");
+    expect(base.moduleCount).toBe("2 modules sur 13");
     expect(base.items).not.toContain("Utilisateurs illimités");
-    expect(pro.moduleCount).toBe("5 modules sur 10");
+    expect(pro.moduleCount).toBe("5 modules sur 13");
     expect(pro.items).not.toContain("Utilisateurs illimités");
-    expect(enterprise.moduleCount).toBe("10 modules sur 10");
+    expect(enterprise.moduleCount).toBe("11 modules sur 13");
     expect(enterprise.items).not.toContain("Utilisateurs illimités");
     expect(base.items.map(item => item.replace(/\s/g, " "))).toContain("Stockage total des documents par entreprise: 100 Go");
     expect(pro.items.map(item => item.replace(/\s/g, " "))).toContain("Stockage total des documents par entreprise: 300 Go");

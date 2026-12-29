@@ -30,19 +30,22 @@ class BusinessModuleDefinition:
 
 
 BUSINESS_MODULE_REGISTRY: tuple[BusinessModuleDefinition, ...] = (
-    BusinessModuleDefinition("retail", "Sales & Commerce", "Retail sales, products and customer intelligence.", ModuleAvailability.AVAILABLE, "commerce"),
-    BusinessModuleDefinition("crm", "Customers & Appointments", "Customer relationship intelligence and actions.", ModuleAvailability.AVAILABLE, "customer"),
+    BusinessModuleDefinition("retail", "Commerce", "Retail sales, products and customer intelligence.", ModuleAvailability.AVAILABLE, "commerce"),
+    BusinessModuleDefinition("crm", "CRM", "Customer relationship intelligence and actions.", ModuleAvailability.AVAILABLE, "customer"),
     BusinessModuleDefinition("marketing", "Marketing", "Campaign copy generated from your authorized business context.", ModuleAvailability.AVAILABLE, "growth"),
-    BusinessModuleDefinition("appointments", "Appointments AI", "Standalone booking product. Scheduling is available today inside Customers & Appointments.", ModuleAvailability.COMING_SOON, "operations"),
-    BusinessModuleDefinition("accounting", "Accounting", "Accounting workflow intelligence.", ModuleAvailability.AVAILABLE, "finance"),
+    BusinessModuleDefinition("appointments", "Appointments", "Standalone booking product. Scheduling is available today inside CRM.", ModuleAvailability.COMING_SOON, "operations"),
+    BusinessModuleDefinition("accounting", "Finance", "Accounting, ledger, taxes and financial intelligence.", ModuleAvailability.AVAILABLE, "finance"),
+    BusinessModuleDefinition("procurement", "Procurement", "Suppliers, purchase orders, goods receipts and reorder alerts.", ModuleAvailability.AVAILABLE, "operations"),
+    BusinessModuleDefinition("projects", "Projects", "Projects, tasks, timelines, time tracking and budget control.", ModuleAvailability.AVAILABLE, "operations"),
+    BusinessModuleDefinition("manufacturing", "Manufacturing", "Bills of materials, work orders, production output and quality checks.", ModuleAvailability.AVAILABLE, "operations"),
     BusinessModuleDefinition("ocr", "Documents", "Secure upload, text extraction, classification and export.", ModuleAvailability.AVAILABLE, "documents"),
-    BusinessModuleDefinition("hr", "Human Resources", "Gestion de la hiérarchie d'équipe, SOPs métiers, compétences, congés et coaching vocal.", ModuleAvailability.AVAILABLE, "people"),
-    BusinessModuleDefinition("voice", "Voice Assistant", "Voice interaction automation.", ModuleAvailability.AVAILABLE, "communication", premium=True, credit_multiplier=2.0),
+    BusinessModuleDefinition("hr", "Human Resources", "Team hierarchy, job profiles, skills, leave and coaching.", ModuleAvailability.AVAILABLE, "people"),
+    BusinessModuleDefinition("voice", "Customer Service", "Voice interaction and customer support automation.", ModuleAvailability.AVAILABLE, "communication", premium=True, credit_multiplier=2.0),
     BusinessModuleDefinition("media", "Content Creation", "Authorized text generation with credit tracking and history.", ModuleAvailability.AVAILABLE, "content", premium=True, credit_multiplier=2.0),
     BusinessModuleDefinition("legal", "Legal", "Document analysis with explicit non-advice limits.", ModuleAvailability.AVAILABLE, "legal"),
     BusinessModuleDefinition("workflow", "Workflow Automation", "Internal engine integrated transversally (retired from billable catalog).", ModuleAvailability.UNAVAILABLE, "operations"),
     BusinessModuleDefinition("ai_agents", "AI Agents", "Transversal Avenqo AI capability (not a separate billable module).", ModuleAvailability.UNAVAILABLE, "automation"),
-    BusinessModuleDefinition("trading", "Financial Markets", "Optional module. Public crypto prices from Binance and Coinbase. No brokerage and no buy or sell advice.", ModuleAvailability.AVAILABLE, "markets"),
+    BusinessModuleDefinition("trading", "Trading", "Optional module. Public market data and study tools. No brokerage and no buy or sell advice.", ModuleAvailability.AVAILABLE, "markets"),
 )
 
 BUSINESS_MODULES_BY_KEY = {module.key: module for module in BUSINESS_MODULE_REGISTRY}

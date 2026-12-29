@@ -33,6 +33,10 @@ import {
   Compass,
   HardDrive,
   Home,
+  Package,
+  FolderKanban,
+  Factory,
+  ShieldCheck,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { usePersistedPremiumTheme } from "@/lib/themes/use-persisted-premium-theme";
@@ -260,7 +264,10 @@ function AppShellContent({ children }: AppShellProps) {
     { href: "/enterprise-intelligence", label: officialSpaceLabel(locale, "enterprise"), icon: Gem, permissions: ["data:read", "retail:read"] },
     { href: "/retail", label: localizeModuleName("retail", locale), icon: ShoppingBag, moduleKey: "retail", permissions: ["retail:read"] },
     { href: "/crm", label: localizeModuleName("crm", locale), icon: Network, moduleKey: "crm", permissions: ["crm:appointments:read", "crm:clients:read"] },
-    { href: "/accounting", label: globalV3Text(locale, "Comptabilité", "Accounting"), icon: ReceiptText, moduleKey: "accounting", permissions: ["accounting:read"] },
+    { href: "/accounting", label: localizeModuleName("accounting", locale), icon: ReceiptText, moduleKey: "accounting", permissions: ["accounting:read"] },
+    { href: "/procurement", label: localizeModuleName("procurement", locale), icon: Package, moduleKey: "procurement", permissions: ["procurement:read"] },
+    { href: "/projects", label: localizeModuleName("projects", locale), icon: FolderKanban, moduleKey: "projects", permissions: ["projects:read"] },
+    { href: "/manufacturing", label: localizeModuleName("manufacturing", locale), icon: Factory, moduleKey: "manufacturing", permissions: ["manufacturing:read"] },
   ];
 
   const filterByEntitlements = (item: NavItem) => {
@@ -293,6 +300,7 @@ function AppShellContent({ children }: AppShellProps) {
     { href: "/my-day", label: globalV3Text(locale, "Ma journée", "My Day"), icon: Compass },
     { href: "/documents-storage", label: globalV3Text(locale, "Documents & Données", "Documents & Data"), icon: HardDrive },
     { href: "/workspace/modules", label: chrome.modules, icon: Sparkles, permissions: ["modules:manage"] },
+    { href: "/agents", label: globalV3Text(locale, "Agents autonomes", "Autonomous agents"), icon: ShieldCheck, permissions: ["ai:use"] },
     { href: "/connections", label: t.navigation.connections, icon: Plug, permissions: ["data:manage"] },
     { href: "/employees", label: t.navigation.team, icon: Users },
     { href: "/billing", label: t.navigation.billing, icon: CreditCard, permissions: ["billing:manage"] },

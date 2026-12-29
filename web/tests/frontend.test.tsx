@@ -392,7 +392,7 @@ describe("Retail inventory rendering", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     render(<LocaleProvider><CRMView /></LocaleProvider>);
-    expect(await screen.findByRole("heading", { name: "Clients et rendez-vous", level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "CRM", level: 1 })).toBeInTheDocument();
     expect(screen.queryByRole("alert", { name: /conflit/i })).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/crm/calendar/google/events"), expect.anything());
   });
@@ -593,7 +593,7 @@ describe("Retail inventory rendering", () => {
       </LocaleProvider>,
     );
 
-    expect(await screen.findByRole("heading", { level: 1, name: "Ventes et commerce" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Commerce" })).toBeInTheDocument();
     expect(await screen.findByText("Paper")).toBeInTheDocument();
     expect(inventoryRequests).toBeGreaterThan(0);
     expect(screen.getAllByText(/Superstore-utf8\.csv/).length).toBeGreaterThan(0);
