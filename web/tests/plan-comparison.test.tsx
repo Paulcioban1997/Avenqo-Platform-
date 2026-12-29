@@ -21,7 +21,7 @@ describe("commercial comparison", () => {
     expect(within(table).queryByRole("rowheader", { name: c.users })).not.toBeInTheDocument();
     expect(row(c.monthlyCredits)[2]).toBe(new Intl.NumberFormat(locale).format(enterprise.monthlyCredits));
     expect(row(c.sites)[2]).toBe(new Intl.NumberFormat(locale).format(enterprise.sites));
-    expect(screen.getByRole("link", { name: commercialBillingCopy(locale).quote })).toHaveAttribute("href", `/contact?plan=enterprise&interval=year&lang=${encodeURIComponent(locale)}`);
+    expect(screen.getByRole("link", { name: commercialBillingCopy(locale).trial })).toHaveAttribute("href", `/signup?plan=enterprise&interval=year&lang=${encodeURIComponent(locale)}&currency=CAD`);
     expect(container.querySelectorAll(".comparison-mobile .comparison-row")).toHaveLength(10);
   });
   it("clear French copy and units correspond to the existing server quotas", () => {

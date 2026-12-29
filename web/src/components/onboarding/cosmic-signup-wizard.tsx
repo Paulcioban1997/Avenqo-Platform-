@@ -29,7 +29,6 @@ import {
 import { RegionLanguageSelector } from "@/components/region-language-selector";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { resolveLocaleCode } from "@/lib/i18n/locales";
 import { getAuthStrings } from "@/lib/i18n/auth-dictionary";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { customSectorSignupCopy } from "@/lib/i18n/custom-sector-signup-copy";
@@ -249,7 +248,7 @@ function defaultDraft(defaultCurrency: string): WizardDraft {
 }
 
 export function CosmicSignupWizard() {
-  const { locale, setLocale } = useLocale();
+  const { locale } = useLocale();
   const billingCopy = commercialBillingCopy(locale);
   const isFr = locale.startsWith("fr");
   const t = (fr: string, en: string) => globalV3Text(locale, fr, en);
@@ -271,6 +270,7 @@ export function CosmicSignupWizard() {
   const [activityQuery, setActivityQuery] = useState("");
   const [worldwideActivities, setWorldwideActivities] = useState<Array<{ system: string; code: string; title: string; avenqo_sector: string }>>([]);
   const hydratedRef = useRef(false);
+  const signupIntentAppliedRef = useRef(false);
 
   // Live official worldwide economic activities search (SCIAN, NAICS, NACE Rev. 2.1, UK SIC, ISIC Rev. 4)
   useEffect(() => {
@@ -367,24 +367,29 @@ export function CosmicSignupWizard() {
         const data = (await res.json()) as RegistrationPlan[];
         if (controller.signal.aborted) return;
         const requested = new URLSearchParams(window.location.search);
-        const reqPlan = requested.get("plan");
+        // URL parameters are initial intent, not a constraint on later user choices.
+        // LocaleProvider handles the initial language. Never reset a user's language here.
+        const applyInitialIntent = !signupIntentAppliedRef.current;
+        signupIntentAppliedRef.current = true;
+        const reqPlan = applyInitialIntent ? requested.get("plan") : null;
         const reqInterval = requested.get("interval") === "year" ? "year" : "month";
         const reqCurrency = requested.get("currency") || localeDefaults?.currency || "CAD";
         const reqLang = requested.get("lang");
         const reqPack = requested.get("pack");
-        if (reqLang) setLocale(resolveLocaleCode(reqLang), { explicit: true });
-        writeSignupIntent({
-          plan: reqPlan,
-          interval: reqInterval,
-          currency: reqCurrency,
-          lang: reqLang || locale,
-          pack: reqPack,
-        });
+        if (applyInitialIntent) {
+          writeSignupIntent({
+            plan: reqPlan,
+            interval: reqInterval,
+            currency: reqCurrency,
+            lang: reqLang || locale,
+            pack: reqPack,
+          });
+        }
         setPlans(data);
         setDraft((cur) => ({
           ...cur,
-          interval: requested.get("interval") ? reqInterval : cur.interval,
-          currencyCode: requested.get("currency") ? reqCurrency : cur.currencyCode,
+          interval: applyInitialIntent && requested.get("interval") ? reqInterval : cur.interval,
+          currencyCode: applyInitialIntent && requested.get("currency") ? reqCurrency : cur.currencyCode,
           planCode:
             data.find((p) => p.code === reqPlan)?.code ??
             data.find((p) => p.code === cur.planCode)?.code ??
@@ -398,7 +403,7 @@ export function CosmicSignupWizard() {
         }
       });
     return () => controller.abort();
-  }, [locale, localeDefaults?.currency, setLocale]);
+  }, [locale, localeDefaults?.currency]);
 
   const activePlan = plans.find((p) => p.code === draft.planCode) ?? null;
   const maxModules = activePlan?.module_limit ?? null;
