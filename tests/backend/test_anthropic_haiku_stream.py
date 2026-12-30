@@ -9,10 +9,10 @@ from unittest.mock import MagicMock
 from backend.app.ai.llm.anthropic_provider import AnthropicProvider
 
 
-def test_haiku_5_5_request_options_sets_low_effort():
+def test_haiku_5_5_request_options_disables_thinking():
     p = AnthropicProvider(api_key="test-key", model="claude-haiku-5-5", temperature=0.2, max_tokens=220)
     opts = p._request_options()
-    assert opts == {"extra_body": {"output_config": {"effort": "low"}}}
+    assert opts == {"extra_body": {"thinking": {"type": "disabled"}}}
 
 
 def test_haiku_5_5_stream_fallback_extracts_final_message_text():

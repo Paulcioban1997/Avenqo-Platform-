@@ -61,10 +61,12 @@ class AnthropicProvider(LLMProvider):
         self._request_timeout_seconds = request_timeout_seconds
 
     def _request_options(self) -> dict[str, Any]:
-        # Claude 5.x models (Sonnet 5.6, Haiku 5.5) use adaptive thinking even
-        # for ordinary text requests; without low effort a compact max_tokens
-        # budget can be consumed entirely by thinking tokens, producing an empty stream.
-        if self._model.startswith(("claude-sonnet-5-", "claude-haiku-5-", "claude-5-")):
+        # Claude Haiku 5.x runs adaptive thinking by default, which can exhaust
+        # compact max_tokens budgets before emitting visible text. Disabling
+        # thinking keeps Haiku fast, economical, and 100% reliable on streaming.
+        if self._model.startswith("claude-haiku-5-") or self._model == "claude-5-5-haiku":
+            return {"extra_body": {"thinking": {"type": "disabled"}}}
+        if self._model.startswith(("claude-sonnet-5-", "claude-5-")):
             return {"extra_body": {"output_config": {"effort": "low"}}}
         return {}
 
