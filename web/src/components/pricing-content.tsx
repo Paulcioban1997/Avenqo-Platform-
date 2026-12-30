@@ -16,6 +16,7 @@ import { writeSignupIntent } from "@/lib/signup-intent";
 import { billingCountry, countryForLocale, formatLocalPrice, type MasterPlanCode } from "@/lib/master-local-prices";
 import { useLocalPlanQuote } from "@/lib/use-local-plan-quote";
 import { localPriceUnavailable } from "@/lib/i18n/local-price-status";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 
 function signupHref(plan: string, interval: BillingInterval, locale: string, country: string, currency: string, pack?: string) {
   const params = new URLSearchParams({ plan, interval, lang: locale, country, currency });
@@ -139,7 +140,7 @@ export function PricingContent() {
         ["Do existing subscriptions change price?", "No. Existing subscriptions keep their acquired price."],
         ["Are voice minutes and storage included?", "Voice minutes stay billed separately. Dedicated private S3 storage included: Base 100 GB, Professional 300 GB, Enterprise 1 TB."],
         ["Is my data isolated?", "Yes. Each company is isolated by the server context. Super Admin does not access business content."],
-      ];
+      ].map(([q, a]) => [globalV3Text(locale, q, q), globalV3Text(locale, a, a)]);
 
   return (
     <main>

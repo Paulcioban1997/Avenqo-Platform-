@@ -61,9 +61,12 @@ class AnthropicProvider(LLMProvider):
         self._request_timeout_seconds = request_timeout_seconds
 
     def _request_options(self) -> dict[str, Any]:
-        # Sonnet 5.6 uses adaptive thinking even for ordinary text requests.
-        # Low effort is the economical migration baseline, not a global setting.
-        if self._model == "claude-sonnet-5-6":
+        # Claude Haiku 5.x runs adaptive thinking by default, which can exhaust
+        # compact max_tokens budgets before emitting visible text. Disabling
+        # thinking keeps Haiku fast, economical, and 100% reliable on streaming.
+        if self._model.startswith("claude-haiku-5-") or self._model == "claude-5-5-haiku":
+            return {"extra_body": {"thinking": {"type": "disabled"}}}
+        if self._model.startswith(("claude-sonnet-5-", "claude-5-")):
             return {"extra_body": {"output_config": {"effort": "low"}}}
         return {}
 
@@ -121,7 +124,22 @@ class AnthropicProvider(LLMProvider):
                 response = await stream.get_final_message()
                 final_usage = _normalize_anthropic_usage(response, self._model)
                 if not has_text:
-                    raise LLMProviderError("Le fournisseur IA n’a produit aucun texte", usage=final_usage)
+                    # Fallback: extract any text block present in the final message
+                    # (some adaptive-thinking responses emit text on finalization).
+                    fallback_text = "".join(
+                        str(getattr(block, "text", ""))
+                        for block in getattr(response, "content", ())
+                        if getattr(block, "type", None) == "text"
+                    )
+                    if fallback_text.strip():
+                        has_text = True
+                        yield LLMStreamChunk(content=fallback_text)
+                if not has_text:
+                    stop_reason = getattr(response, "stop_reason", None)
+                    raise LLMProviderError(
+                        f"Le fournisseur IA n’a produit aucun texte (model={self._model}, stop_reason={stop_reason})",
+                        usage=final_usage,
+                    )
                 yield LLMStreamChunk(usage=final_usage)
         except LLMProviderError:
             raise

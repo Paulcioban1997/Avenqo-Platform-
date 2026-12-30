@@ -5,8 +5,8 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   ArrowRight, BarChart3, Bot, Building2, Check,
-  CircleDollarSign, FileScan, Megaphone, CalendarDays, Users, Scale,
-  Mic2, Play, ReceiptText, ShieldCheck, ShoppingBag, PenTool,
+  CircleDollarSign, Factory, FileScan, FolderKanban, Megaphone, CalendarDays, Users,
+  Mic2, Package, Play, ReceiptText, ShieldCheck, ShoppingBag,
   Sparkles, Workflow, Zap,
 } from "lucide-react";
 import { DashboardPreview } from "@/components/dashboard-preview";
@@ -23,6 +23,9 @@ import { CommercialBillingPeriod } from "@/components/commercial-billing-period"
 import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
 import { commercialPlanCopy } from "@/lib/commercial-plan-copy";
 import { PlanComparison } from "@/components/plan-comparison";
+import { billingCountry, countryForLocale, formatLocalPrice, type MasterPlanCode } from "@/lib/master-local-prices";
+import { useLocalPlanQuote } from "@/lib/use-local-plan-quote";
+import { localPriceUnavailable } from "@/lib/i18n/local-price-status";
 
 // Names and ordering come from the commercial catalog; details are keyed by stable IDs.
 const moduleDetails = {
@@ -33,8 +36,9 @@ const moduleDetails = {
   ocr: { icon: FileScan, fr: ["Importer et consulter des documents", "Extraire des informations et exporter les résultats", "Construction : retrouver les pièces ; commerce : traiter des justificatifs."], en: ["Import and view documents", "Extract information and export results", "Construction: find records; retailer: process receipts."] },
   hr: { icon: Users, fr: ["Dossiers employés et compétences", "Demandes de congés et évaluations", "Commerce : organiser les congés ; garage : suivre les compétences."], en: ["Employee records and skills", "Leave requests and reviews", "Retail: organize leave; garage: track skills."] },
   voice: { icon: Mic2, fr: ["Accueil téléphonique après configuration", "Assistance vocale selon les droits accordés", "Salon : orienter les clients ; services : répondre aux appels."], en: ["Phone reception once configured", "Voice assistance within granted permissions", "Salon: guide customers; services: answer calls."] },
-  media: { icon: PenTool, fr: ["Préparer des textes professionnels", "Créer des brouillons de communication", "Boutique : décrire un produit ; restaurant : préparer une annonce."], en: ["Draft business copy", "Prepare communication drafts", "Shop: describe a product; restaurant: prepare an announcement."] },
-  legal: { icon: Scale, fr: ["Importer et analyser des documents", "Comparer des documents contractuels", "Cabinet : résumer un contrat ; construction : comparer des clauses."], en: ["Import and analyze documents", "Compare contractual documents", "Office: summarize a contract; construction: compare clauses."] },
+  procurement: { icon: Package, fr: ["Fournisseurs et bons de commande", "Réceptions de marchandises et suivi", "Distribution : automatiser le réapprovisionnement."], en: ["Suppliers and purchase orders", "Goods receipts and tracking", "Distribution: streamline replenishment."] },
+  projects: { icon: FolderKanban, fr: ["Projets, tâches et budgets", "Feuilles de temps et coûts réels", "Services : suivre la rentabilité par mandat."], en: ["Projects, tasks and budgets", "Timesheets and actual costs", "Services: track engagement profitability."] },
+  manufacturing: { icon: Factory, fr: ["Nomenclatures (BOM) et ordres", "Contrôle qualité humain obligatoire", "Usine : assurer la traçabilité des lots."], en: ["Bills of material and work orders", "Mandatory human quality gates", "Plant: ensure batch traceability."] },
   trading: { icon: BarChart3, fr: ["Cours et graphiques des marchés crypto disponibles", "Listes de suivi et données publiques", "Entreprise : suivre un marché ; analyste : comparer les variations."], en: ["Available crypto market prices and charts", "Watchlists and public data", "Business: monitor a market; analyst: compare price movements."] },
 } as const;
 
@@ -49,40 +53,54 @@ const fadeUp = {
 
 export function LandingPage() {
   const t = useTranslations();
-  const { locale } = useLocale();
+  const { locale, billingCountryCode } = useLocale();
+  const country = billingCountry(billingCountryCode || "") ?? countryForLocale(locale) ?? billingCountry("CA")!;
+  const { quote, pending } = useLocalPlanQuote(country.code === "CA" ? null : country.code);
+  const localAvailable = country.code === "CA" || Boolean(quote);
+  const unavailable = localPriceUnavailable(locale);
   const isEn = !locale.startsWith("fr");
   const [annual, setAnnual] = useState(false);
   const copy = commercialPlanCopy(locale);
   const billing = commercialBillingCopy(locale);
   const usecaseEntries = [t.usecases.direction, t.usecases.finance, t.usecases.commerce, t.usecases.operations];
-
+  const resolvePrice = (code: MasterPlanCode, cad: number): string => {
+    const val = quote?.plans[code]?.[annual ? "annual" : "monthly"];
+    return country.code === "CA"
+      ? formatBillingCad(cad, locale)
+      : val != null
+        ? formatLocalPrice(val, country.currency, locale)
+        : pending
+          ? "…"
+          : unavailable;
+  };
+  const taxNote = billing.beforeTax.replace("CAD", country.currency);
 
   const planTiers = [
     {
       tier: "Base",
-      price: formatBillingCad(annual ? COMMERCIAL_PREVIEW.base.annual : COMMERCIAL_PREVIEW.base.monthly, locale),
-      conversionNote: billing.beforeTax,
+      price: resolvePrice("base", annual ? COMMERCIAL_PREVIEW.base.annual : COMMERCIAL_PREVIEW.base.monthly),
+      conversionNote: taxNote,
       period: `/ ${annual ? billing.year : billing.month}`,
       action: billing.trial,
-      href: `/signup?plan=base&interval=${annual ? "year" : "month"}&currency=CAD&lang=${encodeURIComponent(locale)}`,
+      href: `/signup?plan=base&interval=${annual ? "year" : "month"}&country=${encodeURIComponent(country.code)}&currency=${encodeURIComponent(country.currency)}&lang=${encodeURIComponent(locale)}`,
       featured: false,
     },
     {
       tier: "Professional",
-      price: formatBillingCad(annual ? COMMERCIAL_PREVIEW.professional.annual : COMMERCIAL_PREVIEW.professional.monthly, locale),
-      conversionNote: billing.beforeTax,
+      price: resolvePrice("professional", annual ? COMMERCIAL_PREVIEW.professional.annual : COMMERCIAL_PREVIEW.professional.monthly),
+      conversionNote: taxNote,
       period: `/ ${annual ? billing.year : billing.month}`,
       action: billing.trial,
-      href: `/signup?plan=professional&interval=${annual ? "year" : "month"}&currency=CAD&lang=${encodeURIComponent(locale)}`,
+      href: `/signup?plan=professional&interval=${annual ? "year" : "month"}&country=${encodeURIComponent(country.code)}&currency=${encodeURIComponent(country.currency)}&lang=${encodeURIComponent(locale)}`,
       featured: true,
     },
     {
       tier: "Enterprise",
-      price: `${formatBillingCad(annual ? COMMERCIAL_PREVIEW.enterprise.annual : COMMERCIAL_PREVIEW.enterprise.monthly, locale)}`,
-      conversionNote: billing.beforeTax,
+      price: resolvePrice("enterprise", annual ? COMMERCIAL_PREVIEW.enterprise.annual : COMMERCIAL_PREVIEW.enterprise.monthly),
+      conversionNote: taxNote,
       period: `/ ${annual ? billing.year : billing.month}`,
       action: billing.trial,
-      href: `/signup?plan=enterprise&interval=${annual ? "year" : "month"}&currency=CAD&lang=${encodeURIComponent(locale)}`,
+      href: `/signup?plan=enterprise&interval=${annual ? "year" : "month"}&country=${encodeURIComponent(country.code)}&currency=${encodeURIComponent(country.currency)}&lang=${encodeURIComponent(locale)}`,
       featured: false,
     },
   ];
@@ -237,7 +255,7 @@ export function LandingPage() {
             })}
           </div>
 
-          <PlanComparison locale={locale} interval={annual ? "year" : "month"} />
+          <PlanComparison locale={locale} interval={annual ? "year" : "month"} country={country.code} currency={country.currency} canSignup={localAvailable} />
           <div style={{ textAlign: "center", marginTop: 32, fontSize: "0.9rem", color: "var(--muted)" }}>
             <p>
               {isEn

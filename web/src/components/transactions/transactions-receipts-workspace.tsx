@@ -121,8 +121,40 @@ export function TransactionsReceiptsWorkspace({
   const [total, setTotal] = useState(0);
   const [sales, setSales] = useState<CommercialSaleDTO[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusNote, setStatusNote] = useState("");
+
+  const toggleChecked = (id: string) =>
+    setCheckedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  const exportSelectedCsv = () => {
+    const targets = sales.filter((s) => checkedIds.includes(s.id));
+    if (!targets.length) return;
+    const header = "invoice_number,date,customer,channel,currency,subtotal_minor,tax_minor,total_minor,refunded_minor,status";
+    const lines = targets.map((s) =>
+      [
+        s.invoice_number,
+        s.occurred_at?.slice(0, 10) ?? "",
+        (s.customer_name || s.source_provider).replace(/,/g, " "),
+        s.channel,
+        s.currency,
+        s.subtotal_minor,
+        s.tax_total_minor,
+        s.total_minor,
+        s.refunded_minor,
+        s.status,
+      ].join(","),
+    );
+    const blob = new Blob([header + "\n" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `avenqo-receipts-selection-${targets.length}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setStatusNote(`${targets.length} document(s) exporté(s) (CSV).`);
+  };
 
   useEffect(() => {
     if (paramOrder) setSearch(paramOrder);
@@ -617,6 +649,45 @@ export function TransactionsReceiptsWorkspace({
         </div>
       </header>
 
+      {/* Maquette 3 & 4: Real-time POS/E-com KPI strip (strictly separated by currency) + Export */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="transactions-realtime-kpis">
+        {(() => {
+          const activeCur = sales[0]?.currency || "CAD";
+          const curSales = sales.filter((s) => s.currency === activeCur);
+          const grossMinor = curSales.reduce((acc, s) => acc + (s.subtotal_minor || 0), 0);
+          const refMinor = curSales.reduce((acc, s) => acc + (s.refunded_minor || 0), 0);
+          const netMinor = curSales.reduce((acc, s) => acc + Math.max(0, (s.total_minor || 0) - (s.refunded_minor || 0)), 0);
+          return (
+            <>
+              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-cyan-400/20 dark:bg-[#07152a]">
+                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Ventes brutes ({activeCur})</div>
+                <div className="mt-1 text-xl font-extrabold tabular-nums">{fmtMoney(grossMinor, activeCur)}</div>
+              </div>
+              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-rose-400/20 dark:bg-[#07152a]">
+                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Remboursements ({activeCur})</div>
+                <div className="mt-1 text-xl font-extrabold tabular-nums text-rose-500 dark:text-rose-300">-{fmtMoney(refMinor, activeCur)}</div>
+              </div>
+              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-emerald-400/20 dark:bg-[#07152a]">
+                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Ventes nettes ({activeCur})</div>
+                <div className="mt-1 text-xl font-extrabold tabular-nums text-emerald-600 dark:text-emerald-300">{fmtMoney(netMinor, activeCur)}</div>
+              </div>
+              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-violet-400/20 dark:bg-[#07152a]">
+                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Transactions</div>
+                <div className="mt-1 flex items-center justify-between">
+                  <span className="text-xl font-extrabold tabular-nums">{total}</span>
+                  <a
+                    href="/dashboard?mode=global"
+                    className="rounded-lg bg-cyan-500/15 px-2 py-1 text-[10px] font-bold text-cyan-700 hover:bg-cyan-500/25 dark:text-cyan-200"
+                  >
+                    Globe 3D →
+                  </a>
+                </div>
+              </div>
+            </>
+          );
+        })()}
+      </div>
+
       {/* Type filter pills + search */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs font-bold dark:border-white/10 dark:bg-[#081730]">
@@ -690,47 +761,71 @@ export function TransactionsReceiptsWorkspace({
           <aside className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-[#07152a]">
             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-xs font-bold dark:border-white/10">
               <span>Transactions ({total.toLocaleString(operationalLocale(locale))})</span>
-              <span className="font-mono text-[11px] text-slate-500">
-                Page {currentPage} / {totalPages}
-              </span>
+              <div className="flex items-center gap-2">
+                {checkedIds.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="export-selected-receipts-btn"
+                    onClick={exportSelectedCsv}
+                    className="inline-flex items-center gap-1 rounded-lg bg-cyan-500 px-2.5 py-1 text-[10px] font-bold text-[#04101f] hover:bg-cyan-400"
+                  >
+                    <Download size={11} /> Exporter la sélection ({checkedIds.length})
+                  </button>
+                )}
+                <span className="font-mono text-[11px] text-slate-500">
+                  Page {currentPage} / {totalPages}
+                </span>
+              </div>
             </div>
             <div className="max-h-[640px] divide-y divide-slate-100 overflow-y-auto dark:divide-white/5">
               {sales.map((s) => {
                 const active = s.id === selected?.id;
+                const isChecked = checkedIds.includes(s.id);
                 return (
-                  <button
+                  <div
                     key={s.id}
-                    type="button"
-                    onClick={() => setSelectedId(s.id)}
-                    className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs transition ${
+                    className={`flex w-full items-center gap-2 px-3 py-3 text-left text-xs transition ${
                       active
                         ? "bg-cyan-500/15 ring-1 ring-inset ring-cyan-400/40"
                         : "hover:bg-slate-50 dark:hover:bg-white/[0.03]"
                     }`}
                   >
-                    <div className="min-w-0">
-                      <div className="truncate font-mono font-extrabold text-slate-900 dark:text-white">
-                        {s.invoice_number}
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => toggleChecked(s.id)}
+                      aria-label={`Sélectionner ${s.invoice_number}`}
+                      className="h-3.5 w-3.5 shrink-0 accent-cyan-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(s.id)}
+                      className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-mono font-extrabold text-slate-900 dark:text-white">
+                          {s.invoice_number}
+                        </div>
+                        <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                          {s.customer_name || s.source_provider} · {s.occurred_at?.slice(0, 10) || "—"}
+                        </div>
                       </div>
-                      <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                        {s.customer_name || s.source_provider} · {s.occurred_at?.slice(0, 10) || "—"}
+                      <div className="shrink-0 text-right">
+                        <div className="font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                          {fmtMoney(s.total_minor, s.currency)}
+                        </div>
+                        <span
+                          className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            s.refunded_minor > 0
+                              ? "bg-rose-500/15 text-rose-600 dark:text-rose-300"
+                              : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          }`}
+                        >
+                          {localizeStatus(s.status, locale)}
+                        </span>
                       </div>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <div className="font-mono font-bold tabular-nums text-slate-900 dark:text-white">
-                        {fmtMoney(s.total_minor, s.currency)}
-                      </div>
-                      <span
-                        className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                          s.refunded_minor > 0
-                            ? "bg-rose-500/15 text-rose-600 dark:text-rose-300"
-                            : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                        }`}
-                      >
-                        {localizeStatus(s.status, locale)}
-                      </span>
-                    </div>
-                  </button>
+                    </button>
+                  </div>
                 );
               })}
             </div>

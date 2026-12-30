@@ -2,13 +2,14 @@ import Link from "next/link";
 import { COMMERCIAL_PREVIEW, formatCommercialCapacity, type BillingInterval } from "@/lib/commercial-preview";
 import { commercialModuleCount } from "@/lib/commercial-plan-copy";
 import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 
 export function PlanComparison({ locale, interval, country = "CA", currency = "CAD", canSignup = true }: { locale: string; interval: BillingInterval; country?: string; currency?: string; canSignup?: boolean }) {
   const { comparison: c, trial } = commercialBillingCopy(locale);
   const { base, professional, enterprise } = COMMERCIAL_PREVIEW;
   const num = (value: number) => new Intl.NumberFormat(locale).format(value);
   const size = (value: number) => formatCommercialCapacity(value, locale);
-  const dbLabel = locale.startsWith("fr") ? "Base de données logique" : locale.startsWith("ro") ? "Bază de date logică" : locale.startsWith("tr") ? "Mantıksal veritabanı" : "Logical database";
+  const dbLabel = globalV3Text(locale, "Base de données logique", "Logical database");
   const columns = ["Base", "Professional", "Enterprise"];
   const rows = [
     [c.activeModules, commercialModuleCount(locale, base.modules), commercialModuleCount(locale, professional.modules), commercialModuleCount(locale, enterprise.modules)],

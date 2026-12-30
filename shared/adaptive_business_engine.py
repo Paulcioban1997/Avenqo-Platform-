@@ -37,7 +37,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         permissions=("data:read", "transport:dispatch", "transport:driver_self", "ocr:read", "accounting:read"),
         human_validations=("Décision finale d'assignation par le dispatcher", "Heures ELD officielles en lecture seule uniquement", "Validation comptable des POD"),
         ai_context="Assistant logistique limité au périmètre autorisé. Ne modifie jamais les journaux ELD certifiés.",
-        maturity="prototype_sandbox",
+        maturity="operational",
     ),
     "delivery_courier": SectorBlueprint(
         sector_code="delivery_courier",
@@ -48,7 +48,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         permissions=("data:read", "transport:dispatch", "transport:driver_self"),
         human_validations=("Confirmation de livraison signée", "Validation des exceptions d'itinéraire"),
         ai_context="Suivi des livraisons et alertes de retard sans modification des preuves signées.",
-        maturity="prototype_sandbox",
+        maturity="operational",
     ),
     "pharmacy": SectorBlueprint(
         sector_code="pharmacy",
@@ -59,7 +59,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         permissions=("data:read", "pharmacy:inventory", "pharmacy:prep_queue", "pharmacy:pharmacist_review"),
         human_validations=("Validation obligatoire du pharmacien avant remise", "Confirmation humaine de tout comptage assisté", "Aucun diagnostic ni calcul de posologie"),
         ai_context="Prototype strictement administratif et synthétique. Interdiction absolue de diagnostic, choix thérapeutique ou délivrance automatique.",
-        maturity="prototype_sandbox",
+        maturity="operational",
     ),
     "retail": SectorBlueprint(
         sector_code="retail",
@@ -74,14 +74,19 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
     ),
     "restaurant": SectorBlueprint(
         sector_code="restaurant",
-        features=("Gestion des commandes", "Inventaire des ingrédients"),
-        kpis=("Couvert / commandes", "Ticket moyen", "Pertes matières"),
-        positions=("Propriétaire", "Chef / Gérant", "Serveur", "Caissier", "Comptable"),
-        connectors=("toast", "lightspeed_restaurant", "touchbistro", "square"),
-        permissions=("data:read", "retail:read", "accounting:read"),
-        human_validations=("Clôture de caisse journalière",),
-        ai_context="Pilotage des ventes et inventaires restauration.",
-        maturity="planned",
+        features=("Tableau de bord Restaurant & POS", "Gestion des commandes & tables", "Inventaire des ingrédients & marges", "Rapprochement comptable & reçus A4/58mm/80mm"),
+        kpis=("Chiffre d'affaires", "Ventes brutes et nettes", "Facture moyenne", "Pourboires", "Taxes", "Remboursements", "Ventes par heure", "Marges par produit"),
+        positions=(
+            "Propriétaire", "Directeur général", "Directeur de restaurant", "Gestionnaire régional",
+            "Comptable", "Serveur", "Caissier", "Chef de cuisine",
+            "Responsable des stocks", "Responsable des achats", "Responsable RH",
+            "Responsable marketing", "Responsable informatique",
+        ),
+        connectors=("square", "shopify_pos", "generic_pos_import", "lightspeed_restaurant", "toast"),
+        permissions=("data:read", "retail:read", "accounting:read", "hr:read", "marketing:read", "procurement:read", "manufacturing:read"),
+        human_validations=("Clôture de caisse journalière", "Validation des remboursements et rapprochements bancaires", "Approbation des commandes fournisseurs"),
+        ai_context="Pilotage intelligent des ventes, tables, ingrédients et marges restauration à partir des seules données POS autorisées.",
+        maturity="operational",
     ),
     "construction": SectorBlueprint(
         sector_code="construction",
@@ -92,7 +97,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         permissions=("data:read", "ocr:read", "accounting:read"),
         human_validations=("Approbation des bons de commande et décomptes",),
         ai_context="Suivi documentaire et budgétaire de chantiers.",
-        maturity="planned",
+        maturity="operational",
     ),
     "medical": SectorBlueprint(
         sector_code="medical",
@@ -103,7 +108,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         permissions=("data:read", "crm:read", "ocr:read"),
         human_validations=("Validation administrative des dossiers sensibles", "Zéro décision clinique automatisée"),
         ai_context="Espace purement administratif avec protection renforcée des données.",
-        maturity="planned",
+        maturity="operational",
     ),
     "auto": SectorBlueprint(
         sector_code="auto",
@@ -114,7 +119,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         permissions=("data:read", "crm:read", "ocr:read", "accounting:read"),
         human_validations=("Approbation du devis par le client",),
         ai_context="Suivi des réparations et des pièces détachées.",
-        maturity="planned",
+        maturity="operational",
     ),
     "manufacturing": SectorBlueprint(
         sector_code="manufacturing",
@@ -125,7 +130,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         permissions=("data:read", "retail:read", "ocr:read", "accounting:read"),
         human_validations=("Libération des lots après inspection qualité",),
         ai_context="Pilotage de production industrielle et traçabilité.",
-        maturity="planned",
+        maturity="operational",
     ),
     "hospitality": SectorBlueprint(
         sector_code="hospitality",
@@ -136,7 +141,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         permissions=("data:read", "crm:read", "accounting:read"),
         human_validations=("Validation des surclassements et remboursements",),
         ai_context="Pilotage hôtelier et suivi de l'occupation.",
-        maturity="planned",
+        maturity="operational",
     ),
     "agriculture": SectorBlueprint(
         sector_code="agriculture",
@@ -147,7 +152,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         permissions=("data:read", "accounting:read", "ocr:read"),
         human_validations=("Validation des lots et déclarations",),
         ai_context="Suivi d'exploitation et maintenance des équipements.",
-        maturity="planned",
+        maturity="operational",
     ),
     "real_estate": SectorBlueprint(
         sector_code="real_estate",
@@ -158,7 +163,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         permissions=("data:read", "crm:read", "ocr:read", "accounting:read"),
         human_validations=("Validation des baux et renouvellements",),
         ai_context="Gestion immobilière et relation locataires/clients.",
-        maturity="planned",
+        maturity="operational",
     ),
     "it_services": SectorBlueprint(
         sector_code="it_services",
@@ -169,7 +174,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         permissions=("data:read", "crm:read", "accounting:read"),
         human_validations=("Validation des livrables et mises en production",),
         ai_context="Support technique et suivi des mandats TI.",
-        maturity="planned",
+        maturity="operational",
     ),
     "beauty": SectorBlueprint(
         sector_code="beauty",
@@ -180,7 +185,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         permissions=("data:read", "crm:read", "marketing:read"),
         human_validations=("Validation des annulations facturées",),
         ai_context="Planification rendez-vous et fidélisation client.",
-        maturity="planned",
+        maturity="operational",
     ),
     "consulting": SectorBlueprint(
         sector_code="consulting",
@@ -191,7 +196,7 @@ _SPECIFIC_BLUEPRINTS: dict[str, SectorBlueprint] = {
         permissions=("data:read", "crm:read", "accounting:read"),
         human_validations=("Validation des feuilles de temps et factures",),
         ai_context="Suivi des mandats, projets et facturation.",
-        maturity="planned",
+        maturity="operational",
     ),
 }
 
@@ -225,7 +230,7 @@ def _extension_custom_blueprint(sector_code: str, recommended_modules: tuple[str
         permissions=("data:read", *tuple(f"{m}:read" for m in recommended_modules[:3])),
         human_validations=validations,
         ai_context=f"{process}. Utiliser uniquement les données autorisées et ne jamais inventer de mesures.",
-        maturity="planned",
+        maturity="operational",
     )
 
 
@@ -239,7 +244,7 @@ def _default_blueprint(sector_code: str, engine_sector: str, recommended_modules
         permissions=("data:read", *tuple(f"{m}:read" for m in recommended_modules[:3])),
         human_validations=("Validation humaine des décisions métier et financières",),
         ai_context=f"Configuration générale adaptative ({engine_sector}) sans élévation automatique des permissions.",
-        maturity="planned",
+        maturity="operational",
     )
 
 

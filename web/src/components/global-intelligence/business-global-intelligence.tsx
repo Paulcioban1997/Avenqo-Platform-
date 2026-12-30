@@ -33,6 +33,7 @@ import { formatOperationalAmount, formatOperationDate, normalizeOperationalCurre
 import { useLocale } from "@/lib/i18n/locale-context";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { EarthGlobe, type EarthArc, type EarthFocusTarget, type EarthMarker, type EarthPulse } from "./earth-globe";
+import { GeoArcLegend, GeoExplorerBreadcrumb, GlobalTransactionsKpiStrip } from "./explorer-overlays";
 import { UrbanSatelliteView } from "./urban-satellite-view";
 import { CompanyLocationModal, type CompanyLocationState } from "./company-location-modal";
 import { formatZonedDateTime, isDaylightAt } from "./solar-position";
@@ -945,6 +946,35 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
           </button>
         </div>
       )}
+
+      {/* Maquette 1 & 2: Explorer Breadcrumb, Arc Legend & Floating Sparkline KPIs (real data only) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-cyan-400/15 bg-[#040d1b]/90 px-4 py-2.5 text-slate-100">
+        <GeoExplorerBreadcrumb
+          country={selected?.country ?? null}
+          region={selected?.region ?? null}
+          city={selected?.city ?? null}
+          worldLabel={t("Monde", "World")}
+          onSelectLevel={(level) => {
+            if (level === "world") {
+              setUrbanMode(false);
+              setSelected(null);
+            }
+          }}
+        />
+        <GeoArcLegend isFr={locale.startsWith("fr")} />
+      </div>
+
+      <GlobalTransactionsKpiStrip
+        transactionsCount={Number(data?.operations?.total ?? data?.operations?.items?.length ?? 0)}
+        revenueLabel={
+          summaryKpis.find((k) => k.kind === "currency")
+            ? formatKpiValue(summaryKpis.find((k) => k.kind === "currency")!, locale)
+            : "—"
+        }
+        activeCountries={new Set(markers.map((m) => m.country).filter(Boolean)).size}
+        currencyNote={summaryKpis.find((k) => k.kind === "currency")?.currency ?? t("Devises séparées", "Separate currencies")}
+        isFr={locale.startsWith("fr")}
+      />
 
       {/* 4 Cosmic Premium KPI Cards matching Maquettes A & B */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
