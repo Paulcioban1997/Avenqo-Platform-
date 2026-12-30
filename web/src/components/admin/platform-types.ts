@@ -28,11 +28,15 @@ export interface Company {
   account_status?: string | null;
   classification: Classification;
   billing_status: string;
+  billing_mode?: "live" | "test" | null;
   current_period_end: string | null;
   trial_started_at: string | null;
+  trial_ends_at?: string | null;
   cancel_at_period_end: boolean;
   created_at: string;
   last_activity_at?: string | null;
+  users_count?: number | null;
+  storage_bytes_used?: number | null;
   /** Null means no balance row for the period (unknown), not a verified zero. */
   ai_credits_used: number | null;
   enabled_modules?: string[];
@@ -45,6 +49,22 @@ export interface Company {
 }
 
 export type CompanySortKey = "name" | "country" | "city" | "created_at" | "last_activity_at" | "ai_credits_used";
+
+export function formatStorageBytes(bytes: number | null | undefined, locale: string): string {
+  if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return "—";
+  if (bytes === 0) return "0 o";
+  const units = locale.startsWith("fr") ? ["o", "Ko", "Mo", "Go", "To"] : ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unitIdx = 0;
+  while (value >= 1024 && unitIdx < units.length - 1) {
+    value /= 1024;
+    unitIdx += 1;
+  }
+  const formatted = new Intl.NumberFormat(locale, {
+    maximumFractionDigits: unitIdx === 0 ? 0 : value >= 100 ? 0 : 1,
+  }).format(value);
+  return `${formatted} ${units[unitIdx]}`;
+}
 
 export interface ClassificationCollections {
   status: MetricAvailability;

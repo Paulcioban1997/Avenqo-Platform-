@@ -16,7 +16,7 @@ import {
   Sparkles,
   Wallet,
 } from "lucide-react";
-import { amountLabel, compactNumber, metricLabel, type CurrencyAmount, type Overview, type Period } from "./platform-types";
+import { amountLabel, compactNumber, formatStorageBytes, metricLabel, type CurrencyAmount, type Overview, type Period } from "./platform-types";
 import { StatisticsPreferencesCard } from "./platform-statistics-preferences";
 import { ThemeCatalogExplorer } from "@/components/settings/theme-catalog-explorer";
 
@@ -108,18 +108,43 @@ function formatDate(value: string | null | undefined, locale: string) {
 }
 
 export function SubscriptionsPanel({ data, locale, t }: { data: Overview; locale: string; t: Translate }) {
+  const [subFilter, setSubFilter] = useState<"all" | "active" | "trialing" | "commercial" | "test" | "to_verify" | "inactive">("all");
+  const [subSearch, setSubSearch] = useState("");
   const commercial = data.subscription_statuses.commercial ?? {};
   const atRisk = (commercial.past_due ?? 0) + (commercial.unpaid ?? 0);
   const cancelling = data.companies.filter((company) => company.classification === "commercial" && company.cancel_at_period_end).length;
-  const rows = [...data.companies].sort((a, b) => a.name.localeCompare(b.name, locale));
+  const totalActiveAllCohorts = data.companies.filter((company) => company.billing_status === "active").length;
+  const totalTrialsAllCohorts = data.companies.filter((company) => company.billing_status === "trialing").length;
+  const q = subSearch.trim().toLocaleLowerCase(locale);
+  const rows = [...data.companies]
+    .filter((company) => {
+      if (subFilter === "active") return company.billing_status === "active";
+      if (subFilter === "trialing") return company.billing_status === "trialing";
+      if (subFilter === "commercial") return company.classification === "commercial";
+      if (subFilter === "test") return company.classification === "test" || company.billing_mode === "test";
+      if (subFilter === "to_verify") return company.classification === "to_verify";
+      if (subFilter === "inactive") return ["canceled", "inactive", "suspended", "expired", "pending_card", "none"].includes(company.billing_status);
+      return true;
+    })
+    .filter((company) => !q || [company.name, company.plan, company.classification, company.billing_status, company.country].some((v) => String(v ?? "").toLocaleLowerCase(locale).includes(q)))
+    .sort((a, b) => a.name.localeCompare(b.name, locale));
   const statusKeys = [...new Set(Object.values(data.subscription_statuses).flatMap((statuses) => Object.keys(statuses)))].sort();
   const classes = ["commercial", "test", "demo", "internal", "to_verify"] as const;
+  const filterTabs: Array<[typeof subFilter, string]> = [
+    ["all", t("Toutes", "All")],
+    ["active", t("Actifs", "Active")],
+    ["trialing", t("Essais", "Trials")],
+    ["commercial", t("Commerciaux", "Commercial")],
+    ["test", t("Test", "Test")],
+    ["to_verify", t("À vérifier", "To verify")],
+    ["inactive", t("Inactifs / Annulés", "Inactive / Canceled")],
+  ];
   return (
     <div className="space-y-6">
-      <SectionHeader icon={<CreditCard size={14} />} kicker="Platform Admin" title={t("Abonnements", "Subscriptions")} body={t("États Stripe enregistrés par entreprise. Les essais sont séparés des abonnements payants; aucun MRR n’est déduit du catalogue.", "Stored Stripe states per company. Trials stay separate from paid subscriptions; no MRR is derived from the catalog.")} badge={<ReadOnlyBadge t={t} />} />
+      <SectionHeader icon={<CreditCard size={14} />} kicker="Platform Admin" title={t("Abonnements", "Subscriptions")} body={t("États Stripe enregistrés par entreprise. Les essais et comptes test sont séparés des abonnements commerciaux payants; aucun MRR n’est déduit du catalogue.", "Stored Stripe states per company. Trials and test accounts stay separate from commercial paid subscriptions; no MRR is derived from the catalog.")} badge={<ReadOnlyBadge t={t} />} />
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label={t("Abonnements payants actifs", "Active paid subscriptions")} value={compactNumber(data.active_subscriptions, locale)} sub={t("Entreprises classées commerciales", "Companies classified commercial")} />
-        <Stat label={t("Essais actifs", "Active trials")} value={compactNumber(data.active_trials, locale)} sub={t("Comptés séparément", "Counted separately")} />
+        <Stat label={t("Abonnements actifs (périmètre)", "Active subscriptions (scope)")} value={compactNumber(data.active_subscriptions, locale)} sub={t(`Toutes cohortes : ${compactNumber(totalActiveAllCohorts, locale)} actifs`, `All cohorts: ${compactNumber(totalActiveAllCohorts, locale)} active`)} />
+        <Stat label={t("Essais actifs", "Active trials")} value={compactNumber(data.active_trials, locale)} sub={t(`Hors revenus encaissés (${compactNumber(totalTrialsAllCohorts, locale)} total)`, `Excluded from revenue (${compactNumber(totalTrialsAllCohorts, locale)} total)`)} />
         <Stat label={t("Paiements en retard", "Past due or unpaid")} value={compactNumber(atRisk, locale)} sub={t("Commerciaux", "Commercial")} />
         <Stat label={t("Résiliation programmée", "Scheduled cancellation")} value={compactNumber(cancelling, locale)} sub={t("Fin de période", "At period end")} />
       </section>
@@ -140,15 +165,46 @@ export function SubscriptionsPanel({ data, locale, t }: { data: Overview; locale
         </div>
       </section>
       <section className={surface}>
-        <h2 className="font-semibold">{t("Abonnements par entreprise", "Subscriptions by company")}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-semibold">{t("Abonnements par entreprise", "Subscriptions by company")}</h2>
+          <input
+            type="search"
+            value={subSearch}
+            onChange={(e) => setSubSearch(e.target.value)}
+            placeholder={t("Filtrer par nom, plan…", "Filter by name, plan…")}
+            className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-400 dark:border-white/10 dark:bg-white/[0.03] sm:w-56"
+          />
+        </div>
+        <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={t("Filtrer les abonnements", "Filter subscriptions")}>
+          {filterTabs.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={subFilter === key}
+              onClick={() => setSubFilter(key)}
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                subFilter === key
+                  ? "bg-blue-600 text-white"
+                  : "border border-slate-200 bg-slate-50 text-slate-600 hover:border-blue-300 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="relative mt-4 overflow-x-auto">
-          <table aria-label={t("Abonnements par entreprise", "Subscriptions by company")} className="w-full min-w-[760px] text-left text-sm">
+          <table aria-label={t("Abonnements par entreprise", "Subscriptions by company")} className="w-full min-w-[1040px] text-left text-sm">
             <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
               <tr>
                 <th scope="col" className="px-3 py-2">{t("Entreprise", "Company")}</th>
                 <th scope="col" className="px-3 py-2">{t("Plan", "Plan")}</th>
+                <th scope="col" className="px-3 py-2">{t("Mode", "Mode")}</th>
                 <th scope="col" className="px-3 py-2">{t("Classification", "Classification")}</th>
                 <th scope="col" className="px-3 py-2">{t("Facturation", "Billing")}</th>
+                <th scope="col" className="px-3 py-2">{t("Employés", "Employees")}</th>
+                <th scope="col" className="px-3 py-2">{t("Modules", "Modules")}</th>
+                <th scope="col" className="px-3 py-2">{t("Crédits IA", "AI credits")}</th>
+                <th scope="col" className="px-3 py-2">{t("Stockage", "Storage")}</th>
                 <th scope="col" className="px-3 py-2">{t("Début d’essai", "Trial start")}</th>
                 <th scope="col" className="px-3 py-2">{t("Fin de période", "Period end")}</th>
                 <th scope="col" className="px-3 py-2">{t("Résiliation", "Cancellation")}</th>
@@ -159,13 +215,25 @@ export function SubscriptionsPanel({ data, locale, t }: { data: Overview; locale
                 <tr key={company.id}>
                   <th scope="row" className="px-3 py-3 font-semibold">{company.name}</th>
                   <td className="px-3 py-3">{company.plan}</td>
+                  <td className="px-3 py-3">
+                    {company.billing_mode === "test" ? (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800 dark:bg-amber-400/15 dark:text-amber-200">TEST</span>
+                    ) : company.billing_mode === "live" ? (
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-200">LIVE</span>
+                    ) : "—"}
+                  </td>
                   <td className="px-3 py-3">{company.classification}</td>
                   <td className="px-3 py-3">{company.billing_status}</td>
+                  <td className="px-3 py-3 tabular-nums">{company.users_count == null ? "—" : compactNumber(company.users_count, locale)}</td>
+                  <td className="px-3 py-3 tabular-nums">{compactNumber(company.enabled_modules?.length ?? 0, locale)}</td>
+                  <td className="px-3 py-3 tabular-nums">{company.ai_credits_used == null ? "—" : compactNumber(company.ai_credits_used, locale)}</td>
+                  <td className="px-3 py-3 text-xs tabular-nums">{formatStorageBytes(company.storage_bytes_used, locale)}</td>
                   <td className="px-3 py-3 text-xs text-slate-500">{formatDate(company.trial_started_at, locale)}</td>
-                  <td className="px-3 py-3 text-xs text-slate-500">{formatDate(company.current_period_end, locale)}</td>
+                  <td className="px-3 py-3 text-xs text-slate-500">{formatDate(company.current_period_end || company.trial_ends_at, locale)}</td>
                   <td className="px-3 py-3 text-xs">{company.cancel_at_period_end ? t("Programmée", "Scheduled") : "—"}</td>
                 </tr>
               ))}
+              {!rows.length && <tr><td colSpan={12} className="px-3 py-6 text-center text-slate-500">{t("Aucune entreprise pour ce filtre.", "No company matches this filter.")}</td></tr>}
             </tbody>
           </table>
         </div>

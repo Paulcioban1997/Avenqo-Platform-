@@ -87,6 +87,7 @@ def test_postgres_0048_to_0050_preserves_data_and_accepts_long_revision_ids(monk
         )).all())
         assert exec_secdef == [
             "avenqo_platform_ai_financial_summary",
+            "avenqo_platform_company_metrics",
             "avenqo_platform_connectors_summary",
             "avenqo_platform_contracts_queue",
             "avenqo_platform_executive_overview",

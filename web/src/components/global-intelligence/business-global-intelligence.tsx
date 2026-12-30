@@ -891,8 +891,8 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             {activeTab === "history" ? (
-              <label className="flex items-center gap-1.5">
-                <span className="text-[11px] font-semibold text-cyan-200/80">{t("Source", "Source")}</span>
+              <label className="flex min-w-0 max-w-full flex-1 items-center gap-1.5 sm:flex-none">
+                <span className="shrink-0 text-[11px] font-semibold text-cyan-200/80">{t("Source", "Source")}</span>
                 <select
                   aria-label={t("Dataset importé", "Imported dataset")}
                   value={selectedDatasetId}
@@ -902,7 +902,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                     setUrbanMode(false);
                     setPage(1);
                   }}
-                  className="h-8 min-w-[180px] rounded-xl border border-cyan-400/25 bg-[#0c1d38] px-2.5 text-xs font-semibold text-white"
+                  className="h-8 w-full min-w-0 max-w-full rounded-xl border border-cyan-400/25 bg-[#0c1d38] px-2.5 text-xs font-semibold text-white sm:w-auto sm:min-w-[180px]"
                 >
                   {(data?.available_datasets ?? []).length === 0 ? (
                     <option value="">{t("Aucun dataset importé", "No imported dataset")}</option>
@@ -916,8 +916,8 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                 </select>
               </label>
             ) : (
-              <label className="flex items-center gap-1.5">
-                <span className="text-[11px] font-semibold text-cyan-200/80">{t("Connecteur", "Connector")}</span>
+              <label className="flex min-w-0 max-w-full flex-1 items-center gap-1.5 sm:flex-none">
+                <span className="shrink-0 text-[11px] font-semibold text-cyan-200/80">{t("Connecteur", "Connector")}</span>
                 <select
                   aria-label={t("Connecteur autorisé", "Authorized connector")}
                   value={selectedConnectorId}
@@ -926,7 +926,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                     setUrbanMode(false);
                     setPage(1);
                   }}
-                  className="h-8 min-w-[190px] rounded-xl border border-cyan-400/25 bg-[#0c1d38] px-2.5 text-xs font-semibold text-white"
+                  className="h-8 w-full min-w-0 max-w-full rounded-xl border border-cyan-400/25 bg-[#0c1d38] px-2.5 text-xs font-semibold text-white sm:w-auto sm:min-w-[190px]"
                 >
                   <option value="all">{t("Tous les connecteurs autorisés", "All authorized connectors")}</option>
                   {(data?.available_connectors ?? []).map((conn) => (
@@ -1168,10 +1168,12 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                 />
               </div>
 
-              {/* Floating Arc Legend (bottom-left inside globe frame) */}
-              <div className="pointer-events-none absolute bottom-10 start-3.5 z-20 hidden sm:block">
-                <GeoArcLegend isFr={locale.startsWith("fr")} />
-              </div>
+              {/* Floating Arc Legend (bottom-left inside globe frame) — hidden when globe is empty to avoid colliding with empty-state banner */}
+              {(markers.length > 0 || (data?.arcs?.length ?? 0) > 0) && (
+                <div className="pointer-events-none absolute bottom-10 start-3.5 z-20 hidden sm:block">
+                  <GeoArcLegend isFr={locale.startsWith("fr")} />
+                </div>
+              )}
 
               {/* Floating Marker Callout Card (Maquettes 1 & 2) */}
               {selected && (

@@ -148,8 +148,8 @@ def overview(
     db: Session = Depends(get_db),
     company_scope: CompanyScope = Query(
         default="all",
-        pattern="^(all|commercial|test|demo)$",
-        description="KPI cohort filter. Commercial Live revenue never includes test/demo money.",
+        pattern="^(all|commercial|test|demo|internal)$",
+        description="KPI cohort filter. Commercial Live revenue never includes test/demo/internal money.",
     ),
 ) -> dict:
     response.headers["Cache-Control"] = "no-store"

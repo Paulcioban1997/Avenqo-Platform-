@@ -108,8 +108,9 @@ def test_platform_identity_and_overview_never_serialize_private_company_fields(p
     assert all(set(row) == {
         "id", "name", "country", "city", "latitude", "longitude", "timezone",
         "sector", "sector_code", "website", "public_description", "logo_url", "plan",
-        "globe_visible", "account_status", "classification", "billing_status", "current_period_end",
-        "trial_started_at", "cancel_at_period_end", "created_at", "last_activity_at",
+        "globe_visible", "account_status", "classification", "billing_status", "billing_mode",
+        "current_period_end", "trial_started_at", "trial_ends_at", "cancel_at_period_end",
+        "created_at", "last_activity_at", "users_count", "storage_bytes_used",
         "ai_credits_used", "enabled_modules",
         "ai_credits_balance_period", "ai_credits_last_recorded", "purchased_credits_balance",
         "payment_profile", "diagnostics",
