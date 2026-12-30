@@ -54,11 +54,6 @@ BEGIN
         FROM public.company_vault_documents
         WHERE deleted_at IS NULL
         GROUP BY company_id
-    ),
-    test_doc_bytes AS (
-        SELECT company_id, COALESCE(SUM(octet_length(pdf_content)), 0)::bigint AS bytes
-        FROM public.billing_test_documents
-        GROUP BY company_id
     )
     SELECT COALESCE(
         jsonb_object_agg(
@@ -68,7 +63,6 @@ BEGIN
                 'storage_bytes_used', (
                     COALESCE(db.bytes, 0)
                     + COALESCE(vb.bytes, 0)
-                    + COALESCE(tb.bytes, 0)
                 )
             )
         ),
@@ -78,8 +72,7 @@ BEGIN
     FROM public.companies c
     LEFT JOIN user_counts uc ON uc.company_id = c.id
     LEFT JOIN doc_bytes db ON db.company_id = c.id
-    LEFT JOIN vault_bytes vb ON vb.company_id = c.id
-    LEFT JOIN test_doc_bytes tb ON tb.company_id = c.id;
+    LEFT JOIN vault_bytes vb ON vb.company_id = c.id;
 
     RETURN COALESCE(v_result, '{}'::jsonb);
 END;
@@ -108,9 +101,6 @@ def upgrade() -> None:
     op.execute(sa.text(_METRICS_FN))
     op.execute(sa.text("REVOKE ALL ON FUNCTION public.avenqo_platform_company_metrics() FROM PUBLIC"))
 
-    if _role_exists(bind, READER_ROLE):
-        op.execute(sa.text(f"ALTER FUNCTION public.avenqo_platform_company_metrics() OWNER TO {READER_ROLE}"))
-
     if _role_exists(bind, PLATFORM_ROLE):
         op.execute(sa.text(f"GRANT USAGE ON SCHEMA public TO {PLATFORM_ROLE}"))
         op.execute(sa.text(f"GRANT EXECUTE ON FUNCTION public.avenqo_platform_company_metrics() TO {PLATFORM_ROLE}"))
@@ -122,8 +112,15 @@ def upgrade() -> None:
             f"GRANT SELECT ON public.platform_company_classification_events TO {PLATFORM_ROLE}",
             f"GRANT SELECT ON public.platform_infrastructure_costs TO {PLATFORM_ROLE}",
         ):
-            op.execute(sa.text(stmt))
-        # Ensure all existing avenqo_platform_* summary RPCs are executable by avenqo_platform.
+            op.execute(sa.text(f"""
+                DO $$
+                BEGIN
+                    {stmt};
+                EXCEPTION WHEN insufficient_privilege THEN
+                    NULL;
+                END $$;
+            """))
+        # Ensure any functions owned by current_user are executable by avenqo_platform.
         op.execute(sa.text(f"""
             DO $$
             DECLARE r record;
@@ -134,10 +131,42 @@ def upgrade() -> None:
                     JOIN pg_namespace n ON n.oid = p.pronamespace
                     WHERE n.nspname = 'public' AND p.proname LIKE 'avenqo_platform_%'
                 LOOP
-                    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO {PLATFORM_ROLE}', r.sig);
+                    BEGIN
+                        EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO {PLATFORM_ROLE}', r.sig);
+                    EXCEPTION WHEN insufficient_privilege THEN
+                        NULL;
+                    END;
                 END LOOP;
             END $$;
         """))
+
+    # Transfer ownership AFTER granting EXECUTE (avenqo_migrate is NOINHERIT, matching 0130).
+    reader_ready = bind.execute(
+        sa.text("""
+            SELECT EXISTS (
+              SELECT 1 FROM pg_roles
+              WHERE rolname = 'avenqo_platform_reader'
+                AND NOT rolsuper AND rolbypassrls AND NOT rolcreaterole
+                AND NOT rolcreatedb AND NOT rolcanlogin
+                AND pg_has_role(current_user, oid, 'MEMBER')
+            )
+        """)
+    ).scalar()
+    # Grant column-scoped SELECT (zero content/filename exposure) to NOLOGIN reader role.
+    if reader_ready:
+        for stmt in (
+            f"GRANT SELECT (company_id, byte_size, deleted_at) ON public.tenant_documents TO {READER_ROLE}",
+            f"GRANT SELECT (company_id, byte_size, deleted_at) ON public.company_vault_documents TO {READER_ROLE}",
+        ):
+            op.execute(sa.text(f"""
+                DO $$
+                BEGIN
+                    {stmt};
+                EXCEPTION WHEN insufficient_privilege THEN
+                    NULL;
+                END $$;
+            """))
+        op.execute(sa.text(f"ALTER FUNCTION public.avenqo_platform_company_metrics() OWNER TO {READER_ROLE}"))
 
 
 def downgrade() -> None:
