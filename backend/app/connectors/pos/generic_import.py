@@ -133,6 +133,9 @@ def parse_pos_upload(filename: str, content: bytes) -> tuple[list[NormalizedPosO
 
         wb = openpyxl.load_workbook(BytesIO(content), read_only=True, data_only=True)
         ws = wb.active
+        if ws is None:
+            wb.close()
+            raise ValueError("Excel workbook has no active sheet")
         it = ws.iter_rows(values_only=True)
         headers = [str(h or "").strip() for h in next(it, ())]
         rows = [dict(zip(headers, r)) for r in it if any(c is not None for c in r)]

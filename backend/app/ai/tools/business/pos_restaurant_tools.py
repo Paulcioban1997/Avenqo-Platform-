@@ -38,4 +38,4 @@ class GetRestaurantPosSummaryTool(MarketplaceAITool):
             currency=arguments.currency,
             days=arguments.days,
         )
-        return ToolResult(tool=self.name, ok=True, data=data)
+        return ToolResult(success=True, data=data)
