@@ -65,7 +65,7 @@ def test_new_custom_engine_sectors_have_distinct_safe_configuration():
         template = get_sector_template(code)
         blueprint = get_sector_blueprint(code)
         assert template["name_fr"] == company_sector_label(code, "fr")
-        assert template["availability_status"] == "planned"
+        assert template["availability_status"] == "operational"
         assert not template["automations"]
         assert all(not role["auto_escalate_rbac"] for role in template["roles_hierarchy"])
         assert not any("manage" in p or "approve" in p for p in template["permission_templates"])

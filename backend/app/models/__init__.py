@@ -1,3 +1,11 @@
+from backend.app.models.pos_connector import (
+    PosConnection,
+    PosLocation,
+    PosOrder,
+    PosPayment,
+    PosStaffMapping,
+    PosSyncLog,
+)
 from backend.app.models.erp_modules import (
     ErpAgentApproval,
     ErpAgentAuditLog,
@@ -294,4 +302,10 @@ __all__ = [
     "ErpAgentPolicy",
     "ErpAgentApproval",
     "ErpAgentAuditLog",
+    "PosConnection",
+    "PosLocation",
+    "PosStaffMapping",
+    "PosOrder",
+    "PosPayment",
+    "PosSyncLog",
 ]

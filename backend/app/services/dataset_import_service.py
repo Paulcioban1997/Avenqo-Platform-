@@ -88,20 +88,41 @@ class DatasetImportService:
         max_upload_bytes = self._quota.max_upload_bytes(tenant, self._max_upload_bytes)
         if incoming_len == 0 or incoming_len > max_upload_bytes:
             raise DatasetImportError("Fichier vide ou taille maximale dépassée")
+        _STREAM_PROFILE_LIMIT_ROWS = 50000
+        sample_rows: list[dict] = []
+        total_rows = 0
+        seen_hashes: set[int] = set()
+        duplicate_rows_stream = 0
+        fieldnames: list[str] = []
         try:
             if isinstance(content, Path):
-                with open(content, "r", encoding="utf-8-sig") as f:
-                    rows = list(csv.DictReader(f))
+                fh = open(content, "r", encoding="utf-8-sig", newline="")
             else:
-                rows = list(csv.DictReader(StringIO(content.decode("utf-8-sig"))))
+                fh = StringIO(content.decode("utf-8-sig"))
+            with fh as f:
+                reader = csv.DictReader(f)
+                fieldnames = list(reader.fieldnames or [])
+                for row in reader:
+                    total_rows += 1
+                    if len(sample_rows) < _STREAM_PROFILE_LIMIT_ROWS:
+                        sample_rows.append(row)
+                    # Bounded duplicate tracking for exact rows up to 200k rows
+                    if total_rows <= 200_000:
+                        row_h = hash(tuple(sorted((k, v) for k, v in row.items())))
+                        if row_h in seen_hashes:
+                            duplicate_rows_stream += 1
+                        else:
+                            seen_hashes.add(row_h)
         except (UnicodeDecodeError, csv.Error) as exc:
             raise DatasetImportError("CSV invalide ou encodage non supporté") from exc
-        if not rows or not rows[0]:
+        if total_rows == 0 or not fieldnames:
             raise DatasetImportError("Le CSV doit contenir un en-tête et au moins une ligne")
 
-        normalized = [{key: self._coerce(value) for key, value in row.items()} for row in rows]
+        normalized = [{key: self._coerce(value) for key, value in row.items()} for row in sample_rows]
         report = SchemaDetector().detect(normalized)
         validation = DatasetManagementService.validate_rows(normalized)
+        actual_row_count = total_rows
+        actual_dup_count = duplicate_rows_stream if total_rows > _STREAM_PROFILE_LIMIT_ROWS else report.duplicate_count
         missing_values = sum(field.missing_count for field in report.fields)
         total_cells = max(report.row_count * len(report.fields), 1)
         # Exact duplicate rows count once each — do not multiply by column count
@@ -136,7 +157,7 @@ class DatasetImportService:
                 name=Path(filename).name,
                 type="csv",
                 source=str(artifact_path),
-                rows_count=report.row_count,
+                rows_count=actual_row_count,
                 columns_count=len(report.fields),
                 status=DatasetStatus.VALIDATED,
             )
@@ -148,7 +169,7 @@ class DatasetImportService:
                 distribution_json=self._distributions(normalized, report.fields),
             )
             dataset.quality_report = DataQualityReport(
-                duplicates=report.duplicate_count,
+                duplicates=actual_dup_count,
                 missing_values=missing_values,
                 invalid_dates=0,
                 negative_values=self._negative_values(normalized),
@@ -162,7 +183,7 @@ class DatasetImportService:
                 is_current=True,
                 file_name=filename,
                 artifact_path=str(artifact_path),
-                row_count=report.row_count,
+                row_count=actual_row_count,
                 column_count=len(report.fields),
                 checksum=DatasetManagementService.build_version_record(
                     dataset_id=str(dataset.id),
@@ -174,6 +195,8 @@ class DatasetImportService:
                     metadata={
                         "validation_status": validation.status.value,
                         "quality_score": quality_score,
+                        "sampled_rows": len(sample_rows),
+                        "total_rows": actual_row_count,
                     },
                 ).checksum,
             )

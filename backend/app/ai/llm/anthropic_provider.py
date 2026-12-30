@@ -61,9 +61,10 @@ class AnthropicProvider(LLMProvider):
         self._request_timeout_seconds = request_timeout_seconds
 
     def _request_options(self) -> dict[str, Any]:
-        # Sonnet 5.6 uses adaptive thinking even for ordinary text requests.
-        # Low effort is the economical migration baseline, not a global setting.
-        if self._model == "claude-sonnet-5-6":
+        # Claude 5.x models (Sonnet 5.6, Haiku 5.5) use adaptive thinking even
+        # for ordinary text requests; without low effort a compact max_tokens
+        # budget can be consumed entirely by thinking tokens, producing an empty stream.
+        if self._model.startswith(("claude-sonnet-5-", "claude-haiku-5-", "claude-5-")):
             return {"extra_body": {"output_config": {"effort": "low"}}}
         return {}
 
@@ -121,7 +122,22 @@ class AnthropicProvider(LLMProvider):
                 response = await stream.get_final_message()
                 final_usage = _normalize_anthropic_usage(response, self._model)
                 if not has_text:
-                    raise LLMProviderError("Le fournisseur IA n’a produit aucun texte", usage=final_usage)
+                    # Fallback: extract any text block present in the final message
+                    # (some adaptive-thinking responses emit text on finalization).
+                    fallback_text = "".join(
+                        str(getattr(block, "text", ""))
+                        for block in getattr(response, "content", ())
+                        if getattr(block, "type", None) == "text"
+                    )
+                    if fallback_text.strip():
+                        has_text = True
+                        yield LLMStreamChunk(content=fallback_text)
+                if not has_text:
+                    stop_reason = getattr(response, "stop_reason", None)
+                    raise LLMProviderError(
+                        f"Le fournisseur IA n’a produit aucun texte (model={self._model}, stop_reason={stop_reason})",
+                        usage=final_usage,
+                    )
                 yield LLMStreamChunk(usage=final_usage)
         except LLMProviderError:
             raise
