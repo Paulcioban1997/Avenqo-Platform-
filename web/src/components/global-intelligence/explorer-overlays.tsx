@@ -128,10 +128,10 @@ export function GlobalTransactionsKpiStrip({
 }) {
   return (
     <div
-      className={stacked ? "grid grid-cols-3 gap-2.5 xl:flex xl:flex-col xl:gap-3" : "grid gap-3 sm:grid-cols-3"}
+      className={stacked ? "grid grid-cols-1 gap-2.5 sm:grid-cols-3 xl:flex xl:flex-col xl:gap-3" : "grid gap-3 sm:grid-cols-3"}
       data-testid="global-transactions-kpi-strip"
     >
-      <div className="rounded-2xl border border-cyan-400/25 bg-gradient-to-br from-[#071733]/95 to-[#040d1b]/95 p-3.5 shadow-lg shadow-cyan-950/20 backdrop-blur">
+      <div className="min-w-0 rounded-2xl border border-cyan-400/25 bg-gradient-to-br from-[#071733]/95 to-[#040d1b]/95 p-3.5 shadow-lg shadow-cyan-950/20 backdrop-blur">
         <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-300">
           <span className="truncate">{primaryMetricLabel || (isFr ? "Transactions" : "Transactions")}</span>
           <TrendingUp size={13} className="shrink-0 text-cyan-400" />
@@ -142,7 +142,7 @@ export function GlobalTransactionsKpiStrip({
         <CosmicSparkline stroke="#22d3ee" values={[10, 14, 13, 18, 24, 22, 30]} />
       </div>
 
-      <div className="rounded-2xl border border-emerald-400/25 bg-gradient-to-br from-[#071a2f]/95 to-[#040d1b]/95 p-3.5 shadow-lg shadow-emerald-950/20 backdrop-blur">
+      <div className="min-w-0 rounded-2xl border border-emerald-400/25 bg-gradient-to-br from-[#071a2f]/95 to-[#040d1b]/95 p-3.5 shadow-lg shadow-emerald-950/20 backdrop-blur">
         <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-300">
           <span className="truncate">{isFr ? "Chiffre d'affaires" : "Revenue"}</span>
           {currencyCode ? (
@@ -159,13 +159,13 @@ export function GlobalTransactionsKpiStrip({
             </button>
           ) : null}
         </div>
-        <div className="mt-1.5 text-base font-extrabold leading-tight tabular-nums text-white sm:text-xl">
+        <div className="mt-1.5 break-words text-lg font-extrabold leading-tight tabular-nums text-white sm:text-xl">
           {revenueLabel}
         </div>
         <CosmicSparkline stroke="#34d399" values={[12, 16, 15, 20, 26, 29, 34]} />
       </div>
 
-      <div className="rounded-2xl border border-violet-400/25 bg-gradient-to-br from-[#121132]/95 to-[#040d1b]/95 p-3.5 shadow-lg shadow-violet-950/20 backdrop-blur">
+      <div className="min-w-0 rounded-2xl border border-violet-400/25 bg-gradient-to-br from-[#121132]/95 to-[#040d1b]/95 p-3.5 shadow-lg shadow-violet-950/20 backdrop-blur">
         <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-300">
           <span className="truncate">{isFr ? "Pays actifs" : "Active countries"}</span>
           <Link href="/transactions" className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-bold text-cyan-300 hover:underline">

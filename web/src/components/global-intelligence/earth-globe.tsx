@@ -895,7 +895,10 @@ export function EarthGlobe({
       )}
 
       {!webglFailed && markers.length === 0 && (
-        <div className="pointer-events-none absolute inset-x-10 bottom-10 rounded-2xl border border-amber-300/25 bg-slate-950/80 p-3 text-center text-xs text-amber-100 backdrop-blur">
+        <div
+          data-testid="globe-empty-state"
+          className="pointer-events-none absolute inset-x-4 bottom-20 rounded-2xl border border-amber-300/25 bg-slate-950/85 p-3 text-center text-xs text-amber-100 backdrop-blur sm:inset-x-12"
+        >
           {emptyMessage}
         </div>
       )}

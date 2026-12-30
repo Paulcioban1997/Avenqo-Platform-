@@ -130,6 +130,10 @@ def build_platform_overview(
     account_status = Company.status if account_status_granted else literal(None)
     sector_code_granted = platform_can_read_column(db, "companies", "sector_code")
     sector_code = Company.sector_code if sector_code_granted else literal(None)
+    billing_mode_granted = platform_can_read_column(db, "billing_accounts", "billing_mode")
+    billing_mode_col = BillingAccount.billing_mode if billing_mode_granted else literal(None)
+    trial_ends_granted = platform_can_read_column(db, "billing_accounts", "trial_ends_at")
+    trial_ends_col = BillingAccount.trial_ends_at if trial_ends_granted else literal(None)
 
     rows = db.execute(
         select(
@@ -152,8 +156,11 @@ def build_platform_overview(
             Company.created_at,
             classification.label("classification"),
             BillingAccount.status.label("billing_status"),
+            billing_mode_col.label("billing_mode"),
+            Company.subscription_plan.label("legacy_plan"),
             BillingAccount.current_period_end,
             BillingAccount.trial_started_at,
+            trial_ends_col.label("trial_ends_at"),
             BillingAccount.cancel_at_period_end,
             TenantAICreditBalance.monthly_used.label("ai_credits_used"),
             TenantAICreditBalance.monthly_period.label("ai_balance_period"),
@@ -181,6 +188,34 @@ def build_platform_overview(
         codes = modules_by_company[company_id]
         if code not in codes:
             codes.append(code)
+
+    company_metrics: dict[str, dict[str, int]] = {}
+    if db.get_bind().dialect.name == "postgresql":
+        try:
+            raw_metrics = db.execute(
+                text("SELECT public.avenqo_platform_company_metrics()")
+            ).scalar_one_or_none()
+            if isinstance(raw_metrics, dict):
+                for cid, entry in raw_metrics.items():
+                    if isinstance(entry, dict):
+                        company_metrics[str(cid)] = {
+                            "users_count": int(entry.get("users_count") or 0),
+                            "storage_bytes_used": int(entry.get("storage_bytes_used") or 0),
+                        }
+        except Exception:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+    else:
+        from backend.app.models.user import User
+        for cid, cnt in db.execute(
+            select(User.company_id, func.count(User.id)).group_by(User.company_id)
+        ).all():
+            company_metrics[str(cid)] = {
+                "users_count": int(cnt or 0),
+                "storage_bytes_used": 0,
+            }
 
     def _invoice_column(column: str, attribute: Any) -> Any:
         return attribute if platform_can_read_column(db, "billing_invoices", column) else literal(None)
@@ -316,11 +351,15 @@ def build_platform_overview(
                 "account_status": _account_status(row.account_status),
                 "classification": company_class,
                 "billing_status": billing_status,
+                "billing_mode": str(row.billing_mode) if row.billing_mode in ("live", "test") else None,
                 "current_period_end": row.current_period_end,
                 "trial_started_at": row.trial_started_at,
+                "trial_ends_at": row.trial_ends_at,
                 "cancel_at_period_end": bool(row.cancel_at_period_end),
                 "created_at": row.created_at,
                 "last_activity_at": None,
+                "users_count": company_metrics.get(str(row.id), {}).get("users_count"),
+                "storage_bytes_used": company_metrics.get(str(row.id), {}).get("storage_bytes_used"),
                 # Null = no balance row for the period (unknown), not a true zero.
                 "ai_credits_used": ai_credits_current,
                 "ai_credits_balance_period": row.ai_balance_period,

@@ -104,8 +104,8 @@ const overview = {
     currency_conversion: "not_performed",
   },
   companies: [
-    { id: "company-a", name: "Synthetic Alpha", country: "CA", city: "Montréal", globe_visible: false, sector: "Transport", sector_code: "delivery_courier", plan: "professional", account_status: "active", classification: "commercial", billing_status: "active", created_at: "2026-11-01T12:00:00Z", last_activity_at: "2026-12-01T12:00:00Z", ai_credits_used: 12, enabled_modules: ["insights"] },
-    { id: "company-b", name: "Orion Santé", country: "CA", city: "Québec", globe_visible: false, sector: "Health", plan: "demo", account_status: "suspended", classification: "to_verify", billing_status: "none", created_at: "2026-11-02T12:00:00Z", last_activity_at: null, ai_credits_used: null, enabled_modules: [] },
+    { id: "company-a", name: "Synthetic Alpha", country: "CA", city: "Montréal", globe_visible: false, sector: "Transport", sector_code: "delivery_courier", plan: "professional", account_status: "active", classification: "commercial", billing_status: "active", billing_mode: "live", users_count: 4, storage_bytes_used: 2048, created_at: "2026-11-01T12:00:00Z", last_activity_at: "2026-12-01T12:00:00Z", ai_credits_used: 12, enabled_modules: ["insights"] },
+    { id: "company-b", name: "Orion Santé", country: "CA", city: "Québec", globe_visible: false, sector: "Health", plan: "demo", account_status: "suspended", classification: "to_verify", billing_status: "pending_card", billing_mode: "test", users_count: 1, storage_bytes_used: 0, created_at: "2026-11-02T12:00:00Z", last_activity_at: null, ai_credits_used: null, enabled_modules: [] },
   ],
   infrastructure: { database: "reachable", ai_providers: "not_measured", voice: "not_measured" },
   business_access: false,
@@ -118,9 +118,9 @@ const catalogFixture = {
   read_only: true as const,
   business_access: false as const,
   plans: [
-    { code: "base", name: "Base", monthly_price_cad: 39.99, included_monthly_credits: 6500, max_selectable_modules: 2, max_users: null, max_sites: 1, max_voice_agents: 1, max_concurrent_calls: 1, requires_sales_contact: false },
-    { code: "professional", name: "Professional", monthly_price_cad: 89.99, included_monthly_credits: 25000, max_selectable_modules: 5, max_users: null, max_sites: 3, max_voice_agents: 3, max_concurrent_calls: 2, requires_sales_contact: false },
-    { code: "enterprise", name: "Enterprise", monthly_price_cad: 249.99, included_monthly_credits: null, max_selectable_modules: null, max_users: null, max_sites: null, max_voice_agents: null, max_concurrent_calls: null, requires_sales_contact: true },
+    { code: "base", name: "Base", monthly_price_cad: 69.99, included_monthly_credits: 6500, max_selectable_modules: 2, max_users: null, max_sites: 1, max_voice_agents: 1, max_concurrent_calls: 1, requires_sales_contact: false },
+    { code: "professional", name: "Professional", monthly_price_cad: 199.99, included_monthly_credits: 25000, max_selectable_modules: 5, max_users: null, max_sites: 3, max_voice_agents: 3, max_concurrent_calls: 2, requires_sales_contact: false },
+    { code: "enterprise", name: "Enterprise", monthly_price_cad: 449.99, included_monthly_credits: 50000, max_selectable_modules: 11, max_users: null, max_sites: 10, max_voice_agents: null, max_concurrent_calls: null, requires_sales_contact: false },
   ],
   credit_add_ons: [
     { code: "credits_6500", kind: "add_on" as const, credits: 6500, price_cad: 19.99, plan_code: "base", included_in_monthly_plan: false as const },
@@ -266,11 +266,12 @@ it("shows the canonical catalog as read-only and labels the 25000 pack as an add
   const professional = within(plans).getByRole("row", { name: /Professional/ });
   const enterprise = within(plans).getByRole("row", { name: /Enterprise/ });
 
-  expect(normalizeSpaces(base.textContent)).toContain("39,99 CAD");
+  expect(normalizeSpaces(base.textContent)).toContain("69,99 CAD");
   expect(normalizeSpaces(base.textContent)).toContain("6 500");
-  expect(normalizeSpaces(professional.textContent)).toContain("89,99 CAD");
+  expect(normalizeSpaces(professional.textContent)).toContain("199,99 CAD");
   expect(normalizeSpaces(professional.textContent)).toContain("25 000");
-  expect(enterprise).toHaveTextContent("249,99");
+  expect(enterprise).toHaveTextContent("449,99");
+  expect(normalizeSpaces(enterprise.textContent)).toContain("50 000");
   for (const plan of [base, professional, enterprise]) expect(plan).toHaveTextContent("Illimités");
   expect(enterprise.textContent).toContain("CAD");
   const currentPack = within(addons).getByRole("row", { name: /credits_25000/ });
@@ -394,6 +395,10 @@ it("filters the company table and refuses confirmed single and group deletion", 
   expect(within(table).getByText("insights")).toBeInTheDocument();
   expect(within(table).getByText("Non enregistrée")).toBeInTheDocument();
   expect(within(table).getByText("Aucun module enregistré")).toBeInTheDocument();
+  expect(within(table).getByText("LIVE")).toBeInTheDocument();
+  expect(within(table).getByText("TEST")).toBeInTheDocument();
+  expect(within(table).getByText("Carte requise")).toBeInTheDocument();
+  expect(within(table).getByText("2 Ko")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Page suivante" })).toBeDisabled();
 
   fireEvent.change(screen.getByRole("textbox", { name: "Rechercher une entreprise" }), { target: { value: "Montréal" } });

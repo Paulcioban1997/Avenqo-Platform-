@@ -317,8 +317,8 @@ export function UrbanSatelliteView({
       </div>
 
       {/* Top bar: Back to world + Breadcrumb + optional in-place Historical/Live switch */}
-      <div className="absolute inset-x-3.5 top-3.5 z-30 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-cyan-300/30 bg-[#040d1b]/85 px-2.5 py-1.5 text-xs text-white backdrop-blur">
+      <div className="pointer-events-none absolute inset-x-3.5 top-3.5 z-30 flex flex-wrap items-start justify-between gap-2">
+        <div className="pointer-events-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-cyan-300/30 bg-[#040d1b]/85 px-2.5 py-1.5 text-xs text-white backdrop-blur">
           <button
             type="button"
             onClick={onBackToWorld}
@@ -353,7 +353,7 @@ export function UrbanSatelliteView({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="pointer-events-auto flex shrink-0 items-center gap-2">
           {activeTab && onSwitchTab && (
             <div className="inline-flex rounded-xl border border-cyan-300/30 bg-[#040d1b]/85 p-0.5 text-[11px] backdrop-blur">
               <button
@@ -403,8 +403,8 @@ export function UrbanSatelliteView({
         </div>
       </div>
 
-      {/* Left zoom & 3D satellite tilt controls */}
-      <div className="absolute start-3.5 top-20 z-30 flex flex-col gap-1.5">
+      {/* Left zoom & 3D satellite tilt controls — vertically centered to never collide with wrapped top bar */}
+      <div className="absolute start-3.5 top-1/2 z-30 flex -translate-y-1/2 flex-col gap-1.5">
         <button
           type="button"
           onClick={() => applyZoom(zoom + 1)}

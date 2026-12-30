@@ -49,6 +49,7 @@ import { StatisticsPanel } from "./platform-statistics";
 import {
   amountLabel,
   compactNumber,
+  formatStorageBytes,
   metricLabel,
   type Classification,
   type CommercialCatalog,
@@ -63,9 +64,9 @@ import {
 } from "./platform-types";
 
 const LOCKED_PLAN_FIGURES: Record<string, { price: number | null; credits: number | null }> = {
-  base: { price: 39.99, credits: 6500 },
-  professional: { price: 89.99, credits: 25000 },
-  enterprise: { price: 249.99, credits: null },
+  base: { price: 69.99, credits: 6500 },
+  professional: { price: 199.99, credits: 25000 },
+  enterprise: { price: 449.99, credits: 50000 },
 };
 
 function isCanonicalCatalog(payload: unknown): payload is CommercialCatalog {
@@ -197,7 +198,7 @@ function isPlatformCommand(payload: unknown): payload is PlatformCommand {
   return true;
 }
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 25;
 
 const classificationLabels: Record<Classification, string> = {
   commercial: "Commercial",
@@ -210,6 +211,8 @@ const classificationLabels: Record<Classification, string> = {
 const statusLabels: Record<string, string> = {
   active: "Actif",
   trialing: "Essai",
+  pending_card: "Carte requise",
+  expired: "Expiré",
   past_due: "En retard",
   unpaid: "Impayé",
   canceled: "Annulé",
@@ -424,7 +427,11 @@ export function PlatformConsole() {
         ...(company.enabled_modules ?? []),
       ].some((value) => value.toLocaleLowerCase(language).includes(query)))
       .filter((company) => classificationFilter === "all" || company.classification === classificationFilter)
-      .filter((company) => statusFilter === "all" || company.billing_status === statusFilter)
+      .filter((company) => {
+        if (statusFilter === "all") return true;
+        if (statusFilter === "subscribed") return company.billing_status === "active" || company.billing_status === "trialing";
+        return company.billing_status === statusFilter;
+      })
       .filter((company) => accountStatusFilter === "all" || company.account_status === accountStatusFilter)
       .filter((company) => countryFilter === "all" || company.country === countryFilter)
       .filter((company) => planFilter === "all" || company.plan === planFilter)
@@ -1507,8 +1514,17 @@ function CompanyDirectory({
     { label: t("Classification", "Classification"), value: classificationFilter, change: onClassificationFilter, options: [["all", t("Toutes", "All")], ["commercial", "Commercial"], ["test", "Test"], ["demo", "Démonstration"], ["internal", "Interne"], ["to_verify", "À vérifier"]] },
     { label: t("Pays", "Country"), value: countryFilter, change: onCountryFilter, options: [["all", t("Tous les pays", "All countries")], ...countries.map((country) => [country, country])] },
     { label: t("Plan", "Plan"), value: planFilter, change: onPlanFilter, options: [["all", t("Tous les plans", "All plans")], ...plans.map((plan) => [plan, plan])] },
-    { label: t("Facturation", "Billing"), value: statusFilter, change: onStatusFilter, options: [["all", t("Tous les états", "All states")], ...Object.entries(statusLabels).map(([key, label]) => [key, label])] },
+    { label: t("Facturation", "Billing"), value: statusFilter, change: onStatusFilter, options: [["all", t("Tous les états", "All states")], ["subscribed", t("Abonnées (Actifs + Essais)", "Subscribed (Active + Trial)")], ...Object.entries(statusLabels).map(([key, label]) => [key, label])] },
     { label: t("Statut du compte", "Account status"), value: accountStatusFilter, change: onAccountStatusFilter, options: [["all", t("Tous les statuts de compte", "All account statuses")], ...accountStatuses.map((status) => [status, accountLabel(status)])] },
+  ];
+  const quickViews: Array<{ label: string; active: boolean; apply: () => void }> = [
+    { label: t("Toutes", "All"), active: classificationFilter === "all" && statusFilter === "all", apply: () => { onClassificationFilter("all"); onStatusFilter("all"); } },
+    { label: t("Abonnées (Actifs + Essais)", "Subscribed (Active + Trial)"), active: classificationFilter === "all" && statusFilter === "subscribed", apply: () => { onClassificationFilter("all"); onStatusFilter("subscribed"); } },
+    { label: t("Actifs", "Active"), active: classificationFilter === "all" && statusFilter === "active", apply: () => { onClassificationFilter("all"); onStatusFilter("active"); } },
+    { label: t("Essais", "Trials"), active: classificationFilter === "all" && statusFilter === "trialing", apply: () => { onClassificationFilter("all"); onStatusFilter("trialing"); } },
+    { label: t("Commerciales", "Commercial"), active: classificationFilter === "commercial" && statusFilter === "all", apply: () => { onClassificationFilter("commercial"); onStatusFilter("all"); } },
+    { label: t("Test", "Test"), active: classificationFilter === "test" && statusFilter === "all", apply: () => { onClassificationFilter("test"); onStatusFilter("all"); } },
+    { label: t("À vérifier", "To verify"), active: classificationFilter === "to_verify" && statusFilter === "all", apply: () => { onClassificationFilter("to_verify"); onStatusFilter("all"); } },
   ];
   const toggleCompany = (id: string) => {
     setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
@@ -1564,6 +1580,23 @@ function CompanyDirectory({
           <div><h2 className="font-semibold">{t("Filtres", "Filters")}</h2><p className="mt-1 text-xs text-slate-500">{t("Recherche et filtres appliqués localement aux métadonnées chargées.", "Search and filters applied locally to loaded metadata.")}</p></div>
           <button type="button" onClick={onReset} className="text-xs font-semibold text-blue-700 hover:underline dark:text-cyan-300">{t("Réinitialiser les filtres", "Reset filters")}</button>
         </div>
+        <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label={t("Vues rapides", "Quick views")}>
+          {quickViews.map((qv) => (
+            <button
+              key={qv.label}
+              type="button"
+              aria-pressed={qv.active}
+              onClick={qv.apply}
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                qv.active
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "border border-slate-200 bg-slate-50 text-slate-600 hover:border-blue-300 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300"
+              }`}
+            >
+              {qv.label}
+            </button>
+          ))}
+        </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1.4fr)_repeat(5,minmax(120px,1fr))]">
           <label className="relative">
             <span className="sr-only">{t("Rechercher une entreprise", "Search company")}</span>
@@ -1608,7 +1641,10 @@ function CompanyDirectory({
                 <th scope="col" className="px-4 py-3">{t("Plan", "Plan")}</th>
                 <th scope="col" className="px-4 py-3">{t("Statut", "Status")}</th>
                 <th scope="col" className="px-4 py-3">{t("Facturation", "Billing")}</th>
+                <th scope="col" className="px-4 py-3">{t("Employés", "Employees")}</th>
+                <th scope="col" className="px-4 py-3">{t("Stockage", "Storage")}</th>
                 <th scope="col" className="px-4 py-3"><button type="button" onClick={() => onSort("created_at")} className="font-bold">{t("Inscription", "Signup")}{sortKey === "created_at" && (sortAscending ? " ↑" : " ↓")}</button></th>
+                <th scope="col" className="px-4 py-3">{t("Renouvellement", "Renewal")}</th>
                 <th scope="col" className="px-4 py-3"><button type="button" onClick={() => onSort("last_activity_at")} className="font-bold">{t("Dernière activité", "Last activity")}{sortKey === "last_activity_at" && (sortAscending ? " ↑" : " ↓")}</button></th>
                 <th scope="col" className="px-4 py-3"><button type="button" onClick={() => onSort("ai_credits_used")} className="font-bold">{t("Crédits IA", "AI credits")}{sortKey === "ai_credits_used" && (sortAscending ? " ↑" : " ↓")}</button></th>
                 <th scope="col" className="px-4 py-3">{t("Modules activés", "Enabled modules")}</th>
@@ -1628,8 +1664,25 @@ function CompanyDirectory({
                   <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{sectorDisplay(company, locale) || "—"}</td>
                   <td className="px-4 py-4"><span className="rounded-lg bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-400/10 dark:text-blue-200">{company.plan}</span></td>
                   <td className="px-4 py-4 text-slate-600 dark:text-slate-300">{accountLabel(company.account_status)}</td>
-                  <td className="px-4 py-4"><StatusBadge status={company.billing_status} /></td>
+                  <td className="px-4 py-4">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <StatusBadge status={company.billing_status} />
+                      {company.billing_mode === "test" && (
+                        <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-800 dark:bg-amber-400/15 dark:text-amber-200">
+                          TEST
+                        </span>
+                      )}
+                      {company.billing_mode === "live" && (
+                        <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-200">
+                          LIVE
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="px-4 py-4 tabular-nums text-slate-600 dark:text-slate-300">{company.users_count == null ? "—" : number(company.users_count)}</td>
+                  <td className="px-4 py-4 tabular-nums text-xs text-slate-600 dark:text-slate-300">{formatStorageBytes(company.storage_bytes_used, locale)}</td>
                   <td className="px-4 py-4 text-xs text-slate-500">{date(company.created_at)}</td>
+                  <td className="px-4 py-4 text-xs text-slate-500">{date(company.current_period_end || company.trial_ends_at)}</td>
                   <td className="px-4 py-4 text-xs text-slate-500">{company.last_activity_at ? date(company.last_activity_at) : t("Non enregistrée", "Not recorded")}</td>
                   <td className="px-4 py-4 tabular-nums">{company.ai_credits_used == null ? t("Indisponible", "Unavailable") : number(company.ai_credits_used)}</td>
                   <td className="px-4 py-4 text-xs text-slate-600 dark:text-slate-300">{modules.length ? modules.join(", ") : t("Aucun module enregistré", "No recorded module")}</td>
@@ -1652,7 +1705,7 @@ function CompanyDirectory({
                 </tr>
                 );
               })}
-              {!companies.length && <tr><td colSpan={14} className="px-5 py-12 text-center text-sm text-slate-500">{t("Aucune entreprise ne correspond à ces filtres.", "No companies match these filters.")}</td></tr>}
+              {!companies.length && <tr><td colSpan={17} className="px-5 py-12 text-center text-sm text-slate-500">{t("Aucune entreprise ne correspond à ces filtres.", "No companies match these filters.")}</td></tr>}
             </tbody>
           </table>
         </div>
