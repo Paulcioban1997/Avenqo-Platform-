@@ -155,6 +155,15 @@ interface SnapshotResponse {
     valid_coords_count: number;
     distinct_orders?: number;
     total_revenue?: number | null;
+    currency?: string | null;
+    currency_confirmed?: boolean;
+    currency_needs_selection?: boolean;
+    declared_currency?: string | null;
+    reporting_currency?: string | null;
+    available_currencies?: string[];
+    revenue_by_currency?: Record<string, number>;
+    fx_rates_used?: Array<{ from: string; to: string; rate: number | null; rate_date: string | null; source: string | null }>;
+    mixed_currencies?: boolean;
     period_start?: string | null;
     period_end?: string | null;
     dataset_kind?: "delivery" | "commerce" | "operations";
@@ -271,6 +280,12 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   const [selectedDatasetId, setSelectedDatasetId] = useState<string>("");
   const [selectedConnectorId, setSelectedConnectorId] = useState<string>("all");
   const [period, setPeriod] = useState<PeriodKey>("all");
+  const [reportingCurrency, setReportingCurrency] = useState<string>("");
+  const [currencyDraft, setCurrencyDraft] = useState<string>("CAD");
+  const [savingCurrency, setSavingCurrency] = useState(false);
+  const [showCurrencySetup, setShowCurrencySetup] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [urbanInitialZoom, setUrbanInitialZoom] = useState(12);
   const [page, setPage] = useState(1);
   const pageSize = 20;
 
@@ -304,12 +319,13 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   }, []);
 
   const load = useCallback(
-    async (opts?: { datasetId?: string; connectorId?: string; tab?: ActiveTab; nextPage?: number; nextPeriod?: PeriodKey }) => {
+    async (opts?: { datasetId?: string; connectorId?: string; tab?: ActiveTab; nextPage?: number; nextPeriod?: PeriodKey; nextReportingCurrency?: string }) => {
       const tab = opts?.tab ?? activeTab;
       const dsId = opts?.datasetId !== undefined ? opts.datasetId : selectedDatasetId;
       const connId = opts?.connectorId !== undefined ? opts.connectorId : selectedConnectorId;
       const p = opts?.nextPeriod ?? period;
       const pg = opts?.nextPage ?? page;
+      const repCur = opts?.nextReportingCurrency !== undefined ? opts.nextReportingCurrency : reportingCurrency;
 
       setLoading(true);
       setError("");
@@ -322,6 +338,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
         });
         if (tab === "history" && dsId) query.set("dataset_id", dsId);
         if (tab === "live" && connId) query.set("connector_id", connId);
+        if (repCur) query.set("reporting_currency", repCur);
 
         const res = await apiFetch(`/api/v1/global-intelligence/snapshot?${query.toString()}`, {
           cache: "no-store",
@@ -366,7 +383,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
         setLoading(false);
       }
     },
-    [activeTab, issueFocus, page, period, selectedConnectorId, selectedDatasetId, t],
+    [activeTab, issueFocus, page, period, reportingCurrency, selectedConnectorId, selectedDatasetId, t],
   );
 
   useEffect(() => {
@@ -719,128 +736,173 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
     URL.revokeObjectURL(url);
   };
 
+  const saveDatasetCurrency = async () => {
+    const dsId = data?.selected_dataset?.id || selectedDatasetId;
+    if (!dsId || !currencyDraft) return;
+    setSavingCurrency(true);
+    setError("");
+    try {
+      const res = await apiFetch(`/api/v1/datasets/${dsId}/currency`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currency: currencyDraft }),
+      });
+      if (!res.ok) throw new Error("currency_update_failed");
+      setShowCurrencySetup(false);
+      await load({ datasetId: dsId });
+    } catch {
+      setError(t("Impossible d'enregistrer la devise du fichier.", "Unable to save the dataset currency."));
+    } finally {
+      setSavingCurrency(false);
+    }
+  };
+
+  const currencyKpi = summaryKpis.find((k) => k.kind === "currency");
+  const effectiveCurrencyCode =
+    data?.selected_dataset?.currency ?? currencyKpi?.currency ?? null;
+  const availableCurrencies = data?.selected_dataset?.available_currencies ?? [];
+  const revenueByCurrency = data?.selected_dataset?.revenue_by_currency ?? {};
+  const needsCurrencySetup =
+    activeTab === "history" && Boolean(data?.selected_dataset?.currency_needs_selection || showCurrencySetup);
+  const revenueDisplayLabel =
+    currencyKpi && currencyKpi.value != null
+      ? formatKpiValue(currencyKpi, locale)
+      : availableCurrencies.length > 1 && !reportingCurrency
+        ? Object.entries(revenueByCurrency)
+            .slice(0, 2)
+            .map(([code, amt]) => formatOperationalAmount(amt, code, locale))
+            .join(" · ")
+        : data?.selected_dataset?.valid_coords_count !== undefined && data?.selected_dataset?.dataset_kind === "delivery"
+          ? `${new Intl.NumberFormat(locale).format(data.selected_dataset.valid_coords_count)} GPS`
+          : "—";
+  const primaryRailCount =
+    activeTab === "history"
+      ? Number(data?.selected_dataset?.distinct_orders || data?.operations?.total || 0)
+      : Number(data?.operations?.total ?? data?.operations?.items?.length ?? 0);
+  const primaryRailLabel =
+    data?.selected_dataset?.dataset_kind === "delivery"
+      ? t("Livraisons", "Deliveries")
+      : t("Transactions", "Transactions");
+
   return (
-    <section className="space-y-4" data-testid="global-intelligence-page">
-      {/* Header matching Maquettes A & B */}
-      <div className="flex flex-col gap-3 rounded-3xl border border-cyan-400/20 bg-gradient-to-r from-[#041226] via-[#072149] to-[#051226] px-5 py-4 text-white shadow-xl shadow-blue-950/30 lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex size-9 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-300 ring-1 ring-cyan-400/30">
-              <Globe2 size={20} />
+    <section className="space-y-3" data-testid="global-intelligence-page">
+      {/* Single Compact Cosmic Premium Header Bar (Maquettes 1, 2, 5, 6) */}
+      <div className="flex flex-col gap-2.5 rounded-3xl border border-cyan-400/25 bg-gradient-to-r from-[#040d1b] via-[#071a38] to-[#0a1029] px-4 py-3 text-white shadow-xl shadow-blue-950/35">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+            <span className="inline-flex size-8 items-center justify-center rounded-xl bg-cyan-500/20 text-cyan-300 ring-1 ring-cyan-400/35">
+              <Globe2 size={18} />
             </span>
-            <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">
-              {t("Données globales", "Global Data")}
+            <h1 className="text-lg font-extrabold tracking-tight sm:text-xl">
+              {t("Données globales", "Global Intelligence")}
             </h1>
             {data?.selected_dataset?.period_start && data?.selected_dataset?.period_end && activeTab === "history" && (
-              <span className="rounded-full border border-cyan-300/25 bg-white/10 px-3 py-0.5 text-[11px] font-semibold text-cyan-100">
+              <span className="hidden rounded-full border border-cyan-300/25 bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-100 sm:inline-flex">
                 {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(data.selected_dataset.period_start))}
                 {" — "}
                 {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(data.selected_dataset.period_end))}
               </span>
             )}
           </div>
-          <p className="mt-1 text-xs text-blue-100/75">
-            {activeTab === "history"
-              ? t(
-                  "Analyse exclusive de la source importée sélectionnée. Aucune donnée n'est mélangée ni inventée.",
-                  "Exclusive analysis of the selected imported source. No data is mixed or invented.",
-                )
-              : t(
-                  "Suivi opérationnel mondial de vos connecteurs autorisés. Aucun import historique n'est présenté comme Live.",
-                  "Global operational monitoring of your authorized connectors. Historical imports are never shown as Live.",
-                )}
-          </p>
-        </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setLocationModalOpen(true)}
-            data-testid="open-company-location-btn"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-cyan-300/30 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-100 hover:bg-cyan-500/25"
-          >
-            <MapPin size={14} />
-            {t("Localisation entreprise", "Company location")}
-          </button>
-          <button
-            type="button"
-            onClick={() => void exportCsv()}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/15"
-          >
-            <Download size={14} />
-            {t("Exporter", "Export")}
-          </button>
-          <button
-            type="button"
-            onClick={() => void load()}
-            disabled={loading}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/15 disabled:opacity-50"
-          >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-            {t("Actualiser", "Refresh")}
-          </button>
-        </div>
-      </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Inline Historical | Live Switcher */}
+            <div className="inline-flex rounded-xl border border-cyan-400/25 bg-[#030914] p-0.5" role="group" aria-label={t("Mode des données globales", "Global data mode")}>
+              <button
+                type="button"
+                data-testid="global-tab-history"
+                aria-pressed={activeTab === "history"}
+                onClick={() => {
+                  setActiveTab("history");
+                  setUrbanMode(false);
+                  setPage(1);
+                  setPeriod("all");
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  activeTab === "history"
+                    ? "bg-gradient-to-r from-[#0076FF] to-[#00B4D8] text-white shadow-sm"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <History size={13} />
+                {t("Données historiques", "Historical data")}
+              </button>
+              <button
+                type="button"
+                data-testid="global-tab-live"
+                aria-pressed={activeTab === "live"}
+                onClick={() => {
+                  setActiveTab("live");
+                  setUrbanMode(false);
+                  setPage(1);
+                  setPeriod("today");
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  activeTab === "live"
+                    ? "bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 shadow-sm"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <Radio size={13} />
+                {t("Données en temps réel", "Real-time data")}
+              </button>
+            </div>
 
-      {/* EXACTLY TWO TABS: Données historiques | Données en temps réel */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 dark:border-cyan-400/15 dark:bg-[#07152a]">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-2xl border border-slate-200 bg-slate-100 p-1 dark:border-cyan-400/20 dark:bg-[#040d1b]" role="group" aria-label={t("Mode des données globales", "Global data mode")}>
             <button
               type="button"
-              data-testid="global-tab-history"
-              aria-pressed={activeTab === "history"}
-              onClick={() => {
-                setActiveTab("history");
-                setUrbanMode(false);
-                setPage(1);
-                setPeriod("all");
-              }}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
-                activeTab === "history"
-                  ? "bg-gradient-to-r from-[#0076FF] to-[#00B4D8] text-white shadow-sm"
-                  : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-              }`}
+              onClick={() => setLocationModalOpen(true)}
+              data-testid="open-company-location-btn"
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-cyan-300/30 bg-cyan-500/15 px-2.5 text-xs font-semibold text-cyan-100 hover:bg-cyan-500/25"
             >
-              <History size={14} />
-              {t("Données historiques", "Historical data")}
+              <MapPin size={13} />
+              <span className="hidden md:inline">{t("Localisation", "Location")}</span>
             </button>
             <button
               type="button"
-              data-testid="global-tab-live"
-              aria-pressed={activeTab === "live"}
-              onClick={() => {
-                setActiveTab("live");
-                setUrbanMode(false);
-                setPage(1);
-                setPeriod("today");
-              }}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
-                activeTab === "live"
-                  ? "bg-gradient-to-r from-[#0076FF] to-[#00B4D8] text-white shadow-sm"
-                  : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-              }`}
+              onClick={() => void exportCsv()}
+              aria-label={t("Exporter", "Export")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-2.5 text-xs font-semibold hover:bg-white/15"
             >
-              <Radio size={14} />
-              {t("Données en temps réel", "Real-time data")}
+              <Download size={13} />
+              <span className="hidden lg:inline">{t("Exporter", "Export")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void load()}
+              disabled={loading}
+              aria-label={t("Actualiser", "Refresh")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-2.5 text-xs font-semibold hover:bg-white/15 disabled:opacity-50"
+            >
+              <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setInspectorOpen((v) => !v)}
+              aria-pressed={inspectorOpen}
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-violet-400/35 bg-violet-500/15 px-2.5 text-xs font-semibold text-violet-100 hover:bg-violet-500/25"
+            >
+              <List size={13} />
+              <span className="hidden sm:inline">{inspectorOpen ? t("Masquer", "Hide panel") : t("Détails", "Details")}</span>
             </button>
           </div>
+        </div>
 
-          {/* Single-source selector matching Maquette A (dataset) or Maquette B (connector) */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+        {/* Compact Single Filter Row inside Cosmic header */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
             {activeTab === "history" ? (
-              <label className="flex items-center gap-2">
-                <span className="font-semibold text-slate-500 dark:text-slate-300">{t("Source", "Source")}</span>
+              <label className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-cyan-200/80">{t("Source", "Source")}</span>
                 <select
                   aria-label={t("Dataset importé", "Imported dataset")}
                   value={selectedDatasetId}
                   onChange={(e) => {
-                    const nextId = e.target.value;
-                    setSelectedDatasetId(nextId);
+                    setSelectedDatasetId(e.target.value);
+                    setShowCurrencySetup(false);
                     setUrbanMode(false);
                     setPage(1);
                   }}
-                  className="min-h-9 min-w-[200px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-900 dark:border-cyan-400/25 dark:bg-[#0c1d38] dark:text-white"
+                  className="h-8 min-w-[180px] rounded-xl border border-cyan-400/25 bg-[#0c1d38] px-2.5 text-xs font-semibold text-white"
                 >
                   {(data?.available_datasets ?? []).length === 0 ? (
                     <option value="">{t("Aucun dataset importé", "No imported dataset")}</option>
@@ -854,8 +916,8 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                 </select>
               </label>
             ) : (
-              <label className="flex items-center gap-2">
-                <span className="font-semibold text-slate-500 dark:text-slate-300">{t("Connecteur", "Connector")}</span>
+              <label className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-cyan-200/80">{t("Connecteur", "Connector")}</span>
                 <select
                   aria-label={t("Connecteur autorisé", "Authorized connector")}
                   value={selectedConnectorId}
@@ -864,7 +926,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                     setUrbanMode(false);
                     setPage(1);
                   }}
-                  className="min-h-9 min-w-[220px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-900 dark:border-cyan-400/25 dark:bg-[#0c1d38] dark:text-white"
+                  className="h-8 min-w-[190px] rounded-xl border border-cyan-400/25 bg-[#0c1d38] px-2.5 text-xs font-semibold text-white"
                 >
                   <option value="all">{t("Tous les connecteurs autorisés", "All authorized connectors")}</option>
                   {(data?.available_connectors ?? []).map((conn) => (
@@ -876,8 +938,8 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
               </label>
             )}
 
-            <label className="flex items-center gap-2">
-              <span className="font-semibold text-slate-500 dark:text-slate-300">{t("Période", "Period")}</span>
+            <label className="flex items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-cyan-200/80">{t("Période", "Period")}</span>
               <select
                 aria-label={t("Période", "Period")}
                 value={period}
@@ -885,7 +947,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                   setPeriod(e.target.value as PeriodKey);
                   setPage(1);
                 }}
-                className="min-h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-900 dark:border-cyan-400/25 dark:bg-[#0c1d38] dark:text-white"
+                className="h-8 rounded-xl border border-cyan-400/25 bg-[#0c1d38] px-2.5 text-xs font-semibold text-white"
               >
                 {activeTab === "history" && <option value="all">{t("Toute la période", "All time")}</option>}
                 <option value="today">{t("Aujourd'hui", "Today")}</option>
@@ -894,31 +956,83 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                 <option value="30d">{t("30 derniers jours", "Last 30 days")}</option>
               </select>
             </label>
+
+            {availableCurrencies.length > 1 && (
+              <label className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-emerald-300/90">{t("Devise", "Currency")}</span>
+                <select
+                  aria-label={t("Devise de reporting", "Reporting currency")}
+                  value={reportingCurrency}
+                  onChange={(e) => {
+                    const nextCur = e.target.value;
+                    setReportingCurrency(nextCur);
+                    void load({ nextReportingCurrency: nextCur });
+                  }}
+                  className="h-8 rounded-xl border border-emerald-400/35 bg-[#0c1d38] px-2.5 text-xs font-bold text-emerald-200"
+                >
+                  <option value="">{t("Par devise", "By currency")}</option>
+                  {availableCurrencies.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+
+          {activeTab === "live" && !isLiveConnected && (
+            <div
+              role="status"
+              data-testid="live-honest-banner"
+              className="flex flex-wrap items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-500/15 px-3 py-1 text-[11px] text-cyan-100"
+            >
+              <span className="font-semibold">
+                {t(
+                  "Aucun flux temps réel connecté — aucune donnée simulée.",
+                  "No real-time stream connected — no simulated data.",
+                )}
+              </span>
+              <Link href="/connections" className="font-bold text-cyan-300 underline">
+                {t("Connecter", "Connect")}
+              </Link>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* One-time Currency Setup Banner (ONLY when dataset amounts lack any confirmed ISO currency) */}
+      {needsCurrencySetup && data?.selected_dataset?.id && (
+        <div
+          data-testid="dataset-currency-prompt"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-cyan-400/35 bg-[#071936] px-4 py-2.5 text-xs text-white"
+        >
+          <span className="font-semibold">
+            {t(
+              `Choisissez une seule fois la devise pour « ${data.selected_dataset.name} » :`,
+              `Select the currency once for "${data.selected_dataset.name}":`,
+            )}
+          </span>
+          <div className="flex items-center gap-2">
+            <select
+              aria-label={t("Sélectionner la devise du fichier", "Select dataset currency")}
+              value={currencyDraft}
+              onChange={(e) => setCurrencyDraft(e.target.value)}
+              className="h-8 rounded-lg border border-cyan-400/40 bg-[#040d1b] px-2.5 text-xs font-bold text-white"
+            >
+              {["CAD", "USD", "EUR", "GBP", "RON", "TRY", "JPY", "CHF", "AUD", "MXN", "BRL", "CNY", "KRW", "SAR", "AED", "INR", "PLN", "SEK"].map((code) => (
+                <option key={code} value={code}>{code}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={savingCurrency}
+              onClick={() => void saveDatasetCurrency()}
+              className="h-8 rounded-lg bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-3 text-xs font-bold text-white disabled:opacity-50"
+            >
+              {savingCurrency ? "…" : t("Enregistrer", "Save")}
+            </button>
           </div>
         </div>
-
-        {/* Honest non-live banner in Real-time tab matching Maquette B */}
-        {activeTab === "live" && !isLiveConnected && (
-          <div
-            role="status"
-            data-testid="live-honest-banner"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-400/25 bg-cyan-500/10 px-3.5 py-2 text-xs text-cyan-900 dark:text-cyan-100"
-          >
-            <span className="font-semibold">
-              {t(
-                "Aucun flux temps réel connecté — aucune opération simulée n'est affichée.",
-                "No real-time stream connected — no simulated operation is displayed.",
-              )}
-            </span>
-            <Link
-              href="/connections"
-              className="rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-bold hover:bg-cyan-500/25"
-            >
-              {t("Configurer un connecteur", "Configure a connector")}
-            </Link>
-          </div>
-        )}
-      </div>
+      )}
 
       {error && (
         <p role="alert" className="rounded-xl border border-rose-400/35 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-700 dark:text-rose-200">
@@ -928,7 +1042,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
 
       {/* Return banner when jumped via notification */}
       {previousFocus && !urbanMode && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-400/35 bg-cyan-500/10 px-3.5 py-2 text-xs text-cyan-950 dark:text-cyan-100">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-400/35 bg-[#071936] px-3.5 py-2 text-xs text-cyan-100">
           <span>
             {t("Localisation active :", "Active location:")} <strong>{selected?.city || selected?.name}</strong>
           </span>
@@ -947,96 +1061,172 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
         </div>
       )}
 
-      {/* Maquette 1 & 2: Explorer Breadcrumb, Arc Legend & Floating Sparkline KPIs (real data only) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-cyan-400/15 bg-[#040d1b]/90 px-4 py-2.5 text-slate-100">
-        <GeoExplorerBreadcrumb
-          country={selected?.country ?? null}
-          region={selected?.region ?? null}
-          city={selected?.city ?? null}
-          worldLabel={t("Monde", "World")}
-          onSelectLevel={(level) => {
-            if (level === "world") {
-              setUrbanMode(false);
-              setSelected(null);
-            }
-          }}
+      {/* Maquettes 1, 2, 4, 5, 6 MAIN COSMIC STAGE: Left KPI Rail + Center Globe/Satellite + Retractable Right Panel */}
+      <div
+        ref={stageRef}
+        className={`grid gap-3 ${
+          inspectorOpen
+            ? "xl:grid-cols-[210px_minmax(0,1fr)_315px]"
+            : "xl:grid-cols-[210px_minmax(0,1fr)]"
+        }`}
+      >
+        {/* Left Floating/Docked Cosmic KPI Rail (3 cards with sparklines — ZERO duplicate rows!) */}
+        <GlobalTransactionsKpiStrip
+          stacked
+          transactionsCount={primaryRailCount}
+          primaryMetricLabel={primaryRailLabel}
+          revenueLabel={revenueDisplayLabel}
+          activeCountries={new Set(markers.map((m) => m.country).filter(Boolean)).size}
+          currencyCode={effectiveCurrencyCode}
+          onSelectCurrency={
+            activeTab === "history" && data?.selected_dataset?.id
+              ? () => setShowCurrencySetup(true)
+              : undefined
+          }
+          isFr={locale.startsWith("fr")}
         />
-        <GeoArcLegend isFr={locale.startsWith("fr")} />
-      </div>
 
-      <GlobalTransactionsKpiStrip
-        transactionsCount={Number(data?.operations?.total ?? data?.operations?.items?.length ?? 0)}
-        revenueLabel={
-          summaryKpis.find((k) => k.kind === "currency")
-            ? formatKpiValue(summaryKpis.find((k) => k.kind === "currency")!, locale)
-            : "—"
-        }
-        activeCountries={new Set(markers.map((m) => m.country).filter(Boolean)).size}
-        currencyNote={summaryKpis.find((k) => k.kind === "currency")?.currency ?? t("Devises séparées", "Separate currencies")}
-        isFr={locale.startsWith("fr")}
-      />
+        {/* Center Stage: Dominant 3D Globe <-> Google-Earth-Style Satellite View */}
+        <div className="relative min-w-0">
+          {urbanMode && selected ? (
+            <UrbanSatelliteView
+              locale={locale}
+              center={{ latitude: selected.latitude, longitude: selected.longitude }}
+              initialZoom={urbanInitialZoom}
+              city={selected.city}
+              region={selected.region}
+              country={selected.country}
+              activeTab={activeTab}
+              onSwitchTab={(next) => {
+                setActiveTab(next);
+                setPeriod(next === "live" ? "today" : "all");
+                setPage(1);
+              }}
+              markers={markers}
+              arcs={data?.arcs ?? []}
+              selectedMarkerId={selected.id}
+              onSelectMarker={handleMarkerSelect}
+              onBackToWorld={() => setUrbanMode(false)}
+              onBreadcrumbLevel={(lvl) => {
+                if (lvl === "world") setUrbanMode(false);
+                else if (lvl === "country") setUrbanInitialZoom(5);
+                else if (lvl === "region") setUrbanInitialZoom(8);
+                else setUrbanInitialZoom(13);
+              }}
+            />
+          ) : (
+            <>
+              <EarthGlobe
+                markers={markers}
+                arcs={data?.arcs ?? []}
+                pulses={activeTab === "live" ? pulses : []}
+                focusTarget={focusRequest}
+                showLegend={false}
+                ariaLabel={t("Planète interactive 3D AVENQO", "AVENQO 3D interactive planet")}
+                emptyMessage={
+                  activeTab === "history"
+                    ? t(
+                        "Aucune coordonnée vérifiée dans cette source. Configurez votre localisation ou importez un fichier géolocalisé.",
+                        "No verified coordinates in this source. Set your company location or import a geolocated file.",
+                      )
+                    : t(
+                        "Aucun événement temps réel géolocalisé reçu pour le moment.",
+                        "No geolocated real-time event received yet.",
+                      )
+                }
+                fallbackMessage={t(
+                  "Le rendu 3D n'est pas disponible sur cet appareil.",
+                  "3D rendering is unavailable on this device.",
+                )}
+                onSelect={handleMarkerSelect}
+                onDeepZoom={({ marker }) => {
+                  const target = marker ? (markers.find((m) => m.id === marker.id) ?? (marker as CompanySiteMarker)) : selected;
+                  if (target) {
+                    setSelected(target);
+                    setUrbanInitialZoom(11);
+                    setUrbanMode(true);
+                  }
+                }}
+              />
 
-      {/* 4 Cosmic Premium KPI Cards matching Maquettes A & B */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {summaryKpis.slice(0, 4).map((kpi) => (
-          <div
-            key={kpi.key}
-            className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-cyan-400/20 dark:bg-gradient-to-br dark:from-[#081b36] dark:to-[#061326]"
-          >
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-300">
-              {kpiIcon(kpi.key)}
-              <span>{kpi.label}</span>
-            </div>
-            <p className="mt-2 text-base font-extrabold leading-tight tabular-nums text-slate-900 dark:text-white sm:text-lg xl:text-xl">
-              {formatKpiValue(kpi, locale)}
-            </p>
-          </div>
-        ))}
-      </div>
+              {/* Floating dark-glass Breadcrumb (top center/left inside globe frame) */}
+              <div className="pointer-events-auto absolute start-14 top-3.5 z-20 max-w-[calc(100%-9rem)] rounded-2xl border border-cyan-400/25 bg-[#040d1b]/85 px-2.5 py-1 backdrop-blur">
+                <GeoExplorerBreadcrumb
+                  country={selected?.country ?? null}
+                  region={selected?.region ?? null}
+                  city={selected?.city ?? null}
+                  worldLabel={t("Monde", "World")}
+                  onSelectLevel={(level) => {
+                    if (level === "world") {
+                      setUrbanMode(false);
+                      setSelected(null);
+                    } else if (selected) {
+                      setUrbanInitialZoom(level === "country" ? 5 : level === "region" ? 8 : 13);
+                      setUrbanMode(true);
+                    }
+                  }}
+                />
+              </div>
 
-      {/* Main 2-column Stage: Single Interactive Globe / Urban Satellite Zoom + Right Panel */}
-      <div ref={stageRef} className="grid gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(310px,0.85fr)]">
-        {urbanMode && selected ? (
-          <UrbanSatelliteView
-            locale={locale}
-            center={{ latitude: selected.latitude, longitude: selected.longitude }}
-            city={selected.city}
-            region={selected.region}
-            country={selected.country}
-            markers={markers}
-            arcs={data?.arcs ?? []}
-            selectedMarkerId={selected.id}
-            onSelectMarker={handleMarkerSelect}
-            onBackToWorld={() => setUrbanMode(false)}
-          />
-        ) : (
-          <EarthGlobe
-            markers={markers}
-            arcs={data?.arcs ?? []}
-            pulses={activeTab === "live" ? pulses : []}
-            focusTarget={focusRequest}
-            showLegend
-            ariaLabel={t("Planète interactive 3D AVENQO", "AVENQO 3D interactive planet")}
-            emptyMessage={
-              activeTab === "history"
-                ? t(
-                    "Aucune coordonnée vérifiée dans cette source. Configurez votre localisation ou importez un fichier géolocalisé.",
-                    "No verified coordinates in this source. Set your company location or import a geolocated file.",
-                  )
-                : t(
-                    "Aucun événement temps réel géolocalisé reçu pour le moment.",
-                    "No geolocated real-time event received yet.",
-                  )
-            }
-            fallbackMessage={t(
-              "Le rendu 3D n'est pas disponible sur cet appareil.",
-              "3D rendering is unavailable on this device.",
-            )}
-            onSelect={handleMarkerSelect}
-          />
-        )}
+              {/* Floating Arc Legend (bottom-left inside globe frame) */}
+              <div className="pointer-events-none absolute bottom-10 start-3.5 z-20 hidden sm:block">
+                <GeoArcLegend isFr={locale.startsWith("fr")} />
+              </div>
 
-        {/* Right Inspector Panel matching Maquettes A, B, and C */}
+              {/* Floating Marker Callout Card (Maquettes 1 & 2) */}
+              {selected && (
+                <div className="absolute bottom-10 end-3.5 z-20 hidden w-[235px] rounded-2xl border border-cyan-400/35 bg-[#040d1b]/90 p-3 text-xs text-white shadow-2xl shadow-cyan-950/50 backdrop-blur sm:block">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-extrabold text-cyan-200">
+                        {[selected.city || selected.name, selected.country].filter(Boolean).join(", ")}
+                      </p>
+                      <p className="font-mono text-[10px] text-slate-300">{selected.timezone || "UTC"}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelected(null)}
+                      aria-label={t("Fermer", "Close")}
+                      className="rounded px-1 text-slate-400 hover:text-white"
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <div className="mt-2 space-y-1 text-[11px]">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-300">{t("Opérations", "Operations")}</span>
+                      <strong className="tabular-nums">
+                        {new Intl.NumberFormat(locale).format(selected.operations_count ?? selected.marker_count ?? 1)}
+                      </strong>
+                    </div>
+                    {selected.revenue_total != null && (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-300">{t("Revenus", "Revenue")}</span>
+                        <strong className="tabular-nums text-emerald-300">
+                          {formatOperationalAmount(selected.revenue_total, selected.currency || effectiveCurrencyCode, locale)}
+                        </strong>
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUrbanInitialZoom(12);
+                      setUrbanMode(true);
+                    }}
+                    className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#0076FF] to-[#00B4D8] px-3 py-1.5 text-[11px] font-bold text-white hover:opacity-95"
+                  >
+                    <MapPin size={12} />
+                    {t("Vue satellite →", "Satellite view →")}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Right Retractable Inspector Panel matching Maquettes A, B, and C */}
+        {inspectorOpen && (
         <aside
           aria-live="polite"
           className="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-5 dark:border-cyan-400/20 dark:bg-[#07152a]"
@@ -1051,6 +1241,18 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   {streamConnected ? t("Flux SSE actif", "SSE stream ready") : t("Hors ligne", "Offline")}
                 </span>
+              </div>
+
+              {/* Compact Live Counters matching Maquette 6 (zero duplicate stacked KPI row) */}
+              <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+                {summaryKpis.filter((k) => k.key === "orders" || k.key === "deliveries" || k.key === "payments").map((kpi) => (
+                  <div key={kpi.key} className="rounded-xl border border-cyan-400/20 bg-slate-50 px-1.5 py-2 dark:bg-[#040d1b]/90">
+                    <div className="truncate text-slate-500 dark:text-slate-400">{kpi.label}</div>
+                    <p className="mt-0.5 text-sm font-extrabold tabular-nums text-slate-900 dark:text-white">
+                      {formatKpiValue(kpi, locale)}
+                    </p>
+                  </div>
+                ))}
               </div>
 
               {notifications.length === 0 ? (
@@ -1326,6 +1528,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
             </div>
           )}
         </aside>
+        )}
       </div>
 
       {/* Bottom Operations Table matching Maquette A (Livraisons / Transactions) & Maquette B (Flux des opérations) */}

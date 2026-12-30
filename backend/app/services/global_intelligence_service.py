@@ -405,6 +405,7 @@ class GlobalIntelligenceService:
         dataset_id: UUID | None = None,
         connector_id: str | None = None,
         period: str = "all",
+        reporting_currency: str | None = None,
         page: int = 1,
         page_size: int = 20,
     ) -> dict[str, Any]:
@@ -413,13 +414,14 @@ class GlobalIntelligenceService:
 
         kwargs: dict[str, Any] = dict(
             mode=mode, layers=layers, crm_allowed=crm_allowed, dataset_id=dataset_id,
-            connector_id=connector_id, period=period, page=page, page_size=page_size,
+            connector_id=connector_id, period=period, reporting_currency=reporting_currency,
+            page=page, page_size=page_size,
         )
         if mode == "live":
             return self._snapshot_impl(tenant, **kwargs)
         coalesce_key = (
             f"{tenant.user_id or ''}:{mode}:{period}:{','.join(sorted(layers or []))}:{int(bool(crm_allowed))}:"
-            f"{dataset_id or ''}:{connector_id or ''}:{page}:{page_size}"
+            f"{dataset_id or ''}:{connector_id or ''}:{reporting_currency or ''}:{page}:{page_size}"
         )
         with tenant_cache.coalesce("global_intel_sf", tenant.company_id, coalesce_key):
             return self._snapshot_impl(tenant, **kwargs)
@@ -434,6 +436,7 @@ class GlobalIntelligenceService:
         dataset_id: UUID | None = None,
         connector_id: str | None = None,
         period: str = "all",
+        reporting_currency: str | None = None,
         page: int = 1,
         page_size: int = 20,
     ) -> dict[str, Any]:
@@ -446,7 +449,7 @@ class GlobalIntelligenceService:
         if not requested:
             requested = ["sites"]
 
-        gi_cache_key = f"{tenant.user_id or ''}:{normalized_mode}:{normalized_period}:{','.join(sorted(requested))}:{int(bool(crm_allowed))}:{dataset_id or ''}:{connector_id or ''}:{page}:{page_size}"
+        gi_cache_key = f"{tenant.user_id or ''}:{normalized_mode}:{normalized_period}:{','.join(sorted(requested))}:{int(bool(crm_allowed))}:{dataset_id or ''}:{connector_id or ''}:{reporting_currency or ''}:{page}:{page_size}"
         if normalized_mode != "live":
             cached_gi = tenant_cache.get("global_intel_snapshot", tenant.company_id, gi_cache_key)
             if cached_gi is not None:
@@ -487,10 +490,14 @@ class GlobalIntelligenceService:
                     tenant,
                     target_ds_id,
                     period=normalized_period,
+                    reporting_currency=reporting_currency,
+                    company_currency=getattr(company, "currency_code", None),
+                    company_site=company_site,
                     page=page,
                     page_size=page_size,
                 )
                 markers = ds_result["markers"]
+                arcs = ds_result.get("arcs", [])
                 selected_dataset_meta = ds_result["selected_dataset"]
                 summary_kpis = ds_result["summary_kpis"]
                 operations_page = ds_result["operations"]
@@ -610,6 +617,9 @@ class GlobalIntelligenceService:
                         tenant,
                         default_ds_id,
                         period=normalized_period,
+                        reporting_currency=reporting_currency,
+                        company_currency=getattr(company, "currency_code", None),
+                        company_site=company_site,
                         page=page,
                         page_size=page_size,
                     )
@@ -617,6 +627,7 @@ class GlobalIntelligenceService:
                         markers.extend(ds_result["markers"])
                         for layer in {item["layer"] for item in ds_result["markers"]}:
                             unavailable.pop(layer, None)
+                    arcs = ds_result.get("arcs", [])
                     selected_dataset_meta = ds_result["selected_dataset"]
                     summary_kpis = ds_result["summary_kpis"]
                     operations_page = ds_result["operations"]
@@ -720,10 +731,16 @@ class GlobalIntelligenceService:
         dataset_id: UUID,
         *,
         period: str = "all",
+        reporting_currency: str | None = None,
+        company_currency: str | None = None,
+        company_site: dict[str, Any] | None = None,
         page: int = 1,
         page_size: int = 20,
     ) -> dict[str, Any]:
         """Analyze EXCLUSIVELY one dataset over 100% of its rows (no 200-cluster cap, no HQ fallback)."""
+        from backend.app.services.dataset_currency import get_dataset_declared_currency, normalize_currency_code
+        from backend.app.services.fx_rates import convert_amount
+
         ds = self._session.scalar(
             select(Dataset).where(
                 Dataset.id == dataset_id,
@@ -734,15 +751,18 @@ class GlobalIntelligenceService:
         if ds is None:
             return {
                 "markers": [],
+                "arcs": [],
                 "selected_dataset": None,
                 "summary_kpis": [],
                 "operations": {"items": [], "total": 0, "page": page, "page_size": page_size, "has_more": False},
             }
 
+        declared_currency = get_dataset_declared_currency(self._session, ds.id)
+
         # Release open read transaction BEFORE parsing large cleaned CSV/Excel files on disk
         # so PostgreSQL idle_in_transaction_session_timeout never kills concurrent Globe 3D calls.
         if ds.mapping is not None and not ds.mapping.approved:
-            return {"markers": [], "selected_dataset": None, "summary_kpis": [], "operations": {"items": [], "total": 0, "page": page, "page_size": page_size, "has_more": False}}
+            return {"markers": [], "arcs": [], "selected_dataset": None, "summary_kpis": [], "operations": {"items": [], "total": 0, "page": page, "page_size": page_size, "has_more": False}}
         accepted_mapping = dict(ds.mapping.mapping_json.get("accepted") or {}) if ds.mapping is not None else None
         ds_id_val = ds.id
         ds_name_val = ds.name
@@ -834,6 +854,8 @@ class GlobalIntelligenceService:
         distinct_cities: set[tuple[str, str, str]] = set()
         source_localities: set[tuple[str, str, str]] = set()
         total_revenue = 0.0
+        revenue_by_currency: dict[str, float] = {}
+        unknown_currency_revenue = 0.0
         currency_values: set[str | None] = set()
         valid_coords_count = 0
         min_dt: datetime | None = None
@@ -877,10 +899,15 @@ class GlobalIntelligenceService:
 
             row_amount = _safe_float(row.get(amount_key)) if amount_key else None
             raw_currency = str(row.get(currency_key) or "").strip().upper() if currency_key else ""
-            row_currency = raw_currency if raw_currency in _ISO_CURRENCY_CODES else None
+            explicit_currency = raw_currency if raw_currency in _ISO_CURRENCY_CODES and raw_currency != "XXX" else None
+            row_currency = explicit_currency or declared_currency
             if row_amount is not None:
                 total_revenue += row_amount
                 currency_values.add(row_currency)
+                if row_currency:
+                    revenue_by_currency[row_currency] = revenue_by_currency.get(row_currency, 0.0) + row_amount
+                else:
+                    unknown_currency_revenue += row_amount
 
             ref_val = str(row.get(ref_key) or "").strip() if ref_key else ""
             if ref_val:
@@ -999,9 +1026,83 @@ class GlobalIntelligenceService:
             if (min_dt and max_dt)
             else "À confirmer"
         )
-        # Never aggregate disparate currencies, nor silently convert unknown currency.
-        rounded_revenue = round(total_revenue, 2) if len(currency_values) == 1 else None
-        revenue_currency = next(iter(currency_values)) if len(currency_values) == 1 else None
+        # Authoritative currency resolution: NEVER sum disparate currencies raw, NEVER invent a currency.
+        known_currencies = sorted(revenue_by_currency.keys())
+        rounded_by_currency = {k: round(v, 2) for k, v in sorted(revenue_by_currency.items())}
+        fx_rates_used: list[dict[str, Any]] = []
+        currency_needs_selection = False
+        active_reporting_currency: str | None = None
+
+        if len(known_currencies) == 1 and unknown_currency_revenue == 0.0:
+            revenue_currency: str | None = known_currencies[0]
+            rounded_revenue: float | None = rounded_by_currency[known_currencies[0]]
+            active_reporting_currency = revenue_currency
+        elif len(known_currencies) > 1:
+            # Option A: never silently sum or convert disparate currencies on default snapshots.
+            # Convert via timestamped ECB/Frankfurter FX ONLY when user explicitly supplies reporting_currency.
+            req_cur = normalize_currency_code(reporting_currency)
+            if req_cur is None:
+                revenue_currency = None
+                rounded_revenue = None
+                active_reporting_currency = None
+            else:
+                active_reporting_currency = req_cur
+                converted_sum = 0.0
+                all_converted = (unknown_currency_revenue == 0.0)
+                for src_cur, src_total in rounded_by_currency.items():
+                    if src_cur == req_cur:
+                        converted_sum += src_total
+                        continue
+                    quote = convert_amount(src_total, src_cur, req_cur)
+                    if quote.get("unavailable"):
+                        all_converted = False
+                        break
+                    converted_sum += float(quote["amount"])
+                    fx_rates_used.append({
+                        "from": src_cur,
+                        "to": req_cur,
+                        "rate": quote.get("rate"),
+                        "rate_date": quote.get("rate_date"),
+                        "source": quote.get("source"),
+                        "original_amount": src_total,
+                    })
+                revenue_currency = req_cur if all_converted else None
+                rounded_revenue = round(converted_sum, 2) if all_converted else None
+        elif unknown_currency_revenue > 0.0 or total_revenue > 0.0:
+            # Numeric amounts exist without any explicit or user-confirmed currency.
+            revenue_currency = None
+            rounded_revenue = round(total_revenue, 2)
+            currency_needs_selection = True
+        else:
+            revenue_currency = declared_currency
+            rounded_revenue = None
+
+        # Build real origin->destination route arcs strictly from authorized coordinates (never fabricated).
+        arcs: list[dict[str, Any]] = []
+        if len(markers) >= 2:
+            hq_lat = company_site.get("latitude") if isinstance(company_site, dict) else None
+            hq_lng = company_site.get("longitude") if isinstance(company_site, dict) else None
+            hub = (
+                {"lat": float(hq_lat), "lng": float(hq_lng), "name": str((company_site or {}).get("city") or "HQ")}
+                if hq_lat is not None and hq_lng is not None
+                else {"lat": float(markers[0]["latitude"]), "lng": float(markers[0]["longitude"]), "name": str(markers[0].get("city") or markers[0].get("name") or "")}
+            )
+            for dest in markers[:16]:
+                dlat = float(dest["latitude"])
+                dlng = float(dest["longitude"])
+                if abs(dlat - hub["lat"]) < 0.15 and abs(dlng - hub["lng"]) < 0.15:
+                    continue
+                arcs.append({
+                    "id": f"arc:{ds.id}:{dest['id']}",
+                    "fromLat": hub["lat"],
+                    "fromLng": hub["lng"],
+                    "toLat": dlat,
+                    "toLng": dlng,
+                    "kind": "delivery" if dataset_kind == "delivery" else "relation",
+                    "label": f"{hub['name']} → {dest.get('city') or dest.get('name') or ''}".strip(" →"),
+                    "color": "#a855f7" if dataset_kind == "delivery" else "#22d3ee",
+                })
+
         if dataset_kind == "delivery":
             summary_kpis = [
                 {"key": "rows_imported", "label": "Lignes importées", "value": total_rows_in_period, "kind": "count"},
@@ -1026,6 +1127,7 @@ class GlobalIntelligenceService:
 
         return {
             "markers": markers,
+            "arcs": arcs,
             "selected_dataset": {
                 "id": str(ds.id),
                 "name": ds.name,
@@ -1038,7 +1140,13 @@ class GlobalIntelligenceService:
                 "total_revenue": rounded_revenue,
                 "currency": revenue_currency,
                 "currency_confirmed": revenue_currency is not None,
-                "mixed_currencies": len(currency_values) > 1,
+                "currency_needs_selection": currency_needs_selection,
+                "declared_currency": declared_currency,
+                "reporting_currency": active_reporting_currency,
+                "available_currencies": known_currencies,
+                "revenue_by_currency": rounded_by_currency,
+                "fx_rates_used": fx_rates_used,
+                "mixed_currencies": len(known_currencies) > 1,
                 "period_start": min_dt.isoformat() if min_dt else None,
                 "period_end": max_dt.isoformat() if max_dt else None,
                 "dataset_kind": dataset_kind,

@@ -751,7 +751,6 @@ export function RetailIntelligenceView({
               <div className="rounded-lg border border-slate-200/80 dark:border-white/[0.08] p-4">
                 <div className="text-xs font-medium text-slate-500">{historicalFile ? (locale.startsWith("fr") ? "Ventes — période du fichier" : "Sales — file period") : (locale.startsWith("fr") ? "Ventes brutes" : "Gross sales")}</div>
                 <div className="mt-1 text-xl font-bold">{salesSummary?.summary ? formatSourceMoney(salesSummary.summary.revenue) : "—"}</div>
-                {historicalFile && <p className="text-xs text-slate-500">{locale.startsWith("fr") ? "Devise non confirmée" : "Currency unconfirmed"}</p>}
               </div>
               <div className="rounded-lg border border-slate-200/80 dark:border-white/[0.08] p-4">
                 <div className="text-xs font-medium text-slate-500">{locale.startsWith("fr") ? "Remboursements" : "Refunds"}</div>

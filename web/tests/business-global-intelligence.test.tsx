@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BusinessGlobalIntelligence } from "@/components/global-intelligence/business-global-intelligence";
 
@@ -123,7 +123,7 @@ describe("Unified Cosmic Global Intelligence (Maquettes A/B/C)", () => {
     expect(screen.getAllByText("Asia/Shanghai").length).toBeGreaterThan(0);
 
     // Click marker -> transitions IN-PLACE to UrbanSatelliteView with Back to world
-    fireEvent.click(screen.getByRole("button", { name: "Jilin" }));
+    fireEvent.click(within(screen.getByTestId("test-earth-globe")).getByRole("button", { name: "Jilin" }));
     expect(await screen.findByTestId("urban-satellite-view")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Retour au monde/i }));
     expect(await screen.findByTestId("test-earth-globe")).toBeInTheDocument();

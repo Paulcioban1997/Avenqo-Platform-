@@ -415,6 +415,7 @@ def get_dataset_quota(
 async def upload_csv(
     module_code: str = Form(),
     file: UploadFile = File(),
+    currency: str | None = Form(default=None),
     tenant: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
     service: DatasetImportService = Depends(get_dataset_import_service),
@@ -445,6 +446,15 @@ async def upload_csv(
         raise
 
     try:
+        from backend.app.services.dataset_currency import normalize_currency_code, set_dataset_declared_currency
+
+        if normalize_currency_code(currency):
+            set_dataset_declared_currency(db, tenant, dataset.id, currency or "", actor_user_id=tenant.user_id)
+    except Exception:
+        db.rollback()
+        logger.debug("Optional upload currency skipped for dataset %s", dataset.id, exc_info=True)
+
+    try:
         from backend.app.services.accounting_dynamic_engine import AccountingDynamicEngine
 
         AccountingDynamicEngine(db).generate_journal_proposals_for_dataset(
@@ -472,6 +482,7 @@ async def upload_csv(
 async def upload_company_dataset(
     module_code: str = Form(default="retail"),
     file: UploadFile = File(),
+    currency: str | None = Form(default=None),
     tenant: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
     service: CompanyDatasetIngestionService = Depends(get_company_dataset_ingestion_service),
@@ -515,6 +526,15 @@ async def upload_company_dataset(
             tenant.company_id, file.filename,
         )
         raise
+
+    try:
+        from backend.app.services.dataset_currency import normalize_currency_code, set_dataset_declared_currency
+
+        if normalize_currency_code(currency):
+            set_dataset_declared_currency(db, tenant, dataset.id, currency or "", actor_user_id=tenant.user_id)
+    except Exception:
+        db.rollback()
+        logger.debug("Optional upload currency skipped for dataset %s", dataset.id, exc_info=True)
 
     try:
         from backend.app.services.accounting_dynamic_engine import AccountingDynamicEngine
@@ -646,6 +666,32 @@ def submit_company_dataset_mapping(
         mapping=accepted,
         approved=approved,
     )
+
+
+@router.patch("/{dataset_id}/currency")
+def update_dataset_currency(
+    dataset_id: UUID,
+    payload: dict[str, str],
+    identity: CurrentIdentity = Depends(require_dataset_manage),
+    tenant: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    """Confirm or update the authoritative ISO-4217 currency for a dataset (one-time setup)."""
+    from backend.app.services.dataset_currency import set_dataset_declared_currency
+
+    raw_currency = (payload.get("currency") or payload.get("currency_code") or "").strip()
+    try:
+        return set_dataset_declared_currency(
+            db,
+            tenant,
+            dataset_id,
+            raw_currency,
+            actor_user_id=identity.user.id,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dataset introuvable.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.post("/reconcile", response_model=DatasetReconciliationResponse)
