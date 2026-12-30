@@ -77,6 +77,7 @@ interface EarthGlobeProps {
   emptyMessage: string;
   fallbackMessage?: string;
   onSelect?: (marker: EarthMarker) => void;
+  onDeepZoom?: (target: { latitude: number; longitude: number; marker: EarthMarker | null }) => void;
   className?: string;
 }
 
@@ -180,8 +181,15 @@ export function EarthGlobe({
   emptyMessage,
   fallbackMessage = "3D rendering is unavailable on this device.",
   onSelect,
+  onDeepZoom,
   className = "",
 }: EarthGlobeProps) {
+  const onDeepZoomRef = useRef(onDeepZoom);
+  const selectedMarkerForZoomRef = useRef<EarthMarker | null>(null);
+  const deepZoomFiredRef = useRef(false);
+  useEffect(() => {
+    onDeepZoomRef.current = onDeepZoom;
+  }, [onDeepZoom]);
   const hostRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const globeRef = useRef<THREE.Group | null>(null);
@@ -470,10 +478,19 @@ export function EarthGlobe({
       event.preventDefault();
       zoomFactorRef.current = THREE.MathUtils.clamp(
         zoomFactorRef.current + event.deltaY * 0.0008,
-        0.72,
+        0.62,
         1.65,
       );
       camera.position.z = fittedDistanceRef.current * zoomFactorRef.current;
+      if (zoomFactorRef.current <= 0.69 && event.deltaY < 0 && onDeepZoomRef.current && !deepZoomFiredRef.current) {
+        const m = selectedMarkerForZoomRef.current;
+        if (m) {
+          deepZoomFiredRef.current = true;
+          onDeepZoomRef.current({ latitude: m.latitude, longitude: m.longitude, marker: m });
+        }
+      } else if (zoomFactorRef.current > 0.78) {
+        deepZoomFiredRef.current = false;
+      }
     };
 
     const handleContextLost = (e: Event) => {
@@ -713,9 +730,21 @@ export function EarthGlobe({
     targetRotationRef.current = { x: THREE.MathUtils.degToRad(-12), y: 0 };
   };
 
+  useEffect(() => {
+    selectedMarkerForZoomRef.current = focusTarget && markers.length > 0
+      ? markers.reduce<EarthMarker | null>((best, cur) => {
+          if (!Number.isFinite(cur.latitude) || !Number.isFinite(cur.longitude)) return best;
+          const dCur = Math.hypot(cur.latitude - focusTarget.latitude, cur.longitude - focusTarget.longitude);
+          if (!best) return cur;
+          const dBest = Math.hypot(best.latitude - focusTarget.latitude, best.longitude - focusTarget.longitude);
+          return dCur < dBest ? cur : best;
+        }, null)
+      : markers[0] ?? null;
+  }, [focusTarget, markers]);
+
   return (
     <div
-      className={`relative h-[clamp(360px,46vw,540px)] min-h-0 overflow-hidden rounded-3xl border border-cyan-400/25 bg-[radial-gradient(circle_at_50%_50%,#0c264f_0%,#051226_48%,#020611_100%)] shadow-2xl shadow-cyan-950/30 ${className}`}
+      className={`relative h-[clamp(440px,62vh,680px)] min-h-0 overflow-hidden rounded-3xl border border-cyan-400/25 bg-[radial-gradient(circle_at_50%_50%,#0c264f_0%,#051226_48%,#020611_100%)] shadow-2xl shadow-cyan-950/30 ${className}`}
       aria-label={ariaLabel}
     >
       <div ref={hostRef} className="absolute inset-0 cursor-grab active:cursor-grabbing" hidden={webglFailed} />

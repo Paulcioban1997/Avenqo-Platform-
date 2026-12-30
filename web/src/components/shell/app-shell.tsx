@@ -337,9 +337,13 @@ function AppShellContent({ children }: AppShellProps) {
     () => {
       if (!assistantPrefKey) return false;
       try {
-        return window.localStorage.getItem(assistantPrefKey) === "closed";
+        const stored = window.localStorage.getItem(assistantPrefKey);
+        if (stored === "closed") return true;
+        if (stored === "open") return false;
+        // On Global Intelligence, keep the AI dock retracted by default so the 3D Globe commands the viewport.
+        return pathname === "/dashboard" && activeMode === "global";
       } catch {
-        return false;
+        return pathname === "/dashboard" && activeMode === "global";
       }
     },
     () => false,

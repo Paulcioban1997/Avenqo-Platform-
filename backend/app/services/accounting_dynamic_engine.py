@@ -1273,13 +1273,35 @@ class AccountingDynamicEngine:
         from backend.app.core.cache import tenant_cache
         shared_key = repr(cache_key)
         def _compute_analyses():
-            return UniversalDataIntelligenceEngine(self._db).analyze_scope(
+            from dataclasses import replace
+            from backend.app.services.dataset_currency import get_dataset_declared_currency
+
+            raw_analyses = UniversalDataIntelligenceEngine(self._db).analyze_scope(
                 tenant,
                 scope=dataset_ids,
                 company_currency=company_currency,
                 period_start=period_start,
                 period_end=period_end,
             )
+            applied: list[DetectedFinancialDatasetAnalysis] = []
+            for item in raw_analyses:
+                declared = None
+                try:
+                    declared = get_dataset_declared_currency(self._db, UUID(str(item.dataset_id)))
+                except Exception:
+                    declared = None
+                if declared and not item.currency_confirmed:
+                    applied.append(
+                        replace(
+                            item,
+                            currency=declared,
+                            currency_confirmed=True,
+                            currency_provenance="user_confirmed_import",
+                        )
+                    )
+                else:
+                    applied.append(item)
+            return applied
 
         result = tenant_cache.get_or_compute(
             "acct_analyses",

@@ -166,18 +166,20 @@ function Workspace({ accounting, companyId, firstName, hasSources, ignoreLocatio
   const greetingText = getAppTranslations(locale).dashboard[greetingKey(new Date())];
   const slotsReady = mode === "history" && !accounting ? { subtitle: subtitleSlot, controls: controlsSlot } : undefined;
 
-  return <section aria-label={modesLabel} data-company-id={companyId} className="w-full min-w-0 space-y-3.5 text-(--pw-text)">
-    <div data-testid="data-mode-bar" className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5">
-      {!accounting && <div className="min-w-0 basis-80 max-w-md shrink">
+  const isCompactGlobal = !accounting && mode === "global";
+
+  return <section aria-label={modesLabel} data-company-id={companyId} className="w-full min-w-0 space-y-2.5 text-(--pw-text)">
+    <div data-testid="data-mode-bar" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      {!accounting && !isCompactGlobal && <div className="min-w-0 basis-80 max-w-md shrink">
         <h1 className="text-xl font-extrabold tracking-tight text-(--pw-text) sm:text-2xl">{premium.greeting(firstName, greetingText)}</h1>
         <p className="mt-0.5 text-xs text-(--pw-muted)">{premium.greetingSub}</p>
       </div>}
-      <div className="flex min-w-0 flex-1 basis-[28rem] flex-wrap items-center justify-end gap-2">
+      <div className={`flex min-w-0 flex-1 flex-wrap items-center gap-2 ${isCompactGlobal ? "justify-between" : "basis-[28rem] justify-end"}`}>
         {modeTabs}
         <div ref={setControlsSlot} className="min-w-0 max-w-full empty:hidden" />
       </div>
     </div>
-    {!accounting && <div className="pw-source-line flex min-w-0 flex-wrap items-center gap-x-4 gap-y-0.5 empty:hidden">
+    {!accounting && !isCompactGlobal && <div className="pw-source-line flex min-w-0 flex-wrap items-center gap-x-4 gap-y-0.5 empty:hidden">
       <p ref={setSubtitleSlot} className="text-[12px] text-(--pw-muted) empty:hidden" />
       <p className="text-[11px] font-medium text-(--pw-muted)">
         {t("Portée : Données globales · Temporalité : Temps réel & Historique", "Scope: Global data · Temporality: Real-time & Historical")}
