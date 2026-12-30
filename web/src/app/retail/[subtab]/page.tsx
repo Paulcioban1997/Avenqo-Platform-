@@ -12,7 +12,7 @@ const SUBTAB_TO_EI_TAB: Record<string, string> = {
 };
 
 interface RetailSubTabPageProps {
-  params: Promise<{ subtab: string }> | { subtab: string };
+  params: Promise<{ subtab: string }>;
 }
 
 export default async function RetailSubTabPage({ params }: RetailSubTabPageProps) {

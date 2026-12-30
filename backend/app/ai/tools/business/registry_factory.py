@@ -58,6 +58,7 @@ from backend.app.ai.tools.business.platform_tools import (
     GetAICreditsBalanceTool,
     GetCommerceConnectionsStatusTool,
 )
+from backend.app.ai.tools.business.pos_restaurant_tools import GetRestaurantPosSummaryTool
 from backend.app.ai.tools.business.crm_tools import (
     CancelAppointmentTool,
     CheckAvailabilityTool,
@@ -214,6 +215,7 @@ def build_business_tool_registry(
     registry.register(SearchProductsTool(session))
     registry.register(GetProductMarginsTool(session))
     registry.register(GetInventoryFreshnessTool(session))
+    registry.register(GetRestaurantPosSummaryTool(session))
     return registry
 
 
