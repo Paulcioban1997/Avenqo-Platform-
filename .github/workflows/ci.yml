@@ -108,6 +108,8 @@ jobs:
           tests/backend/test_cron_triggers.py
           tests/backend/test_connector_ai_cron_readiness.py
           tests/backend/test_platform_health_cron.py
+          tests/backend/test_health.py::test_api_robots_txt_disallows_crawling
+          tests/backend/test_health.py::test_unknown_sensitive_paths_still_return_404
           tests/backend/test_scheduler_http.py
           tests/backend/test_voice_tts_and_dynamic_retail_sync.py
           -vv --durations=15 --timeout=120 --timeout-method=thread
