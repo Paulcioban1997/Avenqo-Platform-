@@ -20,8 +20,6 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import insert, text as sa_text, update
-from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -122,14 +120,9 @@ def _insert_notification_row(
         "email_delivery_attempts": 0,
         "safe_metadata": safe_metadata,
     }
-    dialect = getattr(getattr(session.get_bind(), "dialect", None), "name", "")
-    if dialect == "postgresql":
-        # Check existence via conflict-free insert with rowcount (works with INSERT-only RLS).
-        res = session.execute(pg_insert(PlatformNotification).values(**values).on_conflict_do_nothing())
-        return int(getattr(res, "rowcount", 0) or 0) == 1
-    if dialect == "sqlite":
-        res = session.execute(sqlite_insert(PlatformNotification).values(**values).on_conflict_do_nothing())
-        return int(getattr(res, "rowcount", 0) or 0) == 1
+    # Use a SAVEPOINT + plain INSERT (no ON CONFLICT / no RETURNING) so deduplication
+    # works identically on PostgreSQL INSERT-only RLS (where pg_insert(...).on_conflict_do_nothing()
+    # returns rowcount == -1 under SQLAlchemy 2.0 + psycopg3) and on SQLite.
     try:
         with session.begin_nested():
             session.execute(insert(PlatformNotification).values(**values))

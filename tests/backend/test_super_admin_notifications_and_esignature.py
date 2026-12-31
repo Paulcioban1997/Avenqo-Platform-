@@ -284,3 +284,54 @@ def test_contract_admin_emails_include_progress_and_4of4_summary() -> None:
     assert "4/4" in s4 and "4/4" in h4
     assert "pmc-solutions-signature.png" in h4
     assert "avenqo-email-logo.png" in h4
+
+
+def test_insert_notification_row_savepoint_ignores_rowcount_and_preserves_tx(db_session, monkeypatch) -> None:
+    """Regression guard: PostgreSQL psycopg3 + INSERT-only RLS returns rowcount == -1."""
+    from backend.app.services.admin_notification_service import _insert_notification_row
+
+    orig_execute = db_session.execute
+
+    class _RowcountNegOneProxy:
+        def __init__(self, inner) -> None:
+            self._inner = inner
+            self.rowcount = -1
+
+        def __getattr__(self, name: str):
+            return getattr(self._inner, name)
+
+    def _exec_neg_one(stmt, *args, **kwargs):
+        return _RowcountNegOneProxy(orig_execute(stmt, *args, **kwargs))
+
+    monkeypatch.setattr(db_session, "execute", _exec_neg_one)
+
+    key = f"savepoint:test:{uuid4().hex}"
+    assert _insert_notification_row(
+        db_session,
+        event_key=key,
+        event_type="contact_inquiry_received",
+        company_id=None,
+        category="support",
+        priority="action_required",
+        environment_mode="test",
+        safe_metadata={"reference": "CNT-TEST"},
+    ) is True
+
+    # Duplicate event_key MUST return False without poisoning the outer transaction
+    assert _insert_notification_row(
+        db_session,
+        event_key=key,
+        event_type="contact_inquiry_received",
+        company_id=None,
+        category="support",
+        priority="action_required",
+        environment_mode="test",
+        safe_metadata={"reference": "CNT-TEST"},
+    ) is False
+
+    # Outer transaction remains healthy and can commit + query normally
+    db_session.commit()
+    rows = db_session.scalars(
+        select(PlatformNotification).where(PlatformNotification.event_key == key)
+    ).all()
+    assert len(rows) == 1
