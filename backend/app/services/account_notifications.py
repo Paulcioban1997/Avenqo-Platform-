@@ -86,8 +86,23 @@ class EmailAttachment:
 class AccountNotifier(Protocol):
     email_delivery_configured: bool
 
-    def send_email_verification(self, email: str, token: str) -> None: ...
-    def send_password_reset(self, email: str, token: str) -> None: ...
+    def send_email_verification(
+        self,
+        email: str,
+        token: str,
+        *,
+        locale: str = "fr",
+        first_name: str = "",
+        company_name: str = "",
+    ) -> None: ...
+    def send_password_reset(
+        self,
+        email: str,
+        token: str,
+        *,
+        locale: str = "fr",
+        first_name: str = "",
+    ) -> None: ...
 
     def send_new_company(self, company: Any, user: Any, request: Any) -> None: ...
     def send_invoice_paid(self, recipient: str, company: Any, invoice: Any) -> None: ...
@@ -118,10 +133,25 @@ class LoggingAccountNotifier:
     email_delivery_configured = False
     delivers_to_mailbox = False
 
-    def send_email_verification(self, email: str, token: str) -> None:
+    def send_email_verification(
+        self,
+        email: str,
+        token: str,
+        *,
+        locale: str = "fr",
+        first_name: str = "",
+        company_name: str = "",
+    ) -> None:
         logger.info("Email de vérification demandé")
 
-    def send_password_reset(self, email: str, token: str) -> None:
+    def send_password_reset(
+        self,
+        email: str,
+        token: str,
+        *,
+        locale: str = "fr",
+        first_name: str = "",
+    ) -> None:
         logger.info("Réinitialisation de mot de passe demandée")
 
     def send_new_company(self, company: Any, user: Any, request: Any) -> None:
@@ -607,10 +637,25 @@ class SandboxCaptureAccountNotifier:
         self._captured: list[CapturedEmail] = []
         self._lock = threading.Lock()
 
-    def send_email_verification(self, email: str, token: str) -> None:
+    def send_email_verification(
+        self,
+        email: str,
+        token: str,
+        *,
+        locale: str = "fr",
+        first_name: str = "",
+        company_name: str = "",
+    ) -> None:
         self._record(email, "Vérifiez votre adresse email Avenqo", f"Token: {token}", f"<p>Token: {token}</p>")
 
-    def send_password_reset(self, email: str, token: str) -> None:
+    def send_password_reset(
+        self,
+        email: str,
+        token: str,
+        *,
+        locale: str = "fr",
+        first_name: str = "",
+    ) -> None:
         self._record(email, "Réinitialisez votre mot de passe Avenqo", f"Token: {token}", f"<p>Token: {token}</p>")
 
     def send_new_company(self, company: Any, user: Any, request: Any) -> None:
