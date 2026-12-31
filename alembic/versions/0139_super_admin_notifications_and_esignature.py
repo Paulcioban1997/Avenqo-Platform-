@@ -379,13 +379,11 @@ def upgrade() -> None:
     op.execute(sa.text(_MARK_READ_FN))
     op.execute(sa.text(_RECORD_DELIVERY_FN))
     op.execute(sa.text(_UPDATE_BY_PROVIDER_FN))
-    op.execute(sa.text(_LIST_CONTRACTS_FN))
     op.execute(sa.text(_GET_CONTRACT_PDF_FN))
 
     op.execute(sa.text("REVOKE ALL ON FUNCTION public.avenqo_platform_mark_notifications_read(uuid, uuid) FROM PUBLIC"))
     op.execute(sa.text("REVOKE ALL ON FUNCTION public.avenqo_platform_record_email_delivery(text, text, text, integer, text) FROM PUBLIC"))
     op.execute(sa.text("REVOKE ALL ON FUNCTION public.avenqo_platform_update_delivery_by_provider_id(text, text, text) FROM PUBLIC"))
-    op.execute(sa.text("REVOKE ALL ON FUNCTION public.avenqo_platform_list_company_contracts(uuid) FROM PUBLIC"))
     op.execute(sa.text("REVOKE ALL ON FUNCTION public.avenqo_platform_get_company_contract_pdf(uuid, text) FROM PUBLIC"))
 
     if _role_exists(bind, APP_ROLE):
@@ -396,7 +394,6 @@ def upgrade() -> None:
         op.execute(sa.text(f"GRANT EXECUTE ON FUNCTION public.avenqo_platform_mark_notifications_read(uuid, uuid) TO {PLATFORM_ROLE}"))
         op.execute(sa.text(f"GRANT EXECUTE ON FUNCTION public.avenqo_platform_record_email_delivery(text, text, text, integer, text) TO {PLATFORM_ROLE}"))
         op.execute(sa.text(f"GRANT EXECUTE ON FUNCTION public.avenqo_platform_update_delivery_by_provider_id(text, text, text) TO {PLATFORM_ROLE}"))
-        op.execute(sa.text(f"GRANT EXECUTE ON FUNCTION public.avenqo_platform_list_company_contracts(uuid) TO {PLATFORM_ROLE}"))
         op.execute(sa.text(f"GRANT EXECUTE ON FUNCTION public.avenqo_platform_get_company_contract_pdf(uuid, text) TO {PLATFORM_ROLE}"))
 
     reader_ready = bind.execute(
@@ -410,6 +407,29 @@ def upgrade() -> None:
             )
         """)
     ).scalar()
+
+    # Existing avenqo_platform_list_company_contracts(uuid) may already be owned by
+    # avenqo_platform_reader (created by 0138). Replace it under that role when needed.
+    list_fn_owner = bind.execute(
+        sa.text("""
+            SELECT pg_get_userbyid(p.proowner)
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'public'
+              AND p.proname = 'avenqo_platform_list_company_contracts'
+              AND pg_get_function_identity_arguments(p.oid) = 'p_company_id uuid'
+        """)
+    ).scalar()
+    if list_fn_owner == READER_ROLE and reader_ready:
+        op.execute(sa.text(f"SET LOCAL ROLE {READER_ROLE}"))
+        op.execute(sa.text(_LIST_CONTRACTS_FN))
+        op.execute(sa.text("RESET ROLE"))
+    else:
+        op.execute(sa.text(_LIST_CONTRACTS_FN))
+        op.execute(sa.text("REVOKE ALL ON FUNCTION public.avenqo_platform_list_company_contracts(uuid) FROM PUBLIC"))
+        if _role_exists(bind, PLATFORM_ROLE):
+            op.execute(sa.text(f"GRANT EXECUTE ON FUNCTION public.avenqo_platform_list_company_contracts(uuid) TO {PLATFORM_ROLE}"))
+
     if reader_ready:
         for stmt in (
             f"GRANT SELECT, UPDATE (read_at, read_by_user_id, email_delivery_status, email_provider_message_id, email_delivery_attempts, email_last_error, email_sent_at) ON public.platform_notifications TO {READER_ROLE}",
@@ -426,8 +446,9 @@ def upgrade() -> None:
         op.execute(sa.text(f"ALTER FUNCTION public.avenqo_platform_mark_notifications_read(uuid, uuid) OWNER TO {READER_ROLE}"))
         op.execute(sa.text(f"ALTER FUNCTION public.avenqo_platform_record_email_delivery(text, text, text, integer, text) OWNER TO {READER_ROLE}"))
         op.execute(sa.text(f"ALTER FUNCTION public.avenqo_platform_update_delivery_by_provider_id(text, text, text) OWNER TO {READER_ROLE}"))
-        op.execute(sa.text(f"ALTER FUNCTION public.avenqo_platform_list_company_contracts(uuid) OWNER TO {READER_ROLE}"))
         op.execute(sa.text(f"ALTER FUNCTION public.avenqo_platform_get_company_contract_pdf(uuid, text) OWNER TO {READER_ROLE}"))
+        if list_fn_owner != READER_ROLE:
+            op.execute(sa.text(f"ALTER FUNCTION public.avenqo_platform_list_company_contracts(uuid) OWNER TO {READER_ROLE}"))
 
 
 def downgrade() -> None:
