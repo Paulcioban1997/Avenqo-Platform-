@@ -175,14 +175,14 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
     expect(screen.queryByRole("button", { name: /Mode Comptable/i })).not.toBeInTheDocument();
     expect(screen.getAllByRole("tab")).toHaveLength(4);
     expect(screen.getByRole("tab", { name: /Résumé/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Ventes & reçus/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Ventes & Factures/i })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Temps réel/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Transactions & Reçus/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Écritures à valider/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Grand Livre & Export/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Écritures & Exports/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Trésorerie & Audit/i })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Audit/i })).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /^Fiscalité$/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Trésorerie & Impôts$/i })).toBeInTheDocument();
 
     // Never claims "Tout est à jour" when 1 item is still pending!
     expect(screen.queryByText("Tout est à jour")).not.toBeInTheDocument();
@@ -436,7 +436,7 @@ describe("AccountingView simplified 4-KPI / 4-tab command center & exports", () 
 
     // 2. Switch to Grand Livre & Export tab directly (role-adapted automatically, no mode toggle button)
     expect(screen.queryByRole("button", { name: /Mode Comptable/i })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: /Grand Livre & Export/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /Écritures & Exports/i }));
     const issuerMatches = await screen.findAllByText(/CIM TRANS Inc\./);
     expect(issuerMatches.length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/JAF 2000/).length).toBeGreaterThanOrEqual(2);

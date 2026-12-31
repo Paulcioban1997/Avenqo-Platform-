@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from pydantic import BaseModel, Field
 from fastapi.responses import RedirectResponse as HTTPRedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -1341,7 +1342,7 @@ def confirm_trial_activation(
     try:
         from backend.app.dependencies.auth import get_account_notifier
         comp = db.get(Company, identity.user.company_id)
-        notifier = get_account_notifier(settings)
+        notifier = get_account_notifier()
         deliver_trial_lifecycle_email(
             notifier=notifier,
             settings=settings,
@@ -1419,7 +1420,7 @@ def decline_trial_continuation(
     try:
         from backend.app.dependencies.auth import get_account_notifier
         comp = db.get(Company, identity.user.company_id)
-        notifier = get_account_notifier(settings)
+        notifier = get_account_notifier()
         deliver_trial_lifecycle_email(
             notifier=notifier,
             settings=settings,

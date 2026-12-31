@@ -91,7 +91,7 @@ export function TrustCenterContent() {
     },
     {
       title: "6. Sous-traitants, fournisseurs IA et transferts internationaux",
-      body: "Hébergement applicatif et base : Railway / Render (Amérique du Nord). Paiements : Stripe (PCI-DSS niveau 1). Courriels : Resend (TLS/DKIM/DMARC). Fournisseurs IA autorisés (API entreprise, zéro entraînement par défaut selon conditions API — à vérifier contractuellement et documenter par EFVP) : OpenAI, Anthropic, Google Gemini et xAI. Aucune certification SOC 2 ni ISO 27001 n'est revendiquée à ce jour.",
+      body: "Hébergement applicatif et base : Railway / Render (Amérique du Nord). Paiements : Stripe (PCI-DSS niveau 1). Courriels : Resend (TLS/DKIM/DMARC). Fournisseurs IA autorisés (API entreprise, zéro entraînement par défaut selon conditions API — à vérifier contractuellement et documenter par EFVP) : OpenAI, Anthropic, Google Gemini et xAI. Aucune certification externe d'audit de sécurité non obtenue n'est revendiquée à ce jour.",
       href: "/security",
     },
     {

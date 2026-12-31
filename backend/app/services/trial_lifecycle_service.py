@@ -248,7 +248,7 @@ class TrialLifecycleService:
                 )
                 if owner is not None and owner.email:
                     settings = get_settings()
-                    notifier = get_account_notifier(settings)
+                    notifier = get_account_notifier()
                     interval = notifications.get("card_first_interval", "month")
                     p_obj = plan_for_account(account.plan_code, str(getattr(account, "price_schedule", "current") or "current"))
                     amt = p_obj.annual_price_cad if interval == "year" else contractual_monthly_cad(account.plan_code, str(getattr(account, "price_schedule", "current") or "current"))
