@@ -21,12 +21,19 @@ from backend.app.services.account_notifications import (
 )
 
 
-def _assert_branded(subject: str, text_body: str, html_body: str, expected_logo_fragment: str = "avenqo-email-logo.png") -> None:
+def _assert_branded(
+    subject: str,
+    text_body: str,
+    html_body: str,
+    expected_logo_fragment: str = "avenqo-email-logo.png",
+    expected_signature_fragment: str = "pmc-solutions-signature.png",
+) -> None:
     assert subject.strip()
     assert "info@avenqo.ca" in text_body
     assert "PMC SOLUTIONS AI INC." in text_body
     assert "https://avenqo.ca" in text_body
     assert expected_logo_fragment in html_body
+    assert expected_signature_fragment in html_body
     assert "info@avenqo.ca" in html_body
     assert "PMC SOLUTIONS AI INC." in html_body
     assert "/privacy" in html_body
@@ -273,6 +280,8 @@ def test_bimi_svg_tiny_ps_exists_and_is_valid() -> None:
     assert "<script" not in content.lower()
     logo_path = root / "web" / "public" / "brand" / "avenqo-email-logo.png"
     assert logo_path.exists() and logo_path.stat().st_size > 10_000
+    sig_path = root / "web" / "public" / "brand" / "pmc-solutions-signature.png"
+    assert sig_path.exists() and sig_path.stat().st_size > 3_000
 
 
 def test_all_44_canonical_locales_and_rtl_and_no_technical_ids() -> None:
@@ -336,3 +345,41 @@ def test_all_44_canonical_locales_and_rtl_and_no_technical_ids() -> None:
     ):
         _assert_branded(*fn_out)
         assert "[SANDBOX]" not in fn_out[0] and "[SANDBOX]" not in fn_out[2]
+
+
+def test_plain_text_admin_and_transactional_emails_get_pmc_signature_html() -> None:
+    from datetime import datetime, timezone
+    from backend.app.services.account_notifications import AccountNotificationService
+
+    captured: list[tuple[str, str, str, str]] = []
+
+    class _FakeTransport:
+        def send(self, recipient, subject, text_body, html_body, attachments=None):
+            captured.append((recipient, subject, text_body, html_body))
+
+    approved = {"paul@example.test", "info@avenqo.ca", "client@example.test"}
+    settings = SimpleNamespace(
+        environment="sandbox",
+        avenqo_owner_notification_email="paul@example.test",
+        sandbox_allow_external_email=True,
+        is_sandbox_email_recipient_approved=lambda r: r.lower() in approved,
+        public_frontend_origin=lambda: "https://sandbox.avenqo.ca",
+    )
+    svc = AccountNotificationService(settings, _FakeTransport())  # type: ignore[arg-type]
+    company = SimpleNamespace(name="Transport Nord", subscription_plan="professional", created_at=datetime.now(timezone.utc), id="cid-99")
+    user = SimpleNamespace(first_name="Paul", last_name="Cioban", email="private@example.test")
+    svc.send_new_company(company, user, SimpleNamespace())
+    assert len(captured) == 2
+    for _rcpt, _subj, _txt, html in captured:
+        assert "avenqo-email-logo.png" in html
+        assert "pmc-solutions-signature.png" in html
+        assert "PMC SOLUTIONS AI INC." in html
+        assert "private@example.test" not in _txt
+
+    captured.clear()
+    svc.send_transactional("client@example.test", "Rappel important", "Bonjour,\n\nVotre dossier est prêt.")
+    assert len(captured) == 1
+    assert "avenqo-email-logo.png" in captured[0][3]
+    assert "pmc-solutions-signature.png" in captured[0][3]
+    assert "PMC SOLUTIONS AI INC." in captured[0][3]
+    assert captured[0][2] == "Bonjour,\n\nVotre dossier est prêt."

@@ -21,6 +21,7 @@ OFFICIAL_SENDER_EMAIL = "info@avenqo.ca"
 OFFICIAL_WEBSITE_URL = "https://avenqo.ca"
 LEGAL_ENTITY = "PMC SOLUTIONS AI INC."
 PRODUCTION_LOGO_URL = "https://avenqo.ca/brand/avenqo-email-logo.png"
+PRODUCTION_SIGNATURE_URL = "https://avenqo.ca/brand/pmc-solutions-signature.png"
 
 
 def _lang(locale: str | None) -> str:
@@ -36,6 +37,16 @@ def resolve_logo_url(origin: str | None = None, *, environment: str | None = Non
     if clean_origin.startswith("https://"):
         return f"{clean_origin}/brand/avenqo-email-logo.png"
     return PRODUCTION_LOGO_URL
+
+
+def resolve_signature_url(origin: str | None = None, *, environment: str | None = None) -> str:
+    env = (environment or "").strip().lower()
+    clean_origin = (origin or "").strip().rstrip("/")
+    if env in {"production", "prod"} or not clean_origin:
+        return PRODUCTION_SIGNATURE_URL
+    if clean_origin.startswith("https://"):
+        return f"{clean_origin}/brand/pmc-solutions-signature.png"
+    return PRODUCTION_SIGNATURE_URL
 
 
 def _policy_base(origin: str | None, *, environment: str | None = None) -> str:
@@ -78,6 +89,7 @@ def render_avenqo_email(
     text_align = "right" if is_rtl else "left"
     opp_align = "left" if is_rtl else "right"
     logo_url = resolve_logo_url(origin, environment=environment)
+    signature_url = resolve_signature_url(origin, environment=environment)
     policy_base = _policy_base(origin, environment=environment)
     year = _current_year()
     copyright_text = loc.copyright_tpl.replace("{year}", str(year))
@@ -245,7 +257,13 @@ def render_avenqo_email(
         f"<div style='margin-top:4px;font-size:12px;'>"
         f"<a href='mailto:{OFFICIAL_SENDER_EMAIL}' style='color:#0284c7;text-decoration:none;font-weight:600;'>{OFFICIAL_SENDER_EMAIL}</a>"
         f" · <a href='{OFFICIAL_WEBSITE_URL}' style='color:#0284c7;text-decoration:none;font-weight:600;'>{OFFICIAL_WEBSITE_URL}</a>"
-        f"</div></div>"
+        f"</div>"
+        f"<table role='presentation' cellpadding='0' cellspacing='0' align='{text_align}' style='margin:14px 0 0;'>"
+        f"<tr><td bgcolor='#050a14' style='background:#050a14;border:1px solid #1e3a5f;border-radius:10px;padding:8px 14px;'>"
+        f"<img src='{escape(signature_url, quote=True)}' alt='{LEGAL_ENTITY}' width='300' "
+        f"style='display:block;width:300px;max-width:100%;height:auto;border:0;'/>"
+        f"</td></tr></table>"
+        f"</div>"
     )
 
     footer_extra = (
