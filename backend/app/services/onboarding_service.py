@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import String, cast, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -455,7 +455,7 @@ class OnboardingService:
         # 1. Company info
         stored_company_info = draft.get("company_info", {})
         owner = self._session.scalar(
-            select(User).where(User.company_id == tenant.company_id, User.role.ilike("%owner%"))
+            select(User).where(User.company_id == tenant.company_id, cast(User.role, String).ilike("%owner%"))
         ) or self._session.scalar(select(User).where(User.company_id == tenant.company_id))
 
         company_info = {
