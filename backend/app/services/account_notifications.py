@@ -12,7 +12,6 @@ from uuid import UUID, uuid4
 
 from email.message import EmailMessage
 from email.utils import formataddr
-from html import escape
 import json
 import logging
 import smtplib
@@ -343,7 +342,18 @@ class AccountNotificationService:
         attachments: Sequence[EmailAttachment] | None = None,
     ) -> None:
         if not html_body:
-            html_body = "<p>" + escape(body).replace("\n\n", "</p><p>").replace("\n", "<br>") + "</p>"
+            from backend.app.services.email_branding import render_avenqo_email
+
+            paragraphs = [p.strip() for p in body.split("\n\n") if p.strip()] or [body]
+            _subj, _txt, html_body = render_avenqo_email(
+                subject=subject,
+                eyebrow="AVENQO",
+                heading=subject,
+                paragraphs=paragraphs,
+                locale="fr",
+                origin=self._settings.public_frontend_origin(),
+                environment=self._settings.environment,
+            )
         try:
             self._transport.send(recipient, subject, body, html_body, attachments=attachments)
         except TypeError:
