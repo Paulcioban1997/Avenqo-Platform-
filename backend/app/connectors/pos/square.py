@@ -59,14 +59,25 @@ def _money_currency(obj: Any, fallback: str = "CAD") -> str:
 class SquarePosAdapter(UniversalPOSAdapter):
     provider = "square"
 
-    def __init__(self, app_id: str | None = None, app_secret: str | None = None, api_version: str = "2025-10-16") -> None:
-        self._app_id = app_id or os.environ.get("SQUARE_APPLICATION_ID", "")
+    def __init__(
+        self,
+        app_id: str | None = None,
+        app_secret: str | None = None,
+        sandbox_access_token: str | None = None,
+        api_version: str = "2025-10-16",
+    ) -> None:
+        self._app_id = app_id or os.environ.get("SQUARE_APPLICATION_ID", "") or os.environ.get("SQUARE_APP_ID", "")
         self._app_secret = app_secret or os.environ.get("SQUARE_APPLICATION_SECRET", "")
+        self._sandbox_access_token = sandbox_access_token or os.environ.get("SQUARE_SANDBOX_ACCESS_TOKEN", "")
         self._api_version = api_version
 
     @property
     def is_configured(self) -> bool:
         return bool(self._app_id and self._app_secret)
+
+    @property
+    def is_sandbox_token_configured(self) -> bool:
+        return bool(self._sandbox_access_token and (not self._app_id or self._app_id.startswith("sandbox-")))
 
     def build_oauth_authorize_url(self, *, state: str, redirect_uri: str, environment: str = "sandbox") -> str:
         params = urlencode({

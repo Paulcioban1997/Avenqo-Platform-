@@ -282,3 +282,27 @@ def platform_command(
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Platform-Data-Scope"] = "saas-metadata-only"
     return project_platform_command(overview_payload)
+
+
+@router.get("/companies/{company_id}/contracts")
+def list_company_contracts_platform(
+    company_id: UUID,
+    response: Response,
+    _identity: CurrentIdentity = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Read-only contract metadata for Super Admin via narrow SECURITY DEFINER RPC."""
+    from sqlalchemy import text as sa_text
+
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Platform-Data-Scope"] = "saas-metadata-only"
+    dialect_name = getattr(getattr(db.get_bind(), "dialect", None), "name", "")
+    if dialect_name == "postgresql":
+        rows = db.execute(
+            sa_text("SELECT public.avenqo_platform_list_company_contracts(:company_id)"),
+            {"company_id": company_id},
+        ).scalar_one()
+        contracts = list(rows) if isinstance(rows, list) else []
+    else:
+        contracts = []
+    return {"company_id": str(company_id), "contracts": contracts}

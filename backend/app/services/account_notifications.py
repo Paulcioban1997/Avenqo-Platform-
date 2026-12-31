@@ -662,6 +662,7 @@ def deliver_signature_otp(
     settings: Settings,
     recipient: str,
     code: str,
+    signer_verified: bool = False,
 ) -> str:
     """Send a signature OTP without exposing it in API/logs/Team.
 
@@ -682,7 +683,11 @@ def deliver_signature_otp(
     environment = settings.environment.lower()
     try:
         if environment in {"sandbox", "staging"}:
-            if settings.is_sandbox_email_recipient_approved(recipient) and _is_real_mailbox_notifier(notifier):
+            sandbox_allowed = (
+                settings.is_sandbox_email_recipient_approved(recipient)
+                or (signer_verified and bool(getattr(settings, "sandbox_allow_external_email", False)))
+            )
+            if sandbox_allowed and _is_real_mailbox_notifier(notifier):
                 notifier.send_transactional(recipient, subject, body)  # type: ignore[attr-defined]
                 logger.info(
                     "Signature OTP accepted by provider recipient=%s delivery=email_accepted",
@@ -748,6 +753,7 @@ def deliver_signed_contract_copy(
     text_body: str,
     html_body: str,
     attachment: EmailAttachment,
+    signer_verified: bool = False,
 ) -> str:
     """Send a signed contract PDF copy to the verified signer.
 
@@ -766,7 +772,11 @@ def deliver_signed_contract_copy(
     environment = settings.environment.lower()
     try:
         if environment in {"sandbox", "staging"}:
-            if settings.is_sandbox_email_recipient_approved(recipient) and _is_real_mailbox_notifier(notifier):
+            sandbox_allowed = (
+                settings.is_sandbox_email_recipient_approved(recipient)
+                or (signer_verified and bool(getattr(settings, "sandbox_allow_external_email", False)))
+            )
+            if sandbox_allowed and _is_real_mailbox_notifier(notifier):
                 _dispatch_transactional_with_attachment(notifier, recipient, subject, text_body, html_body, attachment)
                 logger.info(
                     "Signed contract PDF accepted by provider recipient=%s filename=%s delivery=email_accepted",
@@ -802,4 +812,206 @@ def deliver_signed_contract_copy(
             attachment.filename,
             exc_info=False,
         )
+        return "failed"
+
+
+def deliver_contract_signed_admin_notice(
+    *,
+    notifier: object | None,
+    settings: Settings,
+    company_id: str,
+    company_name: str,
+    contract_type: str,
+    version: str,
+    sha256_hash: str,
+    signatory_name: str,
+    signed_at_iso: str,
+) -> str:
+    """Notify founder/platform admin of a contract signature via a secure link (NO PDF attached)."""
+    if notifier is None or type(notifier).__name__ == "LoggingAccountNotifier":
+        return "skipped_not_configured"
+    raw_admin = (
+        getattr(settings, "platform_admin_email", None)
+        or getattr(settings, "avenqo_owner_notification_email", None)
+        or "paulmircea15@gmail.com"
+    )
+    recipient = str(raw_admin).split(",")[0].strip().lower()
+    if "@" not in recipient:
+        return "skipped_not_configured"
+    env_label = settings.environment.strip().lower()
+    prefix = "" if env_label in {"production", "prod"} else "[SANDBOX] "
+    admin_link = f"{settings.public_frontend_origin()}/admin?company={company_id}&tab=contracts"
+    subject = f"{prefix}AVENQO — Contrat signé : {contract_type} ({company_name})"
+    text_body = (
+        f"Un contrat vient d'être signé électroniquement sur AVENQO ({env_label}).\n\n"
+        f"Entreprise : {company_name} ({company_id})\n"
+        f"Contrat : {contract_type} — Version {version}\n"
+        f"Signataire : {signatory_name}\n"
+        f"Horodatage UTC : {signed_at_iso}\n"
+        f"Empreinte SHA-256 : {sha256_hash}\n\n"
+        f"Consulter le dossier sécurisé (aucune pièce jointe sensible par courriel) :\n{admin_link}\n"
+    )
+    html_body = (
+        f"<div style='font-family:Inter,Arial,sans-serif;background:#070d1a;color:#e8eefc;padding:24px;border-radius:12px;'>"
+        f"<h2 style='margin:0 0 12px;color:#38bdf8;'>{escape(prefix)}Contrat signé — {escape(contract_type)}</h2>"
+        f"<p><strong>Entreprise :</strong> {escape(company_name)} (<code>{escape(company_id)}</code>)<br/>"
+        f"<strong>Version :</strong> {escape(version)}<br/>"
+        f"<strong>Signataire :</strong> {escape(signatory_name)}<br/>"
+        f"<strong>Date UTC :</strong> {escape(signed_at_iso)}<br/>"
+        f"<strong>SHA-256 :</strong> <code>{escape(sha256_hash)}</code></p>"
+        f"<p style='font-size:13px;color:#9fb0d0;'>Par sécurité, aucun PDF contractuel n'est joint à ce courriel administratif.</p>"
+        f"<p><a href='{escape(admin_link)}' style='display:inline-block;background:#0ea5e9;color:#04101f;font-weight:700;padding:10px 18px;border-radius:8px;text-decoration:none;'>Ouvrir dans le Super Admin</a></p>"
+        f"</div>"
+    )
+    try:
+        notifier.send_transactional(recipient, subject, text_body, html_body)  # type: ignore[attr-defined]
+        logger.info("Admin contract-signed notice accepted contract=%s recipient=%s", contract_type, mask_email(recipient))
+        return "email_accepted"
+    except Exception:
+        logger.warning("Admin contract-signed notice failed contract=%s", contract_type, exc_info=False)
+        return "failed"
+
+
+def build_trial_welcome_day1_email(
+    *,
+    first_name: str,
+    company_name: str,
+    plan_label: str,
+    sector_label: str,
+    start_date: str,
+    end_date: str,
+    price_label: str,
+    workspace_url: str,
+) -> tuple[str, str, str]:
+    """Return (subject, text_body, html_body) matching Paul's official Day 1 Welcome template."""
+    subject = "Bienvenue chez AVENQO — Votre essai gratuit commence !"
+    name = (first_name or "").strip() or "client"
+    text_body = (
+        f"Bonjour {name},\n\n"
+        "Bienvenue chez AVENQO, votre plateforme intelligente d'analyse et de gestion d'entreprise.\n\n"
+        f"Nous sommes heureux d'accompagner {company_name} dans l'optimisation de ses opérations, "
+        "l'analyse de ses données et la simplification de ses activités quotidiennes.\n\n"
+        "Votre essai gratuit de sept jours est maintenant actif.\n\n"
+        f"Pendant cette période, vous pourrez découvrir les fonctionnalités de votre forfait {plan_label} "
+        f"ainsi que les outils adaptés à votre secteur {sector_label}.\n\n"
+        "Aucun montant ne vous sera prélevé pendant votre essai.\n"
+        "À son expiration, vous pourrez choisir de poursuivre avec votre abonnement payant ou de ne pas continuer, "
+        "sans prélèvement automatique lié à la fin de l'essai.\n\n"
+        "Votre période d'essai :\n"
+        f"- Début : {start_date}\n"
+        f"- Expiration : {end_date}\n"
+        f"- Forfait sélectionné : {plan_label}\n"
+        f"- Prix après confirmation : {price_label}\n\n"
+        f"Accéder à mon espace AVENQO : {workspace_url}\n\n"
+        "Pour toute question, contactez-nous à info@avenqo.ca.\n\n"
+        "Bienvenue dans une nouvelle génération de gestion d'entreprise intelligente.\n\n"
+        "L'équipe AVENQO\n"
+        "PMC Solutions AI Inc."
+    )
+    html_body = (
+        "<div style='font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;background:#070d1a;color:#e8eefc;padding:32px;border-radius:16px;border:1px solid #1f2e4a;'>"
+        "<div style='font-size:22px;font-weight:800;letter-spacing:0.04em;color:#38bdf8;margin-bottom:20px;'>AVENQO</div>"
+        f"<h1 style='font-size:20px;margin:0 0 16px;color:#ffffff;'>Bonjour {escape(name)},</h1>"
+        "<p style='line-height:1.6;color:#cbd5e1;'>Bienvenue chez <strong>AVENQO</strong>, votre plateforme intelligente d'analyse et de gestion d'entreprise.</p>"
+        f"<p style='line-height:1.6;color:#cbd5e1;'>Nous sommes heureux d'accompagner <strong>{escape(company_name)}</strong> dans l'optimisation de ses opérations, l'analyse de ses données et la simplification de ses activités quotidiennes.</p>"
+        "<p style='line-height:1.6;color:#cbd5e1;'><strong>Votre essai gratuit de sept jours est maintenant actif.</strong> Pendant cette période, vous pourrez découvrir les fonctionnalités de votre forfait "
+        f"<strong>{escape(plan_label)}</strong> ainsi que les outils adaptés à votre secteur <strong>{escape(sector_label)}</strong>.</p>"
+        "<div style='background:#0d1b33;border:1px solid #1e3a5f;border-radius:12px;padding:16px 20px;margin:20px 0;'>"
+        "<p style='margin:0 0 8px;color:#4ade80;font-weight:700;'>Aucun montant ne vous sera prélevé pendant votre essai.</p>"
+        "<p style='margin:0;font-size:13px;color:#9fb0d0;'>À son expiration, vous pourrez choisir de poursuivre avec votre abonnement payant ou de ne pas continuer, sans prélèvement automatique lié à la fin de l'essai.</p>"
+        "</div>"
+        "<table style='width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;'>"
+        f"<tr><td style='padding:8px 0;color:#9fb0d0;border-bottom:1px solid #1f2e4a;'>Début</td><td style='padding:8px 0;text-align:right;font-weight:600;border-bottom:1px solid #1f2e4a;'>{escape(start_date)}</td></tr>"
+        f"<tr><td style='padding:8px 0;color:#9fb0d0;border-bottom:1px solid #1f2e4a;'>Expiration</td><td style='padding:8px 0;text-align:right;font-weight:600;border-bottom:1px solid #1f2e4a;'>{escape(end_date)}</td></tr>"
+        f"<tr><td style='padding:8px 0;color:#9fb0d0;border-bottom:1px solid #1f2e4a;'>Forfait sélectionné</td><td style='padding:8px 0;text-align:right;font-weight:600;border-bottom:1px solid #1f2e4a;'>{escape(plan_label)}</td></tr>"
+        f"<tr><td style='padding:8px 0;color:#9fb0d0;'>Prix après confirmation</td><td style='padding:8px 0;text-align:right;font-weight:600;color:#38bdf8;'>{escape(price_label)}</td></tr>"
+        "</table>"
+        f"<div style='margin:28px 0;text-align:center;'><a href='{escape(workspace_url)}' style='display:inline-block;background:linear-gradient(135deg,#0ea5e9,#6366f1);color:#ffffff;font-weight:700;padding:14px 28px;border-radius:10px;text-decoration:none;'>Accéder à mon espace AVENQO</a></div>"
+        "<p style='font-size:13px;color:#9fb0d0;line-height:1.5;'>Pour toute question, contactez-nous à <a href='mailto:info@avenqo.ca' style='color:#38bdf8;'>info@avenqo.ca</a>.<br/>"
+        "Bienvenue dans une nouvelle génération de gestion d'entreprise intelligente.<br/><strong>L'équipe AVENQO — PMC Solutions AI Inc.</strong></p>"
+        "</div>"
+    )
+    return subject, text_body, html_body
+
+
+def deliver_trial_lifecycle_email(
+    *,
+    notifier: object | None,
+    settings: Settings,
+    recipient: str,
+    stage: str,
+    first_name: str,
+    company_name: str,
+    plan_label: str,
+    sector_label: str,
+    start_date: str,
+    end_date: str,
+    price_label: str,
+    recipient_verified: bool = True,
+) -> str:
+    """Send transactional trial lifecycle emails (day1, day3, day5, j_minus_3, j_minus_1, j_0, activated, declined)."""
+    recipient = (recipient or "").strip()
+    if "@" not in recipient or notifier is None or type(notifier).__name__ == "LoggingAccountNotifier":
+        return "skipped_not_configured"
+    env = settings.environment.strip().lower()
+    if env in {"sandbox", "staging"}:
+        allowed = (
+            settings.is_sandbox_email_recipient_approved(recipient)
+            or (recipient_verified and bool(getattr(settings, "sandbox_allow_external_email", False)))
+        )
+        if not allowed and not _is_capture_notifier(notifier):
+            return "skipped_not_configured"
+    origin = settings.public_frontend_origin()
+    workspace_url = f"{origin}/dashboard"
+    billing_url = f"{origin}/billing"
+    if stage == "day1":
+        subject, text_body, html_body = build_trial_welcome_day1_email(
+            first_name=first_name,
+            company_name=company_name,
+            plan_label=plan_label,
+            sector_label=sector_label,
+            start_date=start_date,
+            end_date=end_date,
+            price_label=price_label,
+            workspace_url=workspace_url,
+        )
+    else:
+        templates = {
+            "day3": (
+                f"AVENQO — 3 conseils pour {sector_label} ({company_name})",
+                f"Bonjour {first_name},\n\nVotre essai gratuit {plan_label} progresse bien. Connectez vos outils prioritaires ou importez un fichier pour voir vos indicateurs {sector_label} en temps réel.\n\nOuvrir AVENQO : {workspace_url}\nAucun prélèvement automatique avant votre confirmation.",
+            ),
+            "day5": (
+                f"AVENQO — Découvrez Global Intelligence & l'Assistant IA",
+                f"Bonjour {first_name},\n\nIl vous reste 2 jours d'essai gratuit sur {company_name}. Explorez Global Intelligence, Documents & Données et l'Assistant IA adapté à votre métier.\n\nOuvrir AVENQO : {workspace_url}",
+            ),
+            "j_minus_3": (
+                "AVENQO — Votre essai gratuit se termine dans 3 jours",
+                f"Bonjour {first_name},\n\nVotre essai gratuit pour {company_name} se termine le {end_date}. Aucun prélèvement automatique ne sera effectué.\nPour continuer avec {plan_label} ({price_label}), confirmez votre choix ici : {billing_url}",
+            ),
+            "j_minus_1": (
+                "AVENQO — Dernier jour avant la fin de votre essai gratuit",
+                f"Bonjour {first_name},\n\nVotre essai gratuit pour {company_name} expire demain ({end_date}). Sans confirmation explicite de votre part, aucun montant ne sera prélevé.\nChoisir de poursuivre ou non : {billing_url}",
+            ),
+            "j_0": (
+                "AVENQO — Fin de votre essai gratuit (aucun prélèvement automatique)",
+                f"Bonjour {first_name},\n\nVotre essai gratuit de 7 jours pour {company_name} est arrivé à échéance. Aucun montant n'a été prélevé. Vos données sont conservées et exportables.\nActiver ou refuser l'abonnement : {billing_url}",
+            ),
+            "activated": (
+                f"AVENQO — Abonnement {plan_label} confirmé",
+                f"Bonjour {first_name},\n\nMerci ! Votre abonnement {plan_label} ({price_label}) pour {company_name} est confirmé selon votre autorisation.\nGérer la facturation : {billing_url}",
+            ),
+            "declined": (
+                "AVENQO — Essai terminé sans prélèvement",
+                f"Bonjour {first_name},\n\nNous confirmons que l'essai gratuit de {company_name} est clôturé sans aucun prélèvement. Vous pouvez exporter vos données depuis : {billing_url}",
+            ),
+        }
+        subject, text_body = templates.get(stage, templates["j_0"])
+        html_body = "<p>" + escape(text_body).replace("\n\n", "</p><p>").replace("\n", "<br/>") + "</p>"
+    try:
+        notifier.send_transactional(recipient, subject, text_body, html_body)  # type: ignore[attr-defined]
+        logger.info("Trial lifecycle email accepted stage=%s recipient=%s", stage, mask_email(recipient))
+        return "email_accepted"
+    except Exception:
+        logger.warning("Trial lifecycle email failed stage=%s recipient=%s", stage, mask_email(recipient), exc_info=False)
         return "failed"

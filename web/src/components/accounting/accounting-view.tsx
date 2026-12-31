@@ -2694,9 +2694,9 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
             {(
               (isAccountantRole ? [
                 { id: "overview", label: simple[0] },
-                { id: "sales", label: isFr ? "Ventes & Reçus" : "Sales & Receipts" },
-                { id: "ledger", label: isFr ? "Grand Livre & Export" : "Ledger & Export" },
-                { id: "tax", label: isFr ? "Fiscalité" : "Taxes" },
+                { id: "sales", label: isFr ? "Ventes & Factures" : "Sales & Invoices" },
+                { id: "ledger", label: isFr ? "Écritures & Exports" : "Entries & Exports" },
+                { id: "tax", label: isFr ? "Trésorerie & Impôts" : "Cash & Taxes" },
               ] : [
                 { id: "overview", label: simple[0] },
                 { id: "revenue", label: simple[1] },

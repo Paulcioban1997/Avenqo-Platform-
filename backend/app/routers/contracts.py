@@ -402,6 +402,7 @@ def create_signing_challenge(
                 settings=settings,
                 recipient=recipient,
                 code=code,
+                signer_verified=(getattr(identity.user, "email_verified_at", None) is not None),
             )
             if delivery == "failed":
                 db.rollback()
@@ -804,14 +805,55 @@ def approve_legal_contract_version(
     db: Session = Depends(get_db),
     service: ContractSignatureService = Depends(_get_service),
 ) -> dict[str, Any]:
-    """Authorize customer signing for a reviewed version. Not a countersignature."""
+    """Authorize customer signing for a reviewed version without binding a business tenant RLS context."""
+    from sqlalchemy import text as sa_text
+
+    notes_text = payload.notes if payload else None
+    dialect_name = getattr(getattr(db.get_bind(), "dialect", None), "name", "")
+    if dialect_name == "postgresql":
+        reviewer_name = f"{getattr(identity.user, 'first_name', '')} {getattr(identity.user, 'last_name', '')}".strip() or identity.user.email
+        row = db.execute(
+            sa_text(
+                "SELECT public.avenqo_platform_approve_contract_version("
+                ":company_id, :contract_type, :reviewer_id, :reviewer_email, :reviewer_name, :notes)"
+            ),
+            {
+                "company_id": company_id,
+                "contract_type": contract_type,
+                "reviewer_id": identity.user.id,
+                "reviewer_email": identity.user.email,
+                "reviewer_name": reviewer_name,
+                "notes": notes_text or "",
+            },
+        ).scalar_one()
+        result = dict(row) if isinstance(row, dict) else {}
+        if not result.get("found"):
+            raise HTTPException(status_code=404, detail=f"Contrat {contract_type} introuvable")
+        if result.get("already_signed"):
+            raise HTTPException(status_code=400, detail=f"Le contrat {contract_type} est déjà signé et scellé.")
+        db.commit()
+        return {
+            "success": True,
+            "contract_id": result.get("contract_id"),
+            "company_id": result.get("company_id"),
+            "contract_type": result.get("contract_type"),
+            "version": result.get("version"),
+            "approval_status": result.get("approval_status"),
+            "signable": True,
+            "legal_approved_by_email": result.get("legal_approved_by_email"),
+            "legal_approved_at": result.get("legal_approved_at"),
+            "legal_approved_version": result.get("legal_approved_version"),
+            "legal_approved_content_hash": result.get("legal_approved_content_hash"),
+            "provider_countersigned": False,
+            "legal_effect": "version_approved_for_customer_signing_only",
+        }
     apply_tenant_rls(db, company_id, bypass=False)
     try:
         updated = service.approve_contract_version_for_signing(
             company_id=company_id,
             contract_type=contract_type,
             reviewer=identity.user,
-            notes=(payload.notes if payload else None),
+            notes=notes_text,
         )
         meta = updated.metadata_json if isinstance(updated.metadata_json, dict) else {}
         return {

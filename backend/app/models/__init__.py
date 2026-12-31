@@ -1,3 +1,4 @@
+from backend.app.models.academy import UserAcademyProgress
 from backend.app.models.pos_connector import (
     PosConnection,
     PosLocation,
