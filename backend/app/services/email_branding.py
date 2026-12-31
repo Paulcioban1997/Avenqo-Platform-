@@ -213,9 +213,10 @@ def render_avenqo_email(
         else "Questions ou assistance :"
     )
 
+    lang_attr = escape((locale or "fr").strip().lower()[:2] or "fr")
     html_body = (
         "<!DOCTYPE html>"
-        f"<html lang='{_lang(locale)}'><head><meta charset='utf-8'/>"
+        f"<html lang='{lang_attr}'><head><meta charset='utf-8'/>"
         "<meta name='viewport' content='width=device-width,initial-scale=1.0'/>"
         f"<title>{escape(subject)}</title></head>"
         "<body style='margin:0;padding:0;background:#eef2f7;font-family:Inter,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;'>"
@@ -265,7 +266,7 @@ def build_email_verification_email(
     greeting = f"Hello {first_name}," if (is_en and first_name) else ("Hello," if is_en else (f"Bonjour {first_name}," if first_name else "Bonjour,"))
     company_line = f" for {company_name}" if (is_en and company_name) else (f" pour {company_name}" if company_name else "")
     return render_avenqo_email(
-        subject=(f"{env_prefix}Verify your AVENQO email address" if is_en else f"{env_prefix}Vérifiez votre adresse courriel AVENQO"),
+        subject=(f"{env_prefix}Verify your AVENQO email address" if is_en else f"{env_prefix}Vérifiez votre adresse email Avenqo"),
         eyebrow=("Email verification" if is_en else "Vérification courriel"),
         heading=greeting,
         paragraphs=(

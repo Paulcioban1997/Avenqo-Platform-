@@ -216,26 +216,43 @@ class AccountNotificationService:
             raise RuntimeError("One or more commercial registration messages failed to send")
 
     def send_invoice_paid(self, recipient: str, company: Any, invoice: Any, *, is_renewal: bool = False) -> None:
-        from backend.app.services.email_branding import build_invoice_paid_email
+        from backend.app.services.email_branding import render_avenqo_email
 
         locale = _company_locale(company)
+        labels = self._invoice_labels(locale)
         amount = lambda value: f"{int(value) / 100:.2f} {invoice.currency.upper()}"
         period = "—"
         if invoice.period_start and invoice.period_end:
             period = f"{invoice.period_start.date().isoformat()} – {invoice.period_end.date().isoformat()}"
-        subject, text_body, html_body = build_invoice_paid_email(
+        inv_num = invoice.number or invoice.stripe_invoice_id
+        env_prefix = "[SANDBOX] " if self._settings.environment.strip().lower() in {"sandbox", "staging"} else ""
+        base_subject = labels["subject"].replace("{number}", inv_num)
+        subject = f"{env_prefix}{base_subject}"
+        if is_renewal and locale.startswith("fr") and "renouvellement" not in subject.lower():
+            subject = f"{env_prefix}AVENQO — Facture de renouvellement {inv_num}"
+        elif is_renewal and locale.startswith("en") and "renewal" not in subject.lower():
+            subject = f"{env_prefix}AVENQO — Renewal invoice {inv_num}"
+        details = (
+            (labels["invoiceNumber"], inv_num),
+            (labels["plan"], str(invoice.plan_code or "—")),
+            (labels["billingPeriod"], period),
+            (labels["subtotal"], amount(invoice.subtotal)),
+            (labels["taxes"], amount(invoice.tax_total)),
+            (labels["totalPaid"], amount(invoice.amount_paid)),
+            (labels["status"], str(invoice.status)),
+        )
+        sec_note = f"{labels['downloadPdf']}: {invoice.invoice_pdf}" if invoice.invoice_pdf else None
+        _subj, text_body, html_body = render_avenqo_email(
+            subject=subject,
+            eyebrow=("Renouvellement" if (is_renewal and not locale.startswith("en")) else ("Renewal" if is_renewal else labels["status"])),
+            heading=labels["greeting"].replace("{company}", company.name),
+            badge_text=str(invoice.status),
+            paragraphs=(labels["greeting"].replace("{company}", company.name),),
+            details=details,
+            cta_label=(labels["viewInvoice"] if invoice.hosted_invoice_url else None),
+            cta_url=(invoice.hosted_invoice_url or None),
+            secondary_note=sec_note,
             locale=locale,
-            company_name=company.name,
-            invoice_number=invoice.number or invoice.stripe_invoice_id,
-            plan_label=str(invoice.plan_code or "—").title(),
-            period=period,
-            subtotal=amount(invoice.subtotal),
-            taxes=amount(invoice.tax_total),
-            total_paid=amount(invoice.amount_paid),
-            status_label=str(invoice.status or "paid"),
-            hosted_url=invoice.hosted_invoice_url or None,
-            pdf_url=invoice.invoice_pdf or None,
-            is_renewal=is_renewal,
             origin=self._settings.public_frontend_origin(),
             environment=self._settings.environment,
         )
