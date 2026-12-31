@@ -693,34 +693,36 @@ export function PlatformConsole() {
                     {t("Dossier contractuel (4 contrats)", "Contractual dossier (4 agreements)")}
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDossierCompanyId(activeDossierCompany ? null : (data.companies[0]?.id ?? null))}
+                      className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-white"
+                    >
+                      {activeDossierCompany
+                        ? t("Fermer le dossier", "Close dossier")
+                        : t("Consulter les contrats (4)", "Inspect contracts (4)")}
+                    </button>
+                  </div>
+                </div>
+                {activeDossierCompany && (
+                  <div className="space-y-3">
                     <select
+                      aria-label={t("Entreprise du dossier contractuel", "Contractual dossier company")}
                       value={selectedDossierCompanyId || ""}
                       onChange={(e) => setSelectedDossierCompanyId(e.target.value || null)}
-                      className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-900 dark:border-white/10 dark:bg-white/[0.04] dark:text-white"
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 dark:border-white/10 dark:bg-[#0B132B] dark:text-white"
                     >
-                      <option value="">{t("Sélectionner une entreprise…", "Select a company…")}</option>
                       {data.companies.map((c) => (
                         <option key={c.id} value={c.id}>{c.name}</option>
                       ))}
                     </select>
-                    {activeDossierCompany && (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedDossierCompanyId(null)}
-                        className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300"
-                      >
-                        {t("Fermer", "Close")}
-                      </button>
-                    )}
+                    <CompanyContractsDossier
+                      companyId={activeDossierCompany.id}
+                      companyName={activeDossierCompany.name}
+                      locale={language}
+                      t={t}
+                    />
                   </div>
-                </div>
-                {activeDossierCompany && (
-                  <CompanyContractsDossier
-                    companyId={activeDossierCompany.id}
-                    companyName={activeDossierCompany.name}
-                    locale={language}
-                    t={t}
-                  />
                 )}
               </div>
             );
