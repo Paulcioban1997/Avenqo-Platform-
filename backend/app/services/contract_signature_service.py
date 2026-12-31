@@ -553,8 +553,17 @@ class ContractSignatureService:
         user_agent: str = "Avenqo-Web/1.0",
         challenge_id: str | None = None,
         challenge_code: str | None = None,
+        signature_method: str = "TYPED",
+        signature_image_data_url: str | None = None,
+        typed_signature_name: str | None = None,
+        electronic_signature_consent: bool = True,
+        signer_timezone: str | None = None,
     ) -> dict[str, Any]:
         """Exécute la signature électronique numérique avec preuve d'audit, réconciliation et génération de PDF certifié."""
+        import base64
+        import io
+        from PIL import Image as PILImage
+
         pilot = self.sandbox_pilot_signing()
         if not pilot:
             self.require_legal_release()
@@ -562,6 +571,49 @@ class ContractSignatureService:
 
         if not consent_checkbox:
             raise ValueError("Le consentement exprès et explicite est obligatoire pour valider la signature.")
+        if not electronic_signature_consent:
+            raise ValueError("Le consentement explicite à la signature électronique est obligatoire.")
+
+        sig_method = str(signature_method or "TYPED").strip().upper()
+        if sig_method not in {"DRAWN", "TYPED"}:
+            raise ValueError("Méthode de signature invalide (DRAWN ou TYPED requis).")
+
+        signature_image_bytes: bytes | None = None
+        signature_image_sha256: str | None = None
+        clean_typed_name = (typed_signature_name or "").strip() or None
+        if sig_method == "DRAWN":
+            raw_url = (signature_image_data_url or "").strip()
+            if not raw_url.startswith("data:image/png;base64,"):
+                raise ValueError("Veuillez tracer votre signature manuscrite (format PNG requis).")
+            try:
+                decoded = base64.b64decode(raw_url.split(",", 1)[1], validate=True)
+            except Exception as exc:
+                raise ValueError("Image de signature manuscrite invalide.") from exc
+            if len(decoded) < 120 or len(decoded) > 200_000:
+                raise ValueError("Image de signature manuscrite vide ou trop volumineuse.")
+            try:
+                with PILImage.open(io.BytesIO(decoded)) as im:
+                    rgba = im.convert("RGBA")
+                    alpha_bbox = rgba.getchannel("A").getbbox()
+                    if alpha_bbox is None:
+                        raise ValueError("Le tracé de signature est vide.")
+                    # Reject blank solid-white opaque canvas
+                    rgb = rgba.convert("RGB")
+                    if rgb.getextrema() == ((255, 255), (255, 255), (255, 255)):
+                        raise ValueError("Le tracé de signature est vide.")
+                    out_buf = io.BytesIO()
+                    rgba.save(out_buf, format="PNG", optimize=True)
+                    signature_image_bytes = out_buf.getvalue()
+            except ValueError:
+                raise
+            except Exception as exc:
+                raise ValueError("Image de signature manuscrite illisible.") from exc
+            signature_image_sha256 = self.compute_sha256(signature_image_bytes)
+        else:
+            if not clean_typed_name or len(clean_typed_name) < 2:
+                clean_typed_name = f"{user.first_name} {user.last_name}".strip() or user.email
+
+        clean_tz = (signer_timezone or getattr(company, "timezone", None) or "UTC").strip()[:64] or "UTC"
 
         contract = self.get_contract(company.id, contract_type)
         if self.signature_blocked(contract):
@@ -647,6 +699,13 @@ class ContractSignatureService:
             "user_agent": user_agent,
             "consent_timestamp_utc": now.isoformat(),
             "consent_recorded": True,
+            "electronic_signature_consent": True,
+            "signature_method": sig_method,
+            "signature_image_sha256": signature_image_sha256,
+            "typed_signature_name": clean_typed_name if sig_method == "TYPED" else None,
+            "signer_timezone": clean_tz,
+            "otp_verified_at": now.isoformat(),
+            "immutable_sealed": True,
             "identity_verified_via": "email_otp_challenge",
             "challenge_id": str(parsed_challenge_id),
             "storage_path": storage_rel_path,
@@ -686,6 +745,11 @@ class ContractSignatureService:
             legal_profile_data=legal_dict,
             completion_record=completion_record,
             is_sandbox=is_sandbox_env,
+            signature_image_bytes=signature_image_bytes,
+            signature_method=sig_method,
+            typed_signature_name=clean_typed_name,
+            signer_timezone=clean_tz,
+            otp_verified_at=now,
         )
 
         # 4. Stockage persistant et chiffré du PDF + archivage automatique dans Documents & Données
@@ -995,7 +1059,29 @@ class ContractSignatureService:
             environment=self._settings.environment,
         )
 
-        from backend.app.services.account_notifications import deliver_contract_signed_admin_notice
+        from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+        from backend.app.services.email_branding import (
+            build_contracts_dossier_complete_admin_email,
+            build_signed_contract_admin_email,
+        )
+
+        # Compute exact progress across the 4 official contractual documents
+        official_types = ("MUTUAL_NDA", "SAAS_SUBSCRIPTION", "DATA_PROCESSING_ADDENDUM", "PRIVATE_LICENSE")
+        company_contracts = list(
+            self._db.scalars(
+                select(CompanyContract).where(CompanyContract.company_id == contract.company_id)
+            ).all()
+        )
+        signed_by_type: dict[str, CompanyContract] = {}
+        for cc in company_contracts:
+            if cc.contract_type in official_types and cc.status in CUSTOMER_ACCEPTED_STATUSES:
+                signed_by_type[cc.contract_type] = cc
+        signed_count = len(signed_by_type)
+        signed_progress = f"{signed_count}/4"
+        rec_meta = contract.completion_record_json if isinstance(contract.completion_record_json, dict) else {}
+        sig_method = str(rec_meta.get("signature_method") or contract.signature_mode or "")
+        sig_tz = str(rec_meta.get("signer_timezone") or getattr(company, "timezone", None) or "UTC")
+        admin_link = f"{frontend_origin}/admin?company={contract.company_id}&tab=contracts"
 
         token_company = sandbox_mail_company_id.set(str(contract.company_id))
         token_session = sandbox_mail_session.set(self._db)
@@ -1010,9 +1096,7 @@ class ContractSignatureService:
                 attachment=attachment,
                 signer_verified=(getattr(signer, "email_verified_at", None) is not None),
             )
-            admin_notice_status = deliver_contract_signed_admin_notice(
-                notifier=self._notifier,
-                settings=self._settings,
+            admin_email_tuple = build_signed_contract_admin_email(
                 company_id=str(contract.company_id),
                 company_name=company.name,
                 contract_type=contract.contract_type,
@@ -1020,9 +1104,84 @@ class ContractSignatureService:
                 sha256_hash=contract.sha256_hash or computed_pdf_sha,
                 signatory_name=contract.signatory_name or signer.email,
                 signed_at_iso=signed_at_str,
-                attachment=attachment,
-                locale="fr",
+                admin_link=admin_link,
+                has_pdf_attachment=True,
+                signatory_title=contract.signatory_title or "",
+                signatory_email=recipient,
+                signer_timezone=sig_tz,
+                signature_method=sig_method,
+                signed_progress=signed_progress,
+                secure_download_url=secure_download_url,
+                origin=self._settings.public_frontend_origin(),
+                environment=self._settings.environment,
             )
+            admin_res = dispatch_admin_commercial_notification(
+                self._db,
+                self._settings,
+                self._notifier,
+                event_type="contract_signed",
+                event_key=f"contract_signed:{contract.id}:{receipt_str}",
+                category="contract",
+                priority="commercial",
+                title=f"Contrat signé ({signed_progress}) — {contract.title}",
+                summary=f"{contract.signatory_name or signer.email} a signé {contract.title} ({company.name}).",
+                company_id=contract.company_id,
+                company_name=company.name,
+                prebuilt_email=admin_email_tuple,
+                attachments=(attachment,),
+                safe_metadata={
+                    "contract_type": contract.contract_type,
+                    "version": contract.version,
+                    "status": contract.status,
+                    "signed_progress": signed_progress,
+                    "signature_method": sig_method,
+                    "signatory_name": contract.signatory_name or signer.email,
+                },
+                commit=False,
+            )
+            admin_notice_status = str(admin_res.get("delivery_status") or "recorded")
+            if signed_count == 4:
+                labels_map = {
+                    "MUTUAL_NDA": "Accord de confidentialité (NDA)",
+                    "SAAS_SUBSCRIPTION": "Contrat d'abonnement SaaS",
+                    "DATA_PROCESSING_ADDENDUM": "Accord de traitement des données (DPA)",
+                    "PRIVATE_LICENSE": "Contrat de licence logicielle privée",
+                }
+                summary_rows = [
+                    (
+                        labels_map[t],
+                        f"Signé le {c_signed_at.strftime('%Y-%m-%d %H:%M UTC')}" if (c_signed_at := signed_by_type[t].signed_at) is not None else "Signé",
+                    )
+                    for t in official_types
+                    if t in signed_by_type
+                ]
+                dossier_tuple = build_contracts_dossier_complete_admin_email(
+                    company_id=str(contract.company_id),
+                    company_name=company.name,
+                    signatory_name=contract.signatory_name or signer.email,
+                    signatory_title=contract.signatory_title or "",
+                    signatory_email=recipient,
+                    contracts_summary=summary_rows,
+                    admin_link=admin_link,
+                    origin=self._settings.public_frontend_origin(),
+                    environment=self._settings.environment,
+                )
+                dispatch_admin_commercial_notification(
+                    self._db,
+                    self._settings,
+                    self._notifier,
+                    event_type="contracts_dossier_completed",
+                    event_key=f"contracts_dossier_4of4:{contract.company_id}",
+                    category="contract",
+                    priority="commercial",
+                    title=f"Dossier contractuel complet (4/4) — {company.name}",
+                    summary=f"Les 4 contrats de {company.name} sont signés et archivés.",
+                    company_id=contract.company_id,
+                    company_name=company.name,
+                    prebuilt_email=dossier_tuple,
+                    safe_metadata={"status": "4/4_completed", "signed_progress": "4/4"},
+                    commit=False,
+                )
         finally:
             sandbox_mail_company_id.reset(token_company)
             sandbox_mail_session.reset(token_session)

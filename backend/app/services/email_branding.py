@@ -535,34 +535,147 @@ def build_signed_contract_admin_email(
     signed_at_iso: str,
     admin_link: str,
     has_pdf_attachment: bool,
+    signatory_title: str = "",
+    signatory_email: str = "",
+    signer_timezone: str = "UTC",
+    signature_method: str = "",
+    signed_progress: str = "",
+    secure_download_url: str = "",
     origin: str | None = None,
     environment: str | None = None,
 ) -> tuple[str, str, str]:
     readable_title = _contract_label("fr", contract_type, contract_type)
-    note = (
-        "L'exemplaire PDF signé et scellé est joint à ce courriel administratif et archivé dans le Super Admin."
-        if has_pdf_attachment
-        else "L'exemplaire signé est archivé dans le Super Admin."
+    method_label = (
+        "Signature manuscrite tracée"
+        if str(signature_method).upper() == "DRAWN"
+        else ("Signature électronique alternative avec consentement" if str(signature_method).upper() == "TYPED" else "Signature électronique")
     )
+    details_list: list[tuple[str, str]] = [
+        ("Entreprise", company_name),
+        ("Signataire", signatory_name),
+    ]
+    if signatory_title:
+        details_list.append(("Fonction du signataire", signatory_title))
+    if signatory_email:
+        details_list.append(("Courriel vérifié", signatory_email))
+    details_list.extend([
+        ("Contrat signé", f"{readable_title} — Version {version}"),
+        ("Méthode de signature", method_label),
+        ("Date, heure et fuseau", f"{signed_at_iso} ({signer_timezone or 'UTC'})"),
+    ])
+    if signed_progress:
+        details_list.append(("Progression du dossier", f"{signed_progress} signés"))
+    if sha256_hash:
+        details_list.append(("Empreinte SHA-256", f"{sha256_hash[:24]}…{sha256_hash[-12:]}"))
+
+    note = (
+        "L'exemplaire PDF signé (avec preuve visuelle, validation OTP et empreinte SHA-256) est joint à ce courriel administratif et archivé dans le Super Admin."
+        if has_pdf_attachment
+        else "L'exemplaire PDF signé est archivé et téléchargeable de façon sécurisée dans le Super Admin."
+    )
+    secondary = (
+        f"Téléchargement sécurisé : {secure_download_url} — Note : la bannière graphique PMC SOLUTIONS AI INC. présente au bas de ce courriel est un élément visuel corporatif et ne constitue pas une contresignature juridique."
+        if secure_download_url
+        else "Note : la bannière graphique PMC SOLUTIONS AI INC. présente au bas de ce courriel est un élément visuel corporatif et ne constitue pas une contresignature juridique."
+    )
+    badge = f"Contrat {signed_progress}" if signed_progress else ("PDF archivé" if has_pdf_attachment else "Archivé")
     return render_avenqo_email(
-        subject=f"AVENQO — Contrat signé : {readable_title} ({company_name})",
-        eyebrow="Archive Super Admin",
+        subject=(
+            f"AVENQO — Contrat signé ({signed_progress}) : {readable_title} ({company_name})"
+            if signed_progress
+            else f"AVENQO — Contrat signé : {readable_title} ({company_name})"
+        ),
+        eyebrow="Dossier contractuel Super Admin",
         heading=f"Contrat signé — {readable_title}",
-        badge_text="PDF archivé" if has_pdf_attachment else "Archivé",
+        badge_text=badge,
         paragraphs=(
-            "Un contrat vient d'être signé électroniquement sur AVENQO et archivé automatiquement dans le Super Admin.",
+            "Un contrat vient d'être signé électroniquement par le représentant autorisé sur AVENQO et archivé de façon immuable dans le Super Admin.",
         ),
-        details=(
-            ("Entreprise", company_name),
-            ("Contrat", f"{readable_title} — Version {version}"),
-            ("Signataire", signatory_name),
-            ("Date UTC", signed_at_iso),
-        ),
+        details=tuple(details_list),
         callout_title="Archive sécurisée",
         callout_body=note,
         callout_tone="success",
-        cta_label="Ouvrir dans le Super Admin",
+        cta_label="Ouvrir le dossier dans le Super Admin",
         cta_url=admin_link,
+        secondary_note=secondary,
+        locale="fr",
+        origin=origin,
+        environment=environment,
+    )
+
+
+def build_contracts_dossier_complete_admin_email(
+    *,
+    company_id: str,
+    company_name: str,
+    signatory_name: str,
+    signatory_title: str,
+    signatory_email: str,
+    contracts_summary: Sequence[tuple[str, str]],
+    admin_link: str,
+    origin: str | None = None,
+    environment: str | None = None,
+) -> tuple[str, str, str]:
+    details_list: list[tuple[str, str]] = [
+        ("Entreprise", company_name),
+        ("Signataire principal", f"{signatory_name} ({signatory_title or 'Représentant autorisé'})"),
+        ("Courriel vérifié", signatory_email),
+        ("Progression", "4/4 signés — Dossier complet"),
+    ]
+    for label, status_str in contracts_summary:
+        details_list.append((label, status_str))
+    return render_avenqo_email(
+        subject=f"AVENQO — Dossier contractuel complet (4/4) : {company_name}",
+        eyebrow="Dossier complet 4/4",
+        heading=f"Dossier contractuel complet — {company_name}",
+        badge_text="4/4 signés",
+        paragraphs=(
+            f"Les quatre contrats requis pour {company_name} ont été signés électroniquement individuellement avec validation OTP préalable et preuve d'intégrité SHA-256.",
+            "L'ensemble des PDF signés est désormais consultable et téléchargeable dans le dossier de l'entreprise du Super Admin.",
+        ),
+        details=tuple(details_list),
+        callout_title="Validation juridique requise avant certification commerciale définitive",
+        callout_body="La signature graphique corporative PMC SOLUTIONS AI INC. au bas de ce courriel ne constitue pas une contresignature juridique. Chaque contrat conserve son statut réel et son journal d'audit horodaté.",
+        callout_tone="info",
+        cta_label="Consulter le dossier 4/4 dans le Super Admin",
+        cta_url=admin_link,
+        locale="fr",
+        origin=origin,
+        environment=environment,
+    )
+
+
+def build_admin_commercial_alert_email(
+    *,
+    subject: str,
+    eyebrow: str,
+    heading: str,
+    summary: str,
+    priority_label: str,
+    environment_mode: str,
+    details: Sequence[tuple[str, str]] = (),
+    callout_title: str | None = None,
+    callout_body: str | None = None,
+    callout_tone: str = "info",
+    cta_label: str | None = None,
+    cta_url: str | None = None,
+    origin: str | None = None,
+    environment: str | None = None,
+) -> tuple[str, str, str]:
+    mode_badge = "LIVE" if str(environment_mode).lower() == "live" else "TEST"
+    badge = f"{priority_label} · {mode_badge}"
+    return render_avenqo_email(
+        subject=subject,
+        eyebrow=eyebrow,
+        heading=heading,
+        badge_text=badge,
+        paragraphs=(summary,),
+        details=tuple(details),
+        callout_title=callout_title,
+        callout_body=callout_body,
+        callout_tone=callout_tone,
+        cta_label=cta_label,
+        cta_url=cta_url,
         locale="fr",
         origin=origin,
         environment=environment,

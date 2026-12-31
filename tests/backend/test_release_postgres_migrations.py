@@ -92,11 +92,15 @@ def test_postgres_0048_to_0050_preserves_data_and_accepts_long_revision_ids(monk
             "avenqo_platform_connectors_summary",
             "avenqo_platform_contracts_queue",
             "avenqo_platform_executive_overview",
+            "avenqo_platform_get_company_contract_pdf",
             "avenqo_platform_list_company_contracts",
+            "avenqo_platform_mark_notifications_read",
             "avenqo_platform_monthly_ai_spend_usd",
             "avenqo_platform_organizations_summary",
+            "avenqo_platform_record_email_delivery",
             "avenqo_platform_revenue_summary",
             "avenqo_platform_security_audit",
+            "avenqo_platform_update_delivery_by_provider_id",
         ]
         platform_db.execute(text("SELECT id, name, country, subscription_plan FROM companies"))
         platform_db.commit()

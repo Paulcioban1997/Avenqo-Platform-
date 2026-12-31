@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import {
   AlertTriangle,
   BarChart3,
+  Bell,
   Building2,
   ChevronsLeft,
   ChevronsRight,
@@ -25,6 +26,7 @@ import { BrandMark } from "./mission-control/brand-mark";
 
 export type PlatformView =
   | "mission"
+  | "notifications"
   | "atlas"
   | "command"
   | "ceo"
@@ -53,6 +55,7 @@ interface NavItem {
 export function platformNavItems(t: Translate): NavItem[] {
   return [
     { view: "mission", label: "Mission Control", icon: <LayoutDashboard aria-hidden="true" /> },
+    { view: "notifications", label: t("Notifications", "Notifications"), icon: <Bell aria-hidden="true" /> },
     { view: "atlas", label: "Global Atlas", icon: <Globe2 aria-hidden="true" /> },
     { view: "command", label: "PMC Command", icon: <CircleDollarSign aria-hidden="true" /> },
     { view: "ceo", label: t("Commandement Avenqo", "Avenqo Command"), icon: <Crown aria-hidden="true" /> },

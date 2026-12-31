@@ -37,6 +37,7 @@ import { fillContractCopy, getContractsUi } from "@/lib/i18n/contracts-ui-copy";
 import { privateLicenseRequiredForPlan } from "@/lib/contracts/private-license";
 import { isSandboxFrontend } from "@/lib/public-site";
 import { ContractPdfReader } from "@/components/settings/contract-pdf-reader";
+import { SignaturePad } from "@/components/settings/signature-pad";
 
 export interface ContractItem {
   id: string;
@@ -144,12 +145,20 @@ export function ContractsView() {
   const [pdfName, setPdfName] = useState("contrat.pdf");
   const [pdfError, setPdfError] = useState<string | null>(null);
 
-  // Défi de signature à usage unique
+  // Défi de signature à usage unique (étape 2 séparée de la signature)
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [challengeCode, setChallengeCode] = useState<string>("");
   const [challengeLoading, setChallengeLoading] = useState(false);
+  const [challengeVerifying, setChallengeVerifying] = useState(false);
+  const [challengeVerifiedAt, setChallengeVerifiedAt] = useState<string | null>(null);
   const [challengeDelivery, setChallengeDelivery] = useState<string | null>(null);
   const [challengeRecipientMasked, setChallengeRecipientMasked] = useState<string | null>(null);
+
+  // Étape 3 : signature manuscrite ou alternative avec consentement explicite
+  const [signatureMethod, setSignatureMethod] = useState<"DRAWN" | "TYPED">("DRAWN");
+  const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
+  const [typedSignatureName, setTypedSignatureName] = useState<string>("");
+  const [electronicSignatureConsent, setElectronicSignatureConsent] = useState<boolean>(false);
 
   // Wet-ink scan upload modal
   const [wetInkContract, setWetInkContract] = useState<ContractItem | null>(null);
@@ -276,8 +285,13 @@ export function ContractsView() {
       setConsentCheckbox(false);
       setChallengeId(null);
       setChallengeCode("");
+      setChallengeVerifiedAt(null);
       setChallengeDelivery(null);
       setChallengeRecipientMasked(null);
+      setSignatureMethod("DRAWN");
+      setSignatureDataUrl(null);
+      setTypedSignatureName("");
+      setElectronicSignatureConsent(false);
     } catch (err: any) {
       setPdfBytes(null);
       setPdfError(err?.publicMessage || err?.message || copy.pdfFailed);
@@ -324,6 +338,7 @@ export function ContractsView() {
         return;
       }
       setChallengeId(String(ch.challenge_id));
+      setChallengeVerifiedAt(null);
       setChallengeDelivery(delivery === "email" ? "email_accepted" : delivery === "sandbox_mailbox" ? "sandbox_internal_capture" : delivery);
       setChallengeRecipientMasked(typeof ch.recipient_masked === "string" ? ch.recipient_masked : null);
       setChallengeCode("");
@@ -349,6 +364,35 @@ export function ContractsView() {
     return copy.challengeDeliveredPending;
   };
 
+  const handleVerifyChallengeOnly = async () => {
+    if (!selectedContract || !challengeId || !/^\d{8}$/.test(challengeCode.trim())) {
+      setAlertError("Veuillez saisir le code OTP à 8 chiffres avant de valider.");
+      return;
+    }
+    setChallengeVerifying(true);
+    setAlertError(null);
+    try {
+      const res = await apiFetch(`/api/v1/contracts/${selectedContract.contract_type}/verify-challenge`, {
+        method: "POST",
+        headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({
+          challenge_id: challengeId,
+          challenge_code: challengeCode.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({} as Record<string, unknown>));
+      if (!res.ok || data.verified !== true) {
+        setChallengeVerifiedAt(null);
+        throw new Error(typeof data.detail === "string" ? data.detail : "Code OTP invalide ou expiré.");
+      }
+      setChallengeVerifiedAt(typeof data.verified_at === "string" ? data.verified_at : new Date().toISOString());
+    } catch (err: any) {
+      setAlertError(err?.message || "Code OTP invalide ou expiré.");
+    } finally {
+      setChallengeVerifying(false);
+    }
+  };
+
   const handleSubmitSignature = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedContract) return;
@@ -361,18 +405,45 @@ export function ContractsView() {
       setAlertError(copy.consentRequired);
       return;
     }
+    if (!challengeVerifiedAt) {
+      setAlertError("Veuillez d'abord valider votre code OTP (cela ne signe pas encore le contrat).");
+      return;
+    }
+    if (!electronicSignatureConsent) {
+      setAlertError("Veuillez confirmer votre consentement explicite à la signature électronique.");
+      return;
+    }
+    if (signatureMethod === "DRAWN" && !signatureDataUrl) {
+      setAlertError("Veuillez tracer votre signature manuscrite dans la zone prévue.");
+      return;
+    }
+    if (signatureMethod === "TYPED" && typedSignatureName.trim().length < 2) {
+      setAlertError("Veuillez saisir manuellement votre nom complet pour la signature alternative.");
+      return;
+    }
 
     setSignSubmitting(true);
     setAlertError(null);
 
     try {
       const headers = { ...getAuthHeaders(), "Content-Type": "application/json" };
+      let signerTimezone = "UTC";
+      try {
+        signerTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      } catch {
+        signerTimezone = "UTC";
+      }
       const body = {
         signatory_title: signatoryTitle,
         declared_authority: declaredAuthority,
         consent_checkbox: consentCheckbox,
         challenge_id: challengeId,
-        challenge_code: challengeCode,
+        challenge_code: challengeCode.trim(),
+        signature_method: signatureMethod,
+        signature_image_data_url: signatureMethod === "DRAWN" ? signatureDataUrl : undefined,
+        typed_signature_name: signatureMethod === "TYPED" ? typedSignatureName.trim() : undefined,
+        electronic_signature_consent: electronicSignatureConsent,
+        signer_timezone: signerTimezone,
       };
 
       const res = await apiFetch(`/api/v1/contracts/${selectedContract.contract_type}/sign`, {
@@ -1300,18 +1371,96 @@ export function ContractsView() {
                     <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                       {copy.verificationCode} *
                     </label>
-                    <input
-                      type="text"
-                      required
-                      value={challengeCode}
-                      onChange={(e) => setChallengeCode(e.target.value)}
-                      inputMode="numeric"
-                      pattern="[0-9]{8}"
-                      placeholder="Ex: 84920137"
-                      className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.02] text-xs font-mono font-bold text-slate-900 dark:text-white"
-                    />
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        required
+                        value={challengeCode}
+                        disabled={Boolean(challengeVerifiedAt)}
+                        onChange={(e) => {
+                          setChallengeCode(e.target.value);
+                          setChallengeVerifiedAt(null);
+                        }}
+                        inputMode="numeric"
+                        pattern="[0-9]{8}"
+                        placeholder="8 chiffres"
+                        className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.02] text-xs font-mono font-bold text-slate-900 dark:text-white disabled:opacity-60"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleVerifyChallengeOnly()}
+                        disabled={challengeVerifying || !challengeId || !/^\d{8}$/.test(challengeCode.trim()) || Boolean(challengeVerifiedAt)}
+                        className="shrink-0 rounded-xl border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-[11px] font-bold text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 disabled:opacity-40"
+                      >
+                        {challengeVerifiedAt ? "OTP validé" : (challengeVerifying ? "..." : "Valider le code")}
+                      </button>
+                    </div>
                   </div>
                 </div>
+
+                {challengeVerifiedAt && (
+                  <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-900 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+                    Code OTP validé — le contrat n&apos;est pas encore signé. Veuillez apposer votre signature ci-dessous puis cliquer volontairement sur « Signer électroniquement le contrat ».
+                  </div>
+                )}
+
+                {challengeVerifiedAt && (
+                  <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.02]">
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSignatureMethod("DRAWN")}
+                        className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                          signatureMethod === "DRAWN"
+                            ? "bg-[#0076FF] text-white"
+                            : "border border-slate-300 bg-white text-slate-700 dark:border-white/15 dark:bg-transparent dark:text-slate-200"
+                        }`}
+                      >
+                        Signature manuscrite
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSignatureMethod("TYPED")}
+                        className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                          signatureMethod === "TYPED"
+                            ? "bg-[#0076FF] text-white"
+                            : "border border-slate-300 bg-white text-slate-700 dark:border-white/15 dark:bg-transparent dark:text-slate-200"
+                        }`}
+                      >
+                        Méthode alternative (nom complet)
+                      </button>
+                    </div>
+
+                    {signatureMethod === "DRAWN" ? (
+                      <SignaturePad onChange={setSignatureDataUrl} />
+                    ) : (
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Saisissez manuellement votre nom complet (non prérempli) *
+                        </label>
+                        <input
+                          type="text"
+                          value={typedSignatureName}
+                          onChange={(e) => setTypedSignatureName(e.target.value)}
+                          placeholder="Prénom Nom"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#0B132B] text-sm font-semibold italic text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    )}
+
+                    <label className="flex items-start gap-2 cursor-pointer text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={electronicSignatureConsent}
+                        onChange={(e) => setElectronicSignatureConsent(e.target.checked)}
+                        className="mt-0.5 rounded text-[#0076FF]"
+                      />
+                      <span>
+                        Je consens explicitement à utiliser cette signature électronique comme signature engageante et équivalente à une signature manuscrite.
+                      </span>
+                    </label>
+                  </div>
+                )}
 
                 <div className="space-y-2 pt-1">
                   <label className="flex items-start gap-2 cursor-pointer text-xs font-medium text-slate-700 dark:text-slate-300">
@@ -1344,10 +1493,19 @@ export function ContractsView() {
                   </button>
                   <button
                     type="submit"
-                    disabled={signSubmitting || !declaredAuthority || !consentCheckbox || !challengeId || commercialBlocked}
+                    disabled={
+                      signSubmitting
+                      || !declaredAuthority
+                      || !consentCheckbox
+                      || !challengeVerifiedAt
+                      || !electronicSignatureConsent
+                      || (signatureMethod === "DRAWN" && !signatureDataUrl)
+                      || (signatureMethod === "TYPED" && typedSignatureName.trim().length < 2)
+                      || commercialBlocked
+                    }
                     className="px-6 py-2 rounded-xl bg-[#0076FF] hover:bg-blue-600 disabled:bg-slate-300 text-white font-bold text-xs shadow-md transition-all"
                   >
-                    {signSubmitting ? copy.signing : copy.signAction}
+                    {signSubmitting ? copy.signing : "Signer électroniquement le contrat"}
                   </button>
                 </div>
               </form>

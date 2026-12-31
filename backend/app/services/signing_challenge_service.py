@@ -73,6 +73,65 @@ class SigningChallengeService:
         self._db.flush()
         return challenge, code
 
+    def verify_challenge_only(
+        self,
+        *,
+        challenge_id: UUID,
+        code: str,
+        company_id: UUID,
+        user_id: UUID,
+        contract_id: UUID,
+        contract_version: str,
+        content_hash: str,
+        commercial_hash: str,
+    ) -> datetime | None:
+        """Verify an OTP code and record ``verified_at`` WITHOUT signing or consuming the challenge."""
+        challenge = self._db.get(ContractSigningChallenge, challenge_id)
+        if challenge is None or not code or not code.isdigit() or len(code) != 8:
+            return None
+        now = datetime.now(timezone.utc)
+        expires = challenge.expires_at
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=timezone.utc)
+        if challenge.used_at is not None or expires <= now or challenge.attempts >= self.MAX_ATTEMPTS:
+            return None
+        bound = (
+            challenge.company_id == company_id
+            and challenge.user_id == user_id
+            and challenge.contract_id == contract_id
+            and challenge.contract_version == contract_version
+            and challenge.content_hash == content_hash
+            and challenge.commercial_hash == commercial_hash
+            and challenge.action == self.ACTION
+        )
+        if not bound:
+            return None
+        digest = self._code_hash(code, challenge.salt)
+        if secrets.compare_digest(challenge.code_hash, digest):
+            self._db.execute(
+                update(ContractSigningChallenge)
+                .where(
+                    ContractSigningChallenge.id == challenge_id,
+                    ContractSigningChallenge.used_at.is_(None),
+                )
+                .values(verified_at=now)
+                .execution_options(synchronize_session=False)
+            )
+            self._db.commit()
+            return now
+        self._db.execute(
+            update(ContractSigningChallenge)
+            .where(
+                ContractSigningChallenge.id == challenge_id,
+                ContractSigningChallenge.used_at.is_(None),
+                ContractSigningChallenge.attempts < self.MAX_ATTEMPTS,
+            )
+            .values(attempts=ContractSigningChallenge.attempts + 1)
+            .execution_options(synchronize_session=False)
+        )
+        self._db.commit()
+        return None
+
     def verify_and_consume_challenge(
         self,
         *,

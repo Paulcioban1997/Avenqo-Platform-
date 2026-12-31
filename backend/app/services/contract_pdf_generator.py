@@ -23,6 +23,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.pdfgen import canvas
 from reportlab.platypus import (
     HRFlowable,
+    Image as RLImage,
     KeepTogether,
     Paragraph,
     SimpleDocTemplate,
@@ -130,6 +131,11 @@ class ContractPdfGenerator:
         legal_profile_data: dict[str, Any] | None = None,
         completion_record: dict[str, Any] | None = None,
         is_sandbox: bool = False,
+        signature_image_bytes: bytes | None = None,
+        signature_method: str = "TYPED",
+        typed_signature_name: str | None = None,
+        signer_timezone: str = "UTC",
+        otp_verified_at: datetime | None = None,
     ) -> bytes:
         buffer = io.BytesIO()
         doc = SimpleDocTemplate(
@@ -344,6 +350,46 @@ class ContractPdfGenerator:
         elements.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor("#0B132B"), spaceBefore=6, spaceAfter=10))
 
         client_date_str = signed_at.strftime("%Y-%m-%d %H:%M:%S UTC") if signed_at else "En attente de signature client"
+        sig_visual_elements: list[Any] = []
+        if signed_at:
+            if signature_image_bytes and str(signature_method).upper() == "DRAWN":
+                try:
+                    sig_img = RLImage(io.BytesIO(signature_image_bytes), width=180, height=58, kind="proportional")
+                    sig_box = Table([[sig_img]], colWidths=[230])
+                    sig_box.setStyle(
+                        TableStyle([
+                            ("BACKGROUND", (0, 0), (-1, -1), colors.white),
+                            ("BOX", (0, 0), (-1, -1), 0.75, colors.HexColor("#94A3B8")),
+                            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                            ("TOPPADDING", (0, 0), (-1, -1), 4),
+                            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                        ])
+                    )
+                    sig_visual_elements.append(sig_box)
+                    sig_visual_elements.append(Spacer(1, 4))
+                except Exception:
+                    pass
+            elif typed_signature_name or signatory_name:
+                typed_label = _escape_contract_text(typed_signature_name or signatory_name)
+                typed_box = Table(
+                    [[Paragraph(f"<i><font size='13' color='#0B132B'>{typed_label}</font></i>", body_style)]],
+                    colWidths=[230],
+                )
+                typed_box.setStyle(
+                    TableStyle([
+                        ("BACKGROUND", (0, 0), (-1, -1), colors.white),
+                        ("BOX", (0, 0), (-1, -1), 0.75, colors.HexColor("#94A3B8")),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                        ("TOPPADDING", (0, 0), (-1, -1), 6),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                    ])
+                )
+                sig_visual_elements.append(typed_box)
+                sig_visual_elements.append(Spacer(1, 4))
+
+        otp_str = otp_verified_at.strftime("%Y-%m-%d %H:%M:%S UTC") if otp_verified_at else "Enregistrée"
+        method_display = "Manuscrit tracé (DRAWN)" if str(signature_method).upper() == "DRAWN" else "Électronique alternatif (TYPED)"
 
         sig_party_client = [
             Paragraph("<b>POUR LE CLIENT (ENTREPRISE LOCATAIRE) :</b>", meta_label),
@@ -351,13 +397,15 @@ class ContractPdfGenerator:
             Paragraph(f"Dénomination : <b>{company_legal_label}</b>", body_style),
             Paragraph(f"Signataire : <b>{signatory_name or 'En attente'}</b>", body_style),
             Paragraph(f"Titre : <b>{signatory_title or 'Représentant Autorisé'}</b>", body_style),
-            Paragraph(f"Courriel : <b>{signatory_email or 'N/A'}</b>", body_style),
-            Paragraph(f"Date d'exécution : <b>{client_date_str}</b>", body_style),
-            Spacer(1, 6),
+            Paragraph(f"Courriel vérifié : <b>{signatory_email or 'N/A'}</b>", body_style),
+            Paragraph(f"Date d'exécution : <b>{client_date_str}</b> ({_escape_contract_text(signer_timezone or 'UTC')})", body_style),
+            Spacer(1, 4),
+            *sig_visual_elements,
             (
                 Paragraph(
                     "<font color='#059669'><b>[SIGNATURE CLIENT VÉRIFIÉE — AVENQO SECURE SIGN]</b></font><br/>"
-                    f"<font size='7' color='#475569'>Empreinte SHA-256 : {sha256_hash[:24]}...<br/>"
+                    f"<font size='7' color='#475569'>Méthode : {method_display} | OTP validé : {otp_str}<br/>"
+                    f"Empreinte SHA-256 : {sha256_hash[:24]}...<br/>"
                     f"Adresse IP : {ip_address or '127.0.0.1'} | Jeton Transaction : {audit_receipt_id or 'TX-AUTO'}</font>",
                     body_style,
                 )
