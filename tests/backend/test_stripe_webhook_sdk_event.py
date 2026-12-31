@@ -170,3 +170,63 @@ def test_invoice_company_id_reads_pre_basil_subscription_details_metadata(db_ses
 
     assert service._invoice_company_id(invoice) == company_id
     assert captured["metadata_company_id"] == str(company_id)
+
+
+@pytest.mark.parametrize("event_type", ["customer.subscription.created", "invoice.payment_succeeded"])
+def test_provider_only_sandbox_webhook_is_acknowledged_without_tenant(
+    db_session, settings, monkeypatch, event_type,
+) -> None:
+    from backend.app.models import StripeWebhookEvent
+
+    monkeypatch.setattr(settings, "environment", "sandbox")
+    service = BillingService(db_session, _OfflineGateway("sk_test_local"), settings, None, None)
+    event = _subscription_event(str(uuid4()), event_id="evt_provider_qa")
+    event["type"] = event_type
+    obj = event["data"]["object"]
+    obj["metadata"] = {"avenqo_qa": "provider-only"}
+    if event_type.startswith("invoice."):
+        obj["parent"] = {"subscription_details": {"metadata": obj.pop("metadata")}}
+    payload, header = _signed(event)
+    assert service.process_webhook(payload, header) is True
+    assert service.process_webhook(payload, header) is False
+    assert db_session.scalars(select(BillingAccount)).all() == []
+    assert len(db_session.scalars(select(StripeWebhookEvent)).all()) == 1
+
+
+def test_provider_only_marker_cannot_bypass_existing_tenant_or_live_mode(
+    db_session, settings, monkeypatch,
+) -> None:
+    monkeypatch.setattr(settings, "environment", "sandbox")
+    service = BillingService(db_session, _OfflineGateway("sk_test_local"), settings, None, None)
+    event = _subscription_event(str(uuid4()))
+    obj = event["data"]["object"]
+    obj["metadata"] = {"avenqo_qa": "provider-only"}
+    assert service._is_provider_only_qa_event(event["type"], event, obj) is True
+    monkeypatch.setattr(settings, "environment", "production")
+    assert service._is_provider_only_qa_event(event["type"], event, obj) is False
+    monkeypatch.setattr(settings, "environment", "sandbox")
+    event["livemode"] = True
+    assert service._is_provider_only_qa_event(event["type"], event, obj) is False
+    event["livemode"] = False
+    obj["metadata"]["avenqo_company_id"] = str(uuid4())
+    assert service._is_provider_only_qa_event(event["type"], event, obj) is False
+    obj["metadata"] = {"avenqo_qa": "provider-only"}
+    _company_with_account(db_session)
+    assert service._is_provider_only_qa_event(event["type"], event, obj) is False
+
+
+def test_unmarked_or_invalid_signature_still_rejected(db_session, settings, monkeypatch) -> None:
+    from backend.app.services.billing_service import BillingOperationError
+
+    monkeypatch.setattr(settings, "environment", "sandbox")
+    service = BillingService(db_session, _OfflineGateway("sk_test_local"), settings, None, None)
+    event = _subscription_event(str(uuid4()))
+    event["data"]["object"]["metadata"] = {}
+    payload, header = _signed(event)
+    with pytest.raises(BillingOperationError):
+        service.process_webhook(payload, header)
+    db_session.rollback()
+    event["data"]["object"]["metadata"] = {"avenqo_qa": "provider-only"}
+    payload, header = _signed(event, secret="whsec_wrong_unit_test")
+    with pytest.raises(StripeWebhookSignatureError):
+        service.process_webhook(payload, header)

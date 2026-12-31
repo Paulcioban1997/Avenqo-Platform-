@@ -884,6 +884,12 @@ class BillingService:
             and isinstance(event.get("created"), (int, float))
         ):
             data.setdefault("_avenqo_event_created", event["created"])
+        if self._is_provider_only_qa_event(event_type, event, data):
+            # Signed Stripe TEST certification events intentionally have no tenant.
+            # Record the event id for idempotency without changing billing or sending mail.
+            logger.info("Stripe provider-only QA event acknowledged: %s (%s)", event_id, event_type)
+            self._session.commit()
+            return True
         if event_type.startswith("customer.subscription."):
             self._sync_subscription(data, event_type=event_type, event_id=event_id)
         elif event_type.startswith("invoice."):
@@ -916,6 +922,36 @@ class BillingService:
         VoiceProvisioningService(self._session,self._settings,TelnyxClient(self._settings),VoiceBillingGateway(self._settings)).handle_verified_event(event)
         self._session.commit()
         return True
+
+    def _is_provider_only_qa_event(
+        self, event_type: str, event: dict[str, Any], data: Any,
+    ) -> bool:
+        """Only acknowledge explicitly tagged, unbound provider-only Sandbox tests."""
+        if not self._sandbox_test_stripe() or event.get("livemode") is not False:
+            return False
+        if not isinstance(data, dict) or not (
+            event_type.startswith("customer.subscription.") or event_type.startswith("invoice.")
+        ):
+            return False
+        parent = data.get("parent") or {}
+        details = parent.get("subscription_details") or {}
+        legacy_details = data.get("subscription_details") or {}
+        metadata_sources = [
+            data.get("metadata") or {},
+            details.get("metadata") or {},
+            legacy_details.get("metadata") or {},
+        ]
+        if any(m.get("avenqo_company_id") for m in metadata_sources):
+            return False
+        if not any(m.get("avenqo_qa") == "provider-only" for m in metadata_sources):
+            return False
+        customer_id = str(data.get("customer") or "")
+        if not customer_id:
+            return False
+        account = self._session.scalar(
+            select(BillingAccount).where(BillingAccount.stripe_customer_id == customer_id)
+        )
+        return account is None
 
     def _fulfill_credit_checkout(
         self,
