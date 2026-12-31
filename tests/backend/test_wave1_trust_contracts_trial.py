@@ -95,3 +95,25 @@ def test_square_adapter_accepts_sandbox_app_id_alias(monkeypatch) -> None:
     adapter = SquarePosAdapter()
     assert adapter.is_sandbox_token_configured is True
     assert not adapter.is_configured  # secret still required for full OAuth
+
+
+def test_platform_privacy_allows_readonly_company_contracts_only() -> None:
+    import pytest
+    from fastapi import HTTPException
+    from backend.app.core.platform_privacy import enforce_platform_route
+
+    operator = SimpleNamespace(is_platform_admin=True, platform_role="PLATFORM_SUPER_ADMIN")
+    path = "/api/v1/platform/companies/50a7f3ab-dec2-4d40-abb1-fb6e4e411f9a/contracts"
+
+    # Read-only GET is allowed for platform operators
+    enforce_platform_route(operator, "GET", path)
+
+    # Mutating POST on the contracts list endpoint stays blocked
+    with pytest.raises(HTTPException) as exc_post:
+        enforce_platform_route(operator, "POST", path)
+    assert exc_post.value.status_code == 403
+
+    # Business tenant routes stay strictly blocked
+    with pytest.raises(HTTPException) as exc_biz:
+        enforce_platform_route(operator, "GET", "/api/v1/accounting/overview")
+    assert exc_biz.value.status_code == 403

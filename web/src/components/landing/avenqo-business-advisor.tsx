@@ -33,6 +33,19 @@ const WELCOME_FR =
 const WELCOME_EN =
   "Hello! I'm your AVENQO advisor. Which industry does your business operate in? Discover how our AI helps optimize operations, analyze data and simplify daily management.";
 
+function renderInlineBold(text: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) =>
+    part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
+      <strong key={idx} className="font-semibold text-white">
+        {part.slice(2, -2)}
+      </strong>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    ),
+  );
+}
+
 export function AvenqoBusinessAdvisor() {
   const { locale } = useLocale();
   const isEn = locale.startsWith("en");
@@ -189,7 +202,7 @@ export function AvenqoBusinessAdvisor() {
           <div className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
             {messages.map((m, i) => (
               <div key={i} className={`rounded-xl px-3 py-2.5 leading-relaxed ${m.role === "user" ? "ml-8 bg-cyan-600/30 text-white" : "mr-4 bg-white/[0.06] text-slate-100"}`}>
-                <div className="whitespace-pre-line">{m.text}</div>
+                <div className="whitespace-pre-line">{renderInlineBold(m.text)}</div>
                 {m.links && m.links.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {m.links.map((l) => (
