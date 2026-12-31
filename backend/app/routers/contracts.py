@@ -90,12 +90,22 @@ class LegalProfilePayload(BaseModel):
     authorized_representative_authority_confirmed: bool = Field(...)
 
 
+class VerifyChallengeRequest(BaseModel):
+    challenge_id: str = Field(..., min_length=36, max_length=36)
+    challenge_code: str = Field(..., pattern=r"^\d{8}$")
+
+
 class ContractSignRequest(BaseModel):
     signatory_title: str = Field(..., min_length=2, max_length=120, description="Titre ou fonction légale du signataire (ex: Président, CEO)")
     declared_authority: bool = Field(..., description="Déclaration expresse d'autorité pour engager l'entreprise")
     consent_checkbox: bool = Field(..., description="Consentement exprès et explicite aux termes du contrat")
     challenge_id: str = Field(..., min_length=36, max_length=36)
     challenge_code: str = Field(..., pattern=r"^\d{8}$")
+    signature_method: str = Field(default="TYPED", pattern="^(DRAWN|TYPED)$")
+    signature_image_data_url: str | None = Field(default=None, max_length=280_000)
+    typed_signature_name: str | None = Field(default=None, max_length=160)
+    electronic_signature_consent: bool = Field(default=True)
+    signer_timezone: str | None = Field(default=None, max_length=64)
 
 
 class CountersignRequest(BaseModel):
@@ -540,6 +550,54 @@ def get_contract_detail(
     }
 
 
+@router.post("/{contract_type}/verify-challenge")
+def verify_contract_challenge_only(
+    contract_type: str,
+    payload: VerifyChallengeRequest,
+    tenant: TenantContext = Depends(get_tenant_context),
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+    service: ContractSignatureService = Depends(_get_service),
+) -> dict[str, Any]:
+    """Validate OTP code ONLY — never signs the contract automatically."""
+    company = db.get(Company, tenant.company_id)
+    if not company:
+        raise HTTPException(status_code=404, detail="Entreprise introuvable")
+    service.ensure_contracts_for_company(company)
+    try:
+        contract = service.get_contract(tenant.company_id, contract_type)
+    except ContractNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if service.signature_blocked(contract):
+        raise HTTPException(status_code=403, detail="Document en révision juridique — consultation seulement.")
+    schedule = CommercialReconciler.reconcile(company, service._settings)
+    if schedule.is_blocked:
+        raise HTTPException(status_code=400, detail="Divergence commerciale détectée.")
+    try:
+        parsed_id = UUID(payload.challenge_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Identifiant de défi invalide.") from exc
+    verified_at = SigningChallengeService(db).verify_challenge_only(
+        challenge_id=parsed_id,
+        code=payload.challenge_code,
+        company_id=company.id,
+        user_id=identity.user.id,
+        contract_id=contract.id,
+        contract_version=contract.version,
+        content_hash=service.compute_sha256(contract.content_text),
+        commercial_hash=SigningChallengeService.snapshot_hash(schedule.to_dict()),
+    )
+    if verified_at is None:
+        raise HTTPException(status_code=400, detail="Code OTP invalide, expiré ou déjà utilisé.")
+    return {
+        "verified": True,
+        "challenge_id": str(parsed_id),
+        "verified_at": verified_at.isoformat(),
+        "contract_signed": False,
+        "message": "Code OTP validé. Le contrat n'est pas encore signé : apposez votre signature et confirmez.",
+    }
+
+
 @router.post("/{contract_type}/sign")
 def sign_contract_electronic(
     contract_type: str,
@@ -573,6 +631,11 @@ def sign_contract_electronic(
             user_agent=user_agent,
             challenge_id=payload.challenge_id,
             challenge_code=payload.challenge_code,
+            signature_method=payload.signature_method,
+            signature_image_data_url=payload.signature_image_data_url,
+            typed_signature_name=payload.typed_signature_name,
+            electronic_signature_consent=payload.electronic_signature_consent,
+            signer_timezone=payload.signer_timezone,
         )
         return receipt
     except ContractAuthorityError as e:

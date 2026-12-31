@@ -21,6 +21,7 @@ PLATFORM_HTTP_ROUTES = frozenset({
     ("GET", "/api/v1/platform/profitability"),
     ("GET", "/api/v1/platform/command"),
     ("GET", "/api/v1/platform/notifications"),
+    ("POST", "/api/v1/platform/notifications/read-all"),
     ("GET", "/api/v1/platform/overview"),
     ("GET", "/api/v1/platform/metrics/availability"),
     ("GET", "/api/v1/platform/metrics/incidents"),
@@ -61,6 +62,12 @@ _PLATFORM_CLASSIFICATION_ROUTE = re.compile(
 _PLATFORM_COMPANY_CONTRACTS_ROUTE = re.compile(
     r"/api/v1/platform/companies/[0-9a-fA-F-]{36}/contracts"
 )
+_PLATFORM_COMPANY_CONTRACT_PDF_ROUTE = re.compile(
+    r"/api/v1/platform/companies/[0-9a-fA-F-]{36}/contracts/[A-Za-z0-9_]+/download"
+)
+_PLATFORM_NOTIFICATION_READ_ROUTE = re.compile(
+    r"/api/v1/platform/notifications/[0-9a-fA-F-]{36}/read"
+)
 _PLATFORM_AI_PROVIDER_CONTROL_ROUTE = re.compile(
     r"/api/v1/ceo/ai-provider-controls/(openai|anthropic|gemini|xai)"
 )
@@ -87,6 +94,10 @@ def enforce_platform_route(user: object, method: str, path: str) -> None:
     if method.upper() == "PATCH" and _PLATFORM_CLASSIFICATION_ROUTE.fullmatch(normalized_path):
         return
     if method.upper() == "GET" and _PLATFORM_COMPANY_CONTRACTS_ROUTE.fullmatch(normalized_path):
+        return
+    if method.upper() == "GET" and _PLATFORM_COMPANY_CONTRACT_PDF_ROUTE.fullmatch(normalized_path):
+        return
+    if method.upper() == "POST" and _PLATFORM_NOTIFICATION_READ_ROUTE.fullmatch(normalized_path):
         return
     if method.upper() == "PUT" and _PLATFORM_AI_PROVIDER_CONTROL_ROUTE.fullmatch(normalized_path):
         return

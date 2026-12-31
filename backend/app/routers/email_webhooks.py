@@ -114,6 +114,75 @@ async def resend_webhook(request: Request) -> dict[str, Any]:
         ",".join(masked_recipients),
         bounce_type,
     )
+
+    # Persist delivery status & notify Super Admin on definitive bounce/complaint
+    # (never alert when the bounced address is itself an admin inbox to avoid loops).
+    if email_id:
+        try:
+            from uuid import UUID
+            from backend.app.database import SessionLocal
+            from backend.app.dependencies.auth import get_account_notifier
+            from backend.app.services.admin_notification_service import (
+                dispatch_admin_commercial_notification,
+                resolve_admin_recipients,
+                update_delivery_status_by_provider_id,
+            )
+
+            status_map = {
+                "email.sent": "sent",
+                "email.delivered": "delivered",
+                "email.delivery_delayed": "delayed",
+                "email.bounced": "bounced",
+                "email.complained": "complained",
+            }
+            mapped_status = status_map.get(event_type, event_type)
+            err_detail = bounce_type or (event_type if event_type in {"email.bounced", "email.complained"} else None)
+            with SessionLocal() as db:
+                updated = update_delivery_status_by_provider_id(
+                    db,
+                    provider_message_id=email_id,
+                    status=mapped_status,
+                    last_error=err_detail,
+                )
+                if event_type in {"email.bounced", "email.complained"}:
+                    admin_set = {e.lower() for e in resolve_admin_recipients(settings)}
+                    lower_recipients = {str(r).strip().lower() for r in recipients[:5]}
+                    if not (lower_recipients and lower_recipients.issubset(admin_set)):
+                        raw_cid = updated.get("company_id")
+                        cid = UUID(raw_cid) if raw_cid else None
+                        dispatch_admin_commercial_notification(
+                            db,
+                            settings,
+                            get_account_notifier(),
+                            event_type="email_delivery_failed",
+                            event_key=f"resend_fail:{event_type}:{email_id}",
+                            category="email_delivery",
+                            priority="urgent",
+                            title="Échec définitif de livraison courriel",
+                            summary="Resend a signalé un rejet ou une plainte sur un courriel transactionnel important.",
+                            company_id=cid,
+                            details=(
+                                ("Événement Resend", event_type),
+                                ("Type de rejet", bounce_type or "Signalement"),
+                                ("Destinataire(s)", ", ".join(masked_recipients) or "Inconnu"),
+                                ("Référence Resend", email_id[:48]),
+                            ),
+                            callout_title="Action recommandée",
+                            callout_body="Vérifiez la validité de l'adresse courriel du client dans son dossier entreprise.",
+                            callout_tone="warning",
+                            safe_metadata={
+                                "resend_event": event_type,
+                                "bounce_type": bounce_type,
+                                "email_id": email_id,
+                                "recipients_masked": ",".join(masked_recipients),
+                            },
+                            commit=True,
+                        )
+                else:
+                    db.commit()
+        except Exception:
+            logger.warning("Resend webhook DB sync skipped email_id=%s", email_id[:32], exc_info=False)
+
     return {
         "received": True,
         "event_type": event_type,

@@ -612,6 +612,30 @@ class BillingService:
             },
         ))
         self._session.commit()
+        try:
+            from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
+            dispatch_admin_commercial_notification(
+                self._session,
+                self._settings,
+                self._notifier,
+                event_type="subscription_cancellation_scheduled",
+                event_key=f"sub_cancel_sched:{account.id}:{account.current_period_end.date().isoformat() if account.current_period_end else 'now'}",
+                category="subscription",
+                priority="commercial",
+                title=f"Résiliation programmée — {account.company.name}",
+                summary="Le client a désactivé le renouvellement automatique de son abonnement.",
+                company_id=company_id,
+                company_name=account.company.name,
+                details=(
+                    ("Forfait", str(account.plan_code)),
+                    ("Fin effective", account.current_period_end.date().isoformat() if account.current_period_end else "Fin de période"),
+                ),
+                safe_metadata={"plan": str(account.plan_code), "status": str(account.status)},
+                commit=True,
+            )
+        except Exception:
+            logger.warning("Admin cancel-scheduled notice skipped company_id=%s", company_id)
         return account
 
     def reactivate(self, company_id: UUID, *, actor_user_id: UUID | None = None) -> BillingAccount:
@@ -646,6 +670,31 @@ class BillingService:
             },
         ))
         self._session.commit()
+        try:
+            from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
+            dispatch_admin_commercial_notification(
+                self._session,
+                self._settings,
+                self._notifier,
+                event_type="subscription_reactivated",
+                event_key=f"sub_reactivated:{account.id}:{datetime.now(timezone.utc).strftime('%Y-%m-%d')}",
+                category="subscription",
+                priority="commercial",
+                title=f"Abonnement réactivé — {account.company.name}",
+                summary="Le client a réactivé le renouvellement automatique avant expiration.",
+                company_id=company_id,
+                company_name=account.company.name,
+                details=(
+                    ("Forfait", str(account.plan_code)),
+                    ("Prochain renouvellement", account.current_period_end.date().isoformat() if account.current_period_end else "N/A"),
+                ),
+                callout_tone="success",
+                safe_metadata={"plan": str(account.plan_code), "status": str(account.status)},
+                commit=True,
+            )
+        except Exception:
+            logger.warning("Admin reactivation notice skipped company_id=%s", company_id)
         return account
 
     def create_portal(self, company: Company) -> str:
@@ -991,6 +1040,41 @@ class BillingService:
             purchase.credits_granted = credits_to_grant
             purchase.credits_remaining = credits_to_grant
         purchase.status = "partially_refunded" if purchase.refunded_amount else "paid"
+        if credits_to_grant > 0:
+            try:
+                from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
+                comp = self._session.get(Company, purchase.company_id)
+                cur = (purchase.currency or "cad").upper()
+                dispatch_admin_commercial_notification(
+                    self._session,
+                    self._settings,
+                    self._notifier,
+                    event_type="credit_pack_purchased",
+                    event_key=f"credit_pack:{purchase.id}",
+                    category="payment",
+                    priority="commercial",
+                    title=f"Achat de crédits IA — {comp.name if comp else ''}",
+                    summary=f"Pack {pack.code} ({credits_to_grant:,} crédits IA) payé et crédité.",
+                    company_id=purchase.company_id,
+                    company_name=comp.name if comp else None,
+                    details=(
+                        ("Pack", pack.code),
+                        ("Crédits ajoutés", str(credits_to_grant)),
+                        ("Montant payé", f"{int(purchase.amount_paid or 0) / 100:.2f} {cur}"),
+                    ),
+                    livemode=purchase.stripe_livemode,
+                    safe_metadata={
+                        "plan": str(purchase.plan_code),
+                        "status": purchase.status,
+                        "amount_cents": int(purchase.amount_paid or 0),
+                        "currency": cur,
+                        "reference": str(purchase.stripe_checkout_session_id or purchase.id),
+                    },
+                    commit=False,
+                )
+            except Exception:
+                logger.warning("Admin credit-pack notice skipped purchase_id=%s", purchase.id)
 
     def _resolve_credit_purchase(
         self,
@@ -1122,6 +1206,51 @@ class BillingService:
                 or metadata.get("avenqo_credit_purchase_id")
             ):
                 raise BillingOperationError("Achat de crédits introuvable pour le remboursement")
+            # Also notify Super Admin for subscription/general Stripe charge refunds.
+            charge_id = str(charge.get("id") or "")
+            charge_customer = str(charge.get("customer") or "")
+            ref_amt = int(charge.get("amount_refunded") or 0)
+            tot_amt = int(charge.get("amount") or 0)
+            ref_cur = str(charge.get("currency") or "cad").upper()
+            if charge_id and ref_amt > 0 and charge_customer:
+                acct = self._session.scalar(select(BillingAccount).where(BillingAccount.stripe_customer_id == charge_customer))
+                if acct is not None:
+                    try:
+                        from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
+                        is_full = tot_amt > 0 and ref_amt >= tot_amt
+                        label = "Remboursement total" if is_full else "Remboursement partiel"
+                        dispatch_admin_commercial_notification(
+                            self._session,
+                            self._settings,
+                            self._notifier,
+                            event_type="refund_issued",
+                            event_key=f"refund:{charge_id}:{ref_amt}",
+                            category="payment",
+                            priority="commercial",
+                            title=f"{label} — {acct.company.name}",
+                            summary=f"{label} confirmé sur Stripe ({ref_amt / 100:.2f} {ref_cur}).",
+                            company_id=acct.company_id,
+                            company_name=acct.company.name,
+                            details=(
+                                ("Type", label),
+                                ("Montant remboursé", f"{ref_amt / 100:.2f} {ref_cur}"),
+                                ("Montant initial", f"{tot_amt / 100:.2f} {ref_cur}"),
+                                ("Référence", charge_id),
+                            ),
+                            callout_tone="warning",
+                            livemode=charge.get("livemode") if isinstance(charge.get("livemode"), bool) else None,
+                            safe_metadata={
+                                "plan": str(acct.plan_code),
+                                "status": "refunded" if is_full else "partially_refunded",
+                                "amount_cents": ref_amt,
+                                "currency": ref_cur,
+                                "reference": charge_id,
+                            },
+                            commit=False,
+                        )
+                    except Exception:
+                        logger.warning("Admin refund notice skipped charge_id=%s", charge_id)
             return
         if payment_intent_id:
             if purchase.stripe_payment_intent_id not in {None, payment_intent_id}:
@@ -1305,6 +1434,8 @@ class BillingService:
         incoming_status = str(subscription.get("status") or "")
         previous_plan = account.plan_code
         previous_subscription = account.stripe_subscription_id
+        previous_cancel_at_period_end = bool(account.cancel_at_period_end)
+        previous_interval = str((account.trial_notifications_json or {}).get("verified_billing_interval") or "")
         # Ignore out-of-order deletion or terminal cancellation for a previously replaced subscription.
         if (
             account.stripe_subscription_id
@@ -1388,6 +1519,33 @@ class BillingService:
                 effective_at=account.subscription_cancelled_at,
                 livemode=subscription.get("livemode") if isinstance(subscription.get("livemode"), bool) else None,
             )
+            try:
+                from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
+                dispatch_admin_commercial_notification(
+                    self._session,
+                    self._settings,
+                    self._notifier,
+                    event_type="subscription_cancelled",
+                    event_key=f"sub_deleted:{sub_id}",
+                    category="subscription",
+                    priority="commercial",
+                    title=f"Abonnement résilié — {account.company.name}",
+                    summary="L'abonnement Stripe a pris fin et les droits payants associés sont suspendus.",
+                    company_id=company_id,
+                    company_name=account.company.name,
+                    details=(
+                        ("Forfait", str(account.plan_code)),
+                        ("Statut", str(account.status)),
+                        ("Date effective", (account.subscription_cancelled_at or datetime.now(timezone.utc)).date().isoformat()),
+                    ),
+                    callout_tone="warning",
+                    livemode=subscription.get("livemode") if isinstance(subscription.get("livemode"), bool) else None,
+                    safe_metadata={"plan": str(account.plan_code), "status": str(account.status), "reference": sub_id},
+                    commit=False,
+                )
+            except Exception:
+                logger.warning("Admin subscription-deleted notice skipped company_id=%s", company_id)
             notifs = dict(account.trial_notifications_json or {})
             if not notifs.get("email_cancelled_sent_at"):
                 try:
@@ -1415,15 +1573,105 @@ class BillingService:
                             account.trial_notifications_json = notifs
                 except Exception:
                     logger.warning("Failed to deliver subscription cancellation email company_id=%s", company_id)
-        elif (event_id and event_type == "customer.subscription.updated"
-              and previous_subscription == sub_id and previous_plan != account.plan_code):
-            record_commercial_event(
-                self._session, company_id=company_id, event_type="subscription_changed",
-                reference=event_id, plan=account.plan_code, status=account.status,
-                interval=(core_item["price"].get("recurring") or {}).get("interval"),
-                effective_at=period_start_dt, ends_at=account.current_period_end,
-                livemode=subscription.get("livemode") if isinstance(subscription.get("livemode"), bool) else None,
-            )
+        elif event_id and event_type == "customer.subscription.updated" and previous_subscription == sub_id:
+            new_interval = str((core_item["price"].get("recurring") or {}).get("interval") or "")
+            if new_interval in {"month", "year"}:
+                tnotifs = dict(account.trial_notifications_json or {})
+                tnotifs["verified_billing_interval"] = new_interval
+                account.trial_notifications_json = tnotifs
+            tier_rank = {"base": 1, "professional": 2, "enterprise": 3}
+            lm = subscription.get("livemode") if isinstance(subscription.get("livemode"), bool) else None
+            if previous_plan != account.plan_code:
+                upgraded = tier_rank.get(str(account.plan_code).lower(), 0) >= tier_rank.get(str(previous_plan).lower(), 0)
+                ev_t = "plan_upgraded" if upgraded else "plan_downgraded"
+                title_fr = f"Changement de forfait ({'supérieur' if upgraded else 'inférieur'}) — {account.company.name}"
+                record_commercial_event(
+                    self._session, company_id=company_id, event_type=ev_t,
+                    reference=event_id, plan=account.plan_code, status=account.status,
+                    interval=new_interval or None,
+                    effective_at=period_start_dt, ends_at=account.current_period_end,
+                    livemode=lm,
+                )
+                try:
+                    from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
+                    dispatch_admin_commercial_notification(
+                        self._session,
+                        self._settings,
+                        self._notifier,
+                        event_type=ev_t,
+                        event_key=f"sub_plan:{event_id}",
+                        category="subscription",
+                        priority="commercial",
+                        title=title_fr,
+                        summary=f"Passage de {previous_plan} vers {account.plan_code}.",
+                        company_id=company_id,
+                        company_name=account.company.name,
+                        details=(
+                            ("Ancien forfait", str(previous_plan)),
+                            ("Nouveau forfait", str(account.plan_code)),
+                            ("Fréquence", "Annuelle" if new_interval == "year" else "Mensuelle"),
+                        ),
+                        livemode=lm,
+                        safe_metadata={"plan": str(account.plan_code), "previous_plan": str(previous_plan), "status": str(account.status), "reference": event_id},
+                        commit=False,
+                    )
+                except Exception:
+                    logger.warning("Admin plan-change notice skipped company_id=%s", company_id)
+            if previous_interval in {"month", "year"} and new_interval in {"month", "year"} and previous_interval != new_interval:
+                try:
+                    from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
+                    dispatch_admin_commercial_notification(
+                        self._session,
+                        self._settings,
+                        self._notifier,
+                        event_type="billing_interval_changed",
+                        event_key=f"sub_interval:{event_id}",
+                        category="subscription",
+                        priority="commercial",
+                        title=f"Fréquence de facturation modifiée — {account.company.name}",
+                        summary=f"Changement de fréquence : {previous_interval} → {new_interval}.",
+                        company_id=company_id,
+                        company_name=account.company.name,
+                        details=(
+                            ("Ancienne fréquence", "Annuelle" if previous_interval == "year" else "Mensuelle"),
+                            ("Nouvelle fréquence", "Annuelle" if new_interval == "year" else "Mensuelle"),
+                            ("Forfait", str(account.plan_code)),
+                        ),
+                        livemode=lm,
+                        safe_metadata={"plan": str(account.plan_code), "interval": new_interval, "status": str(account.status), "reference": event_id},
+                        commit=False,
+                    )
+                except Exception:
+                    logger.warning("Admin interval-change notice skipped company_id=%s", company_id)
+            if previous_cancel_at_period_end != account.cancel_at_period_end:
+                ev_c = "subscription_cancellation_scheduled" if account.cancel_at_period_end else "subscription_reactivated"
+                try:
+                    from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
+                    dispatch_admin_commercial_notification(
+                        self._session,
+                        self._settings,
+                        self._notifier,
+                        event_type=ev_c,
+                        event_key=f"sub_cancel_toggle:{event_id}",
+                        category="subscription",
+                        priority="commercial",
+                        title=(f"Résiliation programmée — {account.company.name}" if account.cancel_at_period_end else f"Abonnement réactivé — {account.company.name}"),
+                        summary=("Renouvellement automatique désactivé." if account.cancel_at_period_end else "Renouvellement automatique réactivé avant expiration."),
+                        company_id=company_id,
+                        company_name=account.company.name,
+                        details=(
+                            ("Forfait", str(account.plan_code)),
+                            ("Échéance", account.current_period_end.date().isoformat() if account.current_period_end else "N/A"),
+                        ),
+                        livemode=lm,
+                        safe_metadata={"plan": str(account.plan_code), "status": str(account.status), "reference": event_id},
+                        commit=False,
+                    )
+                except Exception:
+                    logger.warning("Admin cancel-toggle notice skipped company_id=%s", company_id)
 
     def _sync_paid_addons(self, account: BillingAccount, subscription: dict[str, Any]) -> None:
         """Grant add-on rights only from a paid active subscription item."""
@@ -1431,10 +1679,44 @@ class BillingService:
         from backend.app.services.addon_service import sync_subscription_addons
 
         sync_subscription_addons(self._session, account, subscription, self._settings.stripe_addon_code)
+        if str(subscription.get("status") or "").lower() == "active":
+            items = ((subscription.get("items") or {}).get("data") or [])
+            for item in items:
+                price_id = str((item.get("price") or {}).get("id") or "")
+                addon_code = self._settings.stripe_addon_code(price_id)
+                qty = int(item.get("quantity") or 1)
+                if addon_code and qty > 0:
+                    try:
+                        from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
+                        dispatch_admin_commercial_notification(
+                            self._session,
+                            self._settings,
+                            self._notifier,
+                            event_type="addon_purchased",
+                            event_key=f"addon:{subscription.get('id')}:{addon_code}:{qty}",
+                            category="payment",
+                            priority="commercial",
+                            title=f"Extension activée — {account.company.name}",
+                            summary=f"Extension {addon_code} (quantité : {qty}) active sur l'abonnement.",
+                            company_id=account.company_id,
+                            company_name=account.company.name,
+                            details=(
+                                ("Extension", addon_code),
+                                ("Quantité", str(qty)),
+                                ("Forfait", str(account.plan_code)),
+                            ),
+                            livemode=subscription.get("livemode") if isinstance(subscription.get("livemode"), bool) else None,
+                            safe_metadata={"plan": str(account.plan_code), "addon_code": addon_code, "quantity": qty, "status": "active"},
+                            commit=False,
+                        )
+                    except Exception:
+                        logger.warning("Admin addon notice skipped company_id=%s", account.company_id)
 
     def _sync_invoice(self, invoice: dict[str, Any], *, event_type: str = "", event_id: str = "") -> None:
         company_id = self._invoice_company_id(invoice)
         account = self.get_account(company_id)
+        prior_account_status = str(account.status or "").lower()
         existing = self._session.scalar(select(BillingInvoice).where(
             BillingInvoice.stripe_invoice_id == str(invoice["id"]),
         ))
@@ -1549,6 +1831,50 @@ class BillingService:
                     effective_at=values["period_start"], ends_at=values["period_end"],
                     livemode=values["stripe_livemode"],
                 )
+            try:
+                from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
+                amt_str = f"{int(values['amount_paid']) / 100:.2f} {str(values['currency']).upper()}"
+                if prior_account_status in {"past_due", "unpaid"}:
+                    pay_ev, pay_title = "payment_recovered", f"Paiement régularisé — {account.company.name}"
+                    pay_summary = f"Un paiement précédemment échoué a été régularisé ({amt_str})."
+                elif invoice.get("billing_reason") == "subscription_create":
+                    pay_ev, pay_title = "subscription_activated", f"Nouvel abonnement payé & activé — {account.company.name}"
+                    pay_summary = f"Paiement réellement confirmé par Stripe ({amt_str}). Activation commerciale effectuée."
+                else:
+                    pay_ev, pay_title = "payment_succeeded", f"Paiement confirmé — {account.company.name}"
+                    pay_summary = f"Paiement de renouvellement confirmé par Stripe ({amt_str})."
+                dispatch_admin_commercial_notification(
+                    self._session,
+                    self._settings,
+                    self._notifier,
+                    event_type=pay_ev,
+                    event_key=f"inv_paid:{invoice['id']}",
+                    category="payment",
+                    priority="commercial",
+                    title=pay_title,
+                    summary=pay_summary,
+                    company_id=company_id,
+                    company_name=account.company.name,
+                    details=(
+                        ("Forfait", str(plan_code)),
+                        ("Montant encaissé", amt_str),
+                        ("Facture", str(invoice.get("number") or invoice["id"])),
+                        ("Statut", "Paiement confirmé (LIVE)" if values["stripe_livemode"] is True else "Paiement confirmé (TEST)"),
+                    ),
+                    callout_tone="success",
+                    livemode=values["stripe_livemode"],
+                    safe_metadata={
+                        "plan": str(plan_code),
+                        "status": "paid",
+                        "amount_cents": int(values["amount_paid"]),
+                        "currency": str(values["currency"]).upper(),
+                        "reference": str(invoice["id"]),
+                    },
+                    commit=False,
+                )
+            except Exception:
+                logger.warning("Admin invoice-paid notice skipped invoice=%s", invoice.get("id"))
         elif event_type == "invoice.payment_failed" and event_id:
             record_commercial_event(
                 self._session, company_id=company_id, event_type="payment_failed",
@@ -1556,6 +1882,42 @@ class BillingService:
                 amount_cents=values["amount_due"], currency=values["currency"],
                 effective_at=issued_at, livemode=values["stripe_livemode"],
             )
+            try:
+                from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
+                due_str = f"{int(values['amount_due']) / 100:.2f} {str(values['currency']).upper()}"
+                dispatch_admin_commercial_notification(
+                    self._session,
+                    self._settings,
+                    self._notifier,
+                    event_type="payment_failed",
+                    event_key=f"inv_failed:{event_id}",
+                    category="payment",
+                    priority="urgent",
+                    title=f"Paiement échoué / impayé — {account.company.name}",
+                    summary=f"Stripe a signalé un échec de paiement ({due_str}).",
+                    company_id=company_id,
+                    company_name=account.company.name,
+                    details=(
+                        ("Forfait", str(plan_code)),
+                        ("Montant dû", due_str),
+                        ("Facture", str(invoice.get("number") or invoice["id"])),
+                    ),
+                    callout_title="Action urgente",
+                    callout_body="Suivez ce dossier dans le Super Admin pour régulariser le paiement.",
+                    callout_tone="warning",
+                    livemode=values["stripe_livemode"],
+                    safe_metadata={
+                        "plan": str(plan_code),
+                        "status": "failed",
+                        "amount_cents": int(values["amount_due"]),
+                        "currency": str(values["currency"]).upper(),
+                        "reference": event_id,
+                    },
+                    commit=False,
+                )
+            except Exception:
+                logger.warning("Admin invoice-failed notice skipped event_id=%s", event_id)
         if invoice.get("status") == "paid" and existing.email_sent_at is None:
             recipient = self._invoice_recipient(account.company, values["customer_email"])
             if (

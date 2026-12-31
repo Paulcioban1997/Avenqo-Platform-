@@ -846,6 +846,41 @@ def close_company(
         )
     )
     db.commit()
+    try:
+        from backend.app.config.settings import get_settings
+        from backend.app.dependencies.auth import get_account_notifier
+        from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
+        dispatch_admin_commercial_notification(
+            db,
+            get_settings(),
+            get_account_notifier(),
+            event_type="company_deletion_requested",
+            event_key=f"company_deletion:{company.id}:{now.strftime('%Y-%m-%d')}",
+            category="deletion",
+            priority="action_required",
+            title=f"Demande de suppression d'entreprise — {company.name}",
+            summary="Le propriétaire autorisé a demandé la fermeture de son entreprise et la suspension du compte.",
+            company_id=company.id,
+            company_name=company.name,
+            details=(
+                ("Demandeur", f"{user.first_name} {user.last_name}".strip() or user.email),
+                ("Renouvellement Stripe annulé", "Oui" if stripe_cancelled else "Non / aucun abonnement actif"),
+                ("Sessions révoquées", str(len(sessions))),
+                ("Date UTC", now.strftime("%Y-%m-%d %H:%M UTC")),
+            ),
+            callout_title="Action administrative à suivre",
+            callout_body="Les données fiscales et journaux d'audit sont conservés selon les obligations légales applicables.",
+            callout_tone="warning",
+            safe_metadata={
+                "status": "closure_requested",
+                "stripe_auto_renew_cancelled": stripe_cancelled,
+                "revoked_sessions": len(sessions),
+            },
+            commit=True,
+        )
+    except Exception:
+        pass
     _clear_auth_cookies(response)
     return {
         "closure_requested": True,

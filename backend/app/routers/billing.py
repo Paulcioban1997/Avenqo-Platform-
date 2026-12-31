@@ -1204,28 +1204,44 @@ def request_enterprise_quote(
         identity.user.company_id,
     )
 
-    # Deliver notification emails to Avenqo leadership
-    subject = f"Demande de devis Enterprise — {identity.user.company.name} ({reference_id})"
-    body = "\n".join([
-        "Nouvelle demande de devis Enterprise Avenqo",
-        f"Numéro de référence : {reference_id}",
-        f"Entreprise : {identity.user.company.name} ({identity.user.company_id})",
-        f"Contact : {quote.contact_name}",
-        f"Email : {quote.contact_email}",
-        f"Téléphone : {quote.contact_phone or 'Non renseigné'}",
-        f"Modules demandés : {', '.join(quote.requested_modules or []) or 'Tous les modules Enterprise'}",
-        f"Utilisateurs estimés : {quote.estimated_users or 'Non spécifié'}",
-        f"Volume mensuel attendu : {quote.monthly_volume or 'Non spécifié'}",
-        f"Intégrations requises : {', '.join(quote.required_integrations or []) or 'Standard'}",
-        f"Message du client : {quote.notes or 'Aucun message supplémentaire'}",
-        f"Date et heure de soumission : {now.isoformat()}",
-    ])
-    for admin_email in ("info@avenqo.ca", "paulmircea15@gmail.com"):
-        try:
-            notifier.send_transactional(admin_email, subject, body)
-            logger.info("Enterprise quote notification email delivered to %s", admin_email)
-        except Exception as exc:
-            logger.warning("Échec de livraison email de devis à %s: %s", admin_email, exc)
+    # Deliver branded corporate notification via centralized Super Admin Notification Center
+    from backend.app.config.settings import get_settings
+    from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
+    dispatch_admin_commercial_notification(
+        db,
+        get_settings(),
+        notifier,
+        event_type="enterprise_quote_requested",
+        event_key=f"quote:{reference_id}",
+        category="quote",
+        priority="opportunity",
+        title=f"Demande de devis Enterprise — {identity.user.company.name}",
+        summary="Une entreprise a soumis une demande de devis Enterprise personnalisée.",
+        company_id=identity.user.company_id,
+        company_name=identity.user.company.name,
+        details=(
+            ("Référence", reference_id),
+            ("Contact", quote.contact_name or "Non renseigné"),
+            ("Courriel", quote.contact_email or "Non renseigné"),
+            ("Téléphone", quote.contact_phone or "Non renseigné"),
+            ("Modules demandés", ", ".join(quote.requested_modules or []) or "Tous les modules Enterprise"),
+            ("Utilisateurs estimés", str(quote.estimated_users or "Non spécifié")),
+            ("Volume mensuel attendu", str(quote.monthly_volume or "Non spécifié")),
+            ("Intégrations requises", ", ".join(quote.required_integrations or []) or "Standard"),
+            ("Message", (quote.notes or "Aucun message supplémentaire")[:800]),
+        ),
+        callout_title="Opportunité commerciale",
+        callout_body="Consultez le dossier de l'entreprise dans le Super Admin pour répondre sous 1 jour ouvrable.",
+        callout_tone="info",
+        safe_metadata={
+            "reference": reference_id,
+            "status": "received",
+            "plan": "enterprise",
+            "contact_name": (quote.contact_name or "")[:120],
+        },
+        commit=True,
+    )
 
     return EnterpriseQuoteResponse(
         reference_id=reference_id,
@@ -1341,6 +1357,8 @@ def confirm_trial_activation(
     db.commit()
     try:
         from backend.app.dependencies.auth import get_account_notifier
+        from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
         comp = db.get(Company, identity.user.company_id)
         notifier = get_account_notifier()
         deliver_trial_lifecycle_email(
@@ -1356,6 +1374,30 @@ def confirm_trial_activation(
             end_date=account.trial_ends_at.date().isoformat() if account.trial_ends_at else "",
             price_label=f"{account.plan_code} ({getattr(comp, 'currency_code', 'CAD') or 'CAD'})",
             recipient_verified=(getattr(identity.user, "email_verified_at", None) is not None),
+        )
+        dispatch_admin_commercial_notification(
+            db,
+            settings,
+            notifier,
+            event_type="trial_continuation_confirmed",
+            event_key=f"trial_confirm:{account.id}:{sub_id or 'local'}",
+            category="trial",
+            priority="commercial",
+            title="Fin d'essai 7 j — Client a choisi de CONTINUER",
+            summary=f"{comp.name if comp else 'Une entreprise'} a confirmé explicitement vouloir poursuivre après son essai gratuit.",
+            company_id=identity.user.company_id,
+            company_name=comp.name if comp else None,
+            details=(
+                ("Décision", "Continuer l'abonnement (consentement explicite)"),
+                ("Forfait choisi", str(account.plan_code)),
+                ("Statut de paiement", "En attente de confirmation définitive Stripe"),
+                ("Fin d'essai prévue", account.trial_ends_at.date().isoformat() if account.trial_ends_at else "N/A"),
+            ),
+            callout_title="Distinction décision vs paiement",
+            callout_body="Cet événement enregistre le consentement client. Une seconde notification confirmera l'encaissement réel dès réception de invoice.paid.",
+            callout_tone="info",
+            safe_metadata={"plan": str(account.plan_code), "status": str(account.status), "reference": str(sub_id or account.id)},
+            commit=True,
         )
     except Exception:
         logger.warning("trial_confirmed_email_skipped", exc_info=False)
@@ -1419,6 +1461,8 @@ def decline_trial_continuation(
     db.commit()
     try:
         from backend.app.dependencies.auth import get_account_notifier
+        from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
         comp = db.get(Company, identity.user.company_id)
         notifier = get_account_notifier()
         deliver_trial_lifecycle_email(
@@ -1434,6 +1478,30 @@ def decline_trial_continuation(
             end_date=account.trial_ends_at.date().isoformat() if account.trial_ends_at else "",
             price_label="",
             recipient_verified=(getattr(identity.user, "email_verified_at", None) is not None),
+        )
+        dispatch_admin_commercial_notification(
+            db,
+            settings,
+            notifier,
+            event_type="trial_declined",
+            event_key=f"trial_decline:{account.id}:{sub_id or 'local'}",
+            category="trial",
+            priority="followup",
+            title="Fin d'essai 7 j — Client a choisi de NE PAS continuer",
+            summary=f"{comp.name if comp else 'Une entreprise'} a clôturé son essai gratuit de 7 jours sans poursuivre.",
+            company_id=identity.user.company_id,
+            company_name=comp.name if comp else None,
+            details=(
+                ("Décision", "Ne pas poursuivre l'abonnement"),
+                ("Forfait essayé", str(account.plan_code)),
+                ("Montant prélevé", "0,00 $ (aucun prélèvement)"),
+                ("Export de données", "Conservé disponible pour le client"),
+            ),
+            callout_title="Suivi commercial recommandé",
+            callout_body="Aucun frais n'a été prélevé. Vous pouvez consulter le dossier dans le Super Admin.",
+            callout_tone="warning",
+            safe_metadata={"plan": str(account.plan_code), "status": str(account.status), "reference": str(sub_id or account.id)},
+            commit=True,
         )
     except Exception:
         logger.warning("trial_declined_email_skipped", exc_info=False)

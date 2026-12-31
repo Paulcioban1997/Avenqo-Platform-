@@ -28,6 +28,8 @@ import { EarthGlobe, type EarthMarker } from "@/components/global-intelligence/e
 import { useOptionalSession } from "@/lib/session-context";
 import { MobileNavDrawer, PlatformSidebar, type PlatformView, type SyncState } from "./platform-navigation";
 import { CEOCommandCenter } from "./ceo-command-center";
+import { CompanyContractsDossier } from "./company-contracts-dossier";
+import { PlatformNotificationsPanel } from "./platform-notifications-panel";
 import { MissionControlView } from "./mission-control/mission-control-view";
 import { MissionIncidents } from "./mission-control/mission-incidents";
 import { MissionFooter, MissionFrame, MissionTopbar } from "./mission-control/mission-shell";
@@ -237,6 +239,7 @@ export function PlatformConsole() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<PlatformView>("mission");
+  const [selectedDossierCompanyId, setSelectedDossierCompanyId] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [period, setPeriod] = useState<Period>("month");
@@ -336,6 +339,19 @@ export function PlatformConsole() {
       window.clearInterval(timer);
     };
   }, [locale, loadNotifications]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab");
+    const companyParam = params.get("company");
+    if (companyParam) {
+      setSelectedDossierCompanyId(companyParam);
+      setView("management");
+    } else if (tabParam === "notifications") {
+      setView("notifications");
+    }
+  }, []);
 
   useEffect(() => {
     if (view !== "management" && view !== "credits" && view !== "billing" && view !== "mission" && view !== "incidents") return;
@@ -656,6 +672,59 @@ export function PlatformConsole() {
               t={t}
             />
           )}
+
+          {view === "notifications" && (
+            <PlatformNotificationsPanel
+              locale={language}
+              t={t}
+              onOpenCompany={(cid) => {
+                setSelectedDossierCompanyId(cid);
+                setView("management");
+              }}
+            />
+          )}
+
+          {data && view === "management" && (() => {
+            const activeDossierCompany = data.companies.find((c) => c.id === selectedDossierCompanyId) ?? null;
+            return (
+              <div className="mb-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 dark:border-white/10 dark:bg-[#0B132B]">
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    {t("Dossier contractuel (4 contrats)", "Contractual dossier (4 agreements)")}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={selectedDossierCompanyId || ""}
+                      onChange={(e) => setSelectedDossierCompanyId(e.target.value || null)}
+                      className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-900 dark:border-white/10 dark:bg-white/[0.04] dark:text-white"
+                    >
+                      <option value="">{t("Sélectionner une entreprise…", "Select a company…")}</option>
+                      {data.companies.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                    {activeDossierCompany && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDossierCompanyId(null)}
+                        className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300"
+                      >
+                        {t("Fermer", "Close")}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {activeDossierCompany && (
+                  <CompanyContractsDossier
+                    companyId={activeDossierCompany.id}
+                    companyName={activeDossierCompany.name}
+                    locale={language}
+                    t={t}
+                  />
+                )}
+              </div>
+            );
+          })()}
 
           {data && view === "management" && (
             <CompanyDirectory

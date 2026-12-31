@@ -98,12 +98,30 @@ def notifications(
     response: Response,
     identity: CurrentIdentity = Depends(require_platform_admin),
     db: Session = Depends(get_db),
+    company_id: UUID | None = Query(default=None),
+    category: str | None = Query(default=None, max_length=40),
+    status_filter: Literal["all", "unread", "read"] = Query(default="all", alias="status"),
+    env_mode: Literal["all", "test", "live"] = Query(default="all"),
+    date_from: str | None = Query(default=None, max_length=32),
+    date_to: str | None = Query(default=None, max_length=32),
+    limit: int = Query(default=100, ge=1, le=250),
 ) -> dict:
+    from sqlalchemy import func as sa_func
+
     response.headers["Cache-Control"] = "no-store"
-    rows = db.execute(
+    stmt = (
         select(
             PlatformNotification.id,
             PlatformNotification.event_type,
+            PlatformNotification.category,
+            PlatformNotification.priority,
+            PlatformNotification.environment_mode,
+            PlatformNotification.read_at,
+            PlatformNotification.email_delivery_status,
+            PlatformNotification.email_provider_message_id,
+            PlatformNotification.email_delivery_attempts,
+            PlatformNotification.email_last_error,
+            PlatformNotification.email_sent_at,
             PlatformNotification.safe_metadata,
             PlatformNotification.created_at,
             Company.id.label("company_id"),
@@ -111,34 +129,176 @@ def notifications(
             Company.city,
             Company.country,
         )
-        .join(Company, Company.id == PlatformNotification.company_id)
-        .order_by(PlatformNotification.created_at.desc(), PlatformNotification.id.desc())
-        .limit(50)
+        .outerjoin(Company, Company.id == PlatformNotification.company_id)
+    )
+    if company_id is not None:
+        stmt = stmt.where(PlatformNotification.company_id == company_id)
+    if category and category != "all":
+        stmt = stmt.where(PlatformNotification.category == category.strip().lower())
+    if status_filter == "unread":
+        stmt = stmt.where(PlatformNotification.read_at.is_(None))
+    elif status_filter == "read":
+        stmt = stmt.where(PlatformNotification.read_at.is_not(None))
+    if env_mode in {"test", "live"}:
+        stmt = stmt.where(PlatformNotification.environment_mode == env_mode)
+    if date_from:
+        try:
+            stmt = stmt.where(PlatformNotification.created_at >= datetime.fromisoformat(date_from.replace("Z", "+00:00")))
+        except ValueError:
+            pass
+    if date_to:
+        try:
+            stmt = stmt.where(PlatformNotification.created_at <= datetime.fromisoformat(date_to.replace("Z", "+00:00")))
+        except ValueError:
+            pass
+
+    rows = db.execute(
+        stmt.order_by(PlatformNotification.created_at.desc(), PlatformNotification.id.desc()).limit(limit)
     ).all()
+
+    unread_count = int(
+        db.scalar(select(sa_func.count(PlatformNotification.id)).where(PlatformNotification.read_at.is_(None))) or 0
+    )
+
+    # Stats never count free trials as paid subscriptions.
+    stat_rows = db.execute(
+        select(
+            PlatformNotification.event_type,
+            PlatformNotification.environment_mode,
+            sa_func.count(PlatformNotification.id),
+        ).group_by(PlatformNotification.event_type, PlatformNotification.environment_mode)
+    ).all()
+    stats: dict[str, dict[str, int]] = {
+        "signups": {"test": 0, "live": 0},
+        "conversions": {"test": 0, "live": 0},
+        "cancellations": {"test": 0, "live": 0},
+        "payment_failures": {"test": 0, "live": 0},
+        "quotes": {"test": 0, "live": 0},
+        "support_questions": {"test": 0, "live": 0},
+        "contracts_signed": {"test": 0, "live": 0},
+        "deletion_requests": {"test": 0, "live": 0},
+        "email_failures": {"test": 0, "live": 0},
+    }
+    event_bucket = {
+        "company_registered": "signups",
+        "subscription_activated": "conversions",
+        "subscription_cancelled": "cancellations",
+        "subscription_cancellation_scheduled": "cancellations",
+        "payment_failed": "payment_failures",
+        "enterprise_quote_requested": "quotes",
+        "contact_inquiry_received": "support_questions",
+        "contract_signed": "contracts_signed",
+        "company_deletion_requested": "deletion_requests",
+        "email_delivery_failed": "email_failures",
+    }
+    for ev_t, ev_env, cnt in stat_rows:
+        bucket = event_bucket.get(str(ev_t))
+        if bucket:
+            mode_key = "live" if str(ev_env) == "live" else "test"
+            stats[bucket][mode_key] += int(cnt or 0)
+
+    items = []
+    for row in rows:
+        meta = row.safe_metadata if isinstance(row.safe_metadata, dict) else {}
+        items.append({
+            "id": str(row.id),
+            "event_type": row.event_type,
+            "category": row.category,
+            "priority": row.priority,
+            "environment_mode": row.environment_mode,
+            "read_at": row.read_at,
+            "email_delivery_status": row.email_delivery_status,
+            "email_provider_message_id": row.email_provider_message_id,
+            "email_delivery_attempts": row.email_delivery_attempts,
+            "email_last_error": row.email_last_error,
+            "email_sent_at": row.email_sent_at,
+            "company_id": str(row.company_id) if row.company_id else None,
+            "company_name": row.company_name or meta.get("company_name"),
+            "city": row.city,
+            "country": row.country,
+            "title": meta.get("title"),
+            "summary": meta.get("summary"),
+            "status": meta.get("status"),
+            "plan": meta.get("plan"),
+            "reference": meta.get("reference"),
+            "interval": meta.get("interval"),
+            "amount_cents": meta.get("amount_cents"),
+            "currency": meta.get("currency"),
+            "livemode": meta.get("livemode"),
+            "signed_progress": meta.get("signed_progress"),
+            "effective_at": meta.get("effective_at"),
+            "ends_at": meta.get("ends_at"),
+            "created_at": row.created_at,
+        })
+
     return {
         "scope": "platform_metadata_only",
-        "notifications": [
-            {
-                "id": str(row.id),
-                "event_type": row.event_type,
-                "company_id": str(row.company_id),
-                "company_name": row.company_name,
-                "city": row.city,
-                "country": row.country,
-                "status": row.safe_metadata.get("status"),
-                "plan": row.safe_metadata.get("plan"),
-                "reference": row.safe_metadata.get("reference"),
-                "interval": row.safe_metadata.get("interval"),
-                "amount_cents": row.safe_metadata.get("amount_cents"),
-                "currency": row.safe_metadata.get("currency"),
-                "livemode": row.safe_metadata.get("livemode"),
-                "effective_at": row.safe_metadata.get("effective_at"),
-                "ends_at": row.safe_metadata.get("ends_at"),
-                "created_at": row.created_at,
-            }
-            for row in rows
-        ],
+        "unread_count": unread_count,
+        "stats": stats,
+        "notifications": items,
     }
+
+
+@router.post("/notifications/{notification_id}/read")
+def mark_notification_read(
+    notification_id: UUID,
+    response: Response,
+    identity: CurrentIdentity = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    from sqlalchemy import text as sa_text, update as sa_update
+
+    response.headers["Cache-Control"] = "no-store"
+    now = datetime.now(timezone.utc)
+    dialect = getattr(getattr(db.get_bind(), "dialect", None), "name", "")
+    if dialect == "postgresql":
+        exists = db.scalar(select(PlatformNotification.id).where(PlatformNotification.id == notification_id))
+        if exists is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification introuvable")
+        db.execute(
+            sa_text("SELECT public.avenqo_platform_mark_notifications_read(:nid, :uid)"),
+            {"nid": notification_id, "uid": identity.user.id},
+        )
+    else:
+        res = db.execute(
+            sa_update(PlatformNotification)
+            .where(PlatformNotification.id == notification_id)
+            .values(read_at=now, read_by_user_id=identity.user.id)
+        )
+        if int(getattr(res, "rowcount", 0) or 0) == 0:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification introuvable")
+    db.commit()
+    return {"ok": True, "id": str(notification_id), "read_at": now.isoformat()}
+
+
+@router.post("/notifications/read-all")
+def mark_all_notifications_read(
+    response: Response,
+    identity: CurrentIdentity = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    from sqlalchemy import text as sa_text, update as sa_update
+
+    response.headers["Cache-Control"] = "no-store"
+    now = datetime.now(timezone.utc)
+    dialect = getattr(getattr(db.get_bind(), "dialect", None), "name", "")
+    if dialect == "postgresql":
+        marked = int(
+            db.execute(
+                sa_text("SELECT public.avenqo_platform_mark_notifications_read(NULL, :uid)"),
+                {"uid": identity.user.id},
+            ).scalar()
+            or 0
+        )
+    else:
+        res = db.execute(
+            sa_update(PlatformNotification)
+            .where(PlatformNotification.read_at.is_(None))
+            .values(read_at=now, read_by_user_id=identity.user.id)
+        )
+        marked = int(getattr(res, "rowcount", 0) or 0)
+    db.commit()
+    return {"ok": True, "marked_count": marked}
 
 
 @router.get("/overview")
@@ -306,3 +466,50 @@ def list_company_contracts_platform(
     else:
         contracts = []
     return {"company_id": str(company_id), "contracts": contracts}
+
+
+@router.get("/companies/{company_id}/contracts/{contract_type}/download")
+def download_company_contract_pdf_platform(
+    company_id: UUID,
+    contract_type: str,
+    _identity: CurrentIdentity = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Secure Super Admin download of a company's signed PDF via narrow SECURITY DEFINER RPC."""
+    import hashlib
+    from pathlib import Path
+    from sqlalchemy import text as sa_text
+    from backend.app.config.settings import get_settings
+
+    dialect_name = getattr(getattr(db.get_bind(), "dialect", None), "name", "")
+    info: dict | None = None
+    if dialect_name == "postgresql":
+        raw = db.execute(
+            sa_text("SELECT public.avenqo_platform_get_company_contract_pdf(:company_id, :contract_type)"),
+            {"company_id": company_id, "contract_type": contract_type},
+        ).scalar_one()
+        info = dict(raw) if isinstance(raw, dict) else None
+    if not info or not info.get("found"):
+        raise HTTPException(status_code=404, detail="Contrat introuvable")
+    storage_path = str(info.get("storage_path") or "").strip()
+    if not storage_path:
+        raise HTTPException(status_code=404, detail="Aucun PDF archivé pour ce contrat.")
+    settings = get_settings()
+    root = Path(settings.artifact_root).resolve()
+    full_path = (root / storage_path).resolve()
+    if not str(full_path).startswith(str(root)) or not full_path.exists():
+        raise HTTPException(status_code=404, detail="Fichier PDF introuvable sur le stockage sécurisé.")
+    pdf_bytes = full_path.read_bytes()
+    expected_sha = str(info.get("pdf_sha256") or "").strip()
+    if expected_sha and hashlib.sha256(pdf_bytes).hexdigest() != expected_sha:
+        raise HTTPException(status_code=500, detail="Échec de vérification d'intégrité SHA-256 du PDF.")
+    filename = f"{info.get('contract_type', contract_type)}_{info.get('status', 'DOC')}_{info.get('version', 'V1')}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Platform-Data-Scope": "saas-metadata-only",
+        },
+    )

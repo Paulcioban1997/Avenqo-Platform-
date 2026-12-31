@@ -19,6 +19,36 @@ from sqlalchemy.orm import Session
 from backend.app.models.platform_notification import PlatformNotification
 
 
+_EVENT_CLASSIFICATION: dict[str, tuple[str, str]] = {
+    "company_registered": ("signup", "info"),
+    "trial_started": ("trial", "info"),
+    "trial_continuation_confirmed": ("trial", "commercial"),
+    "trial_declined": ("trial", "followup"),
+    "trial_expired_without_decision": ("trial", "followup"),
+    "subscription_activated": ("payment", "commercial"),
+    "payment_succeeded": ("payment", "commercial"),
+    "subscription_renewed": ("payment", "commercial"),
+    "payment_recovered": ("payment", "commercial"),
+    "payment_failed": ("payment", "urgent"),
+    "refund_issued": ("payment", "commercial"),
+    "credit_pack_purchased": ("payment", "commercial"),
+    "addon_purchased": ("payment", "commercial"),
+    "subscription_cancelled": ("subscription", "commercial"),
+    "subscription_cancellation_scheduled": ("subscription", "commercial"),
+    "subscription_reactivated": ("subscription", "commercial"),
+    "subscription_changed": ("subscription", "commercial"),
+    "plan_upgraded": ("subscription", "commercial"),
+    "plan_downgraded": ("subscription", "commercial"),
+    "billing_interval_changed": ("subscription", "commercial"),
+    "enterprise_quote_requested": ("quote", "opportunity"),
+    "contact_inquiry_received": ("support", "action_required"),
+    "company_deletion_requested": ("deletion", "action_required"),
+    "contract_signed": ("contract", "commercial"),
+    "contracts_dossier_completed": ("contract", "commercial"),
+    "email_delivery_failed": ("email_delivery", "urgent"),
+}
+
+
 def record_commercial_event(
     session: Session,
     *,
@@ -48,11 +78,17 @@ def record_commercial_event(
         metadata["ends_at"] = ends_at.isoformat()
     if livemode is not None:
         metadata["livemode"] = livemode
+    category, priority = _EVENT_CLASSIFICATION.get(event_type, ("commercial", "info"))
+    env_mode = "live" if livemode is True else "test"
     values = {
         "id": uuid4(),
         "company_id": company_id,
         "event_key": f"commercial:{event_type}:{company_id}:{sha256(reference.encode()).hexdigest()}",
         "event_type": event_type,
+        "category": category,
+        "priority": priority,
+        "environment_mode": env_mode,
+        "email_delivery_status": "recorded_only",
         "safe_metadata": metadata,
     }
     dialect = session.get_bind().dialect.name

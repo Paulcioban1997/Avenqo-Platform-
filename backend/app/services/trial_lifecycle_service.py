@@ -271,6 +271,29 @@ class TrialLifecycleService:
                         notifications["welcome_day1_sent_at"] = datetime.now(timezone.utc).isoformat()
                         account.trial_notifications_json = notifications
                         self._db.commit()
+                    from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+                    dispatch_admin_commercial_notification(
+                        self._db,
+                        settings,
+                        notifier,
+                        event_type="trial_started",
+                        event_key=f"trial_started:{account.id}",
+                        category="trial",
+                        priority="info",
+                        title=f"Essai gratuit 7 jours démarré — {company.name if company else ''}",
+                        summary="Le client a complété l'étape 9/9 et son essai gratuit sans prélèvement a débuté.",
+                        company_id=company_id,
+                        company_name=company.name if company else None,
+                        details=(
+                            ("Forfait sélectionné", account.plan_code.title()),
+                            ("Tarif après confirmation", price_lbl),
+                            ("Début (UTC)", sched.activated_at_utc.strftime("%Y-%m-%d %H:%M UTC")),
+                            ("Expiration prévue", sched.trial_ends_at_utc.strftime("%Y-%m-%d %H:%M UTC")),
+                            ("Statut", "Essai gratuit — 0 $ prélevé"),
+                        ),
+                        safe_metadata={"plan": account.plan_code, "status": TRIAL_ACTIVE, "reference": str(account.id)},
+                        commit=True,
+                    )
             except Exception:
                 pass
         return account
@@ -437,12 +460,42 @@ class TrialLifecycleService:
         if state in {TRIAL_GRACE_PERIOD, ACCESS_EXPIRED} and trial_start and trial_cutoff:
             if not notifs.get("commercial_trial_expired_recorded"):
                 record_commercial_event(
-                    self._db, company_id=company_id, event_type="trial_expired",
+                    self._db, company_id=company_id, event_type="trial_expired_without_decision",
                     reference=str(account.id), plan=account.plan_code, status=state,
                     interval=notifs.get("card_first_interval"), effective_at=trial_cutoff,
                 )
                 notifs["commercial_trial_expired_recorded"] = True
                 changed = True
+                try:
+                    from backend.app.config.settings import get_settings
+                    from backend.app.dependencies.auth import get_account_notifier
+                    from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
+                    dispatch_admin_commercial_notification(
+                        self._db,
+                        get_settings(),
+                        get_account_notifier(),
+                        event_type="trial_expired_without_decision",
+                        event_key=f"trial_expired:{account.id}",
+                        category="trial",
+                        priority="followup",
+                        title=f"Essai terminé sans décision — {company.name if company else ''}",
+                        summary="La période d'essai de 7 jours est expirée sans confirmation explicite ni paiement.",
+                        company_id=company_id,
+                        company_name=company.name if company else None,
+                        details=(
+                            ("Forfait essayé", str(account.plan_code)),
+                            ("Statut actuel", state),
+                            ("Montant prélevé", "0,00 $ (aucun prélèvement automatique)"),
+                        ),
+                        callout_title="Suivi commercial recommandé",
+                        callout_body="Le compte passe en période de grâce / suspension tant que le client n'a pas confirmé.",
+                        callout_tone="warning",
+                        safe_metadata={"plan": str(account.plan_code), "status": state, "reference": str(account.id)},
+                        commit=False,
+                    )
+                except Exception:
+                    pass
         if changed:
             account.trial_notifications_json = notifs
             self._db.commit()

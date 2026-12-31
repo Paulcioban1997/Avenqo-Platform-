@@ -340,11 +340,30 @@ class AuthService:
                 # SMTP is an external side effect; never undo a committed account.
                 logger.warning("Verification email delivery failed")
         try:
-            notify = getattr(self._notifier, "send_new_company", None)
-            if notify:
-                notify(company, user, request)
+            from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
+            dispatch_admin_commercial_notification(
+                self._session,
+                get_settings(),
+                self._notifier,
+                event_type="company_registered",
+                event_key=f"signup:{company.id}",
+                category="signup",
+                priority="info",
+                title=f"Nouvelle entreprise inscrite — {company.name}",
+                summary=f"{user.first_name} {user.last_name} a créé un compte entreprise sur AVENQO.".strip(),
+                company_id=company.id,
+                company_name=company.name,
+                details=(
+                    ("Forfait sélectionné", str(company.subscription_plan)),
+                    ("Représentant", f"{user.first_name} {user.last_name}".strip()),
+                    ("Secteur", str(getattr(company, "industry", None) or "Non précisé")),
+                    ("Statut", "Inscrite (essai / paiement non confirmé)"),
+                ),
+                safe_metadata={"plan": str(company.subscription_plan), "status": "registered"},
+                commit=True,
+            )
         except Exception:
-            # Account creation remains successful when owner SMTP is unavailable.
             logger.exception("Owner notification failed for company %s", company.id)
         return company, user, verification_email_sent
 
