@@ -1,139 +1,136 @@
 "use client";
 
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Header } from "@/components/header";
 import { SiteFooter } from "@/components/site-footer";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { BookOpen, Shield, Cpu, Layers, Database, ArrowRight, CheckCircle2, HelpCircle } from "lucide-react";
+import { ArrowRight, BookOpen, Download, GraduationCap, PlayCircle, ShieldCheck } from "lucide-react";
+
+type GuideItem = {
+  slug: string;
+  title_fr: string;
+  title_en: string;
+  summary_fr: string;
+  summary_en: string;
+  target_route: string;
+  category: string;
+  version: string;
+  updated_at: string;
+};
+
+type ExerciseItem = { id: string; title_fr: string; title_en: string; route: string; badge: string };
 
 export default function DocsPage() {
   const { locale } = useLocale();
-  const isEn = !locale.startsWith("fr");
+  const isEn = locale.startsWith("en");
+  const [guides, setGuides] = useState<GuideItem[]>([]);
+  const [exercises, setExercises] = useState<ExerciseItem[]>([]);
+  const [roles, setRoles] = useState<string[]>([]);
 
-  const sections = [
-    {
-      icon: BookOpen,
-      title: isEn ? "1. Getting Started & Account Activation" : "1. Démarrage & Activation du compte",
-      desc: isEn
-        ? "Create your organization space in minutes. Upon registration at /register, you receive a verification link valid for 24 hours. Once verified, your multi-tenant workspace is instantly provisioned."
-        : "Créez l'espace de votre organisation en quelques minutes. Dès votre inscription sur /register, un lien d'activation sécurisé valable 24h vous est envoyé. Une fois validé, votre espace multi-tenant est immédiatement provisionné.",
-    },
-    {
-      icon: Layers,
-      title: isEn ? "2. Business AI Modules & Capabilities" : "2. Modules métier & Capacités IA",
-      desc: isEn
-        ? "Avenqo provides modular business agents: Retail AI (order intelligence, stock predictions), CRM AI (lead scoring, customer interactions), Accounting AI (ledger harmonization), Documents/OCR (automated invoice parsing), and Omnichannel Voice."
-        : "Avenqo propose des agents métier spécialisés : Retail AI (intelligence de commande, prévisions de stock), CRM AI (scoring de prospects, interactions clients), Accounting AI (préparation comptable), Documents/OCR (extraction automatique de factures), et Voice omnicanal.",
-    },
-    {
-      icon: Database,
-      title: isEn ? "3. Connectors & Data Synchronization" : "3. Connecteurs & Synchronisation de données",
-      desc: isEn
-        ? "Connect your existing e-commerce storefronts (Shopify, WooCommerce, Etsy) or upload CSV, XLSX, JSON datasets directly. All data ingestion is tenant-isolated, cleaned, and standardized automatically."
-        : "Reliez vos boutiques e-commerce (Shopify, WooCommerce, Etsy) ou importez directement vos fichiers CSV, XLSX et JSON. Chaque importation est isolée par tenant, nettoyée et normalisée automatiquement.",
-    },
-    {
-      icon: Cpu,
-      title: isEn ? "4. AI Credits & Usage Quotas" : "4. Crédits IA & Quotas d'utilisation",
-      desc: isEn
-        ? "Every subscription tier includes an AI credit allowance (6,500 credits for Base, 25,000 credits for Professional, custom for Enterprise). Credits power model inference, predictive forecasting, and autonomous workflow actions."
-        : "Chaque formule comprend un volume mensuel de crédits IA (6 500 crédits en Base, 25 000 crédits en Professional, sur mesure en Enterprise). Ces crédits alimentent l'inférence des modèles, les prédictions et les actions automatisées.",
-    },
-    {
-      icon: Shield,
-      title: isEn ? "5. Security, Law 25 Practices & Data Isolation" : "5. Sécurité, Pratiques Loi 25 & Isolation des données",
-      desc: isEn
-        ? "Avenqo implements technical controls designed to support privacy principles aligned with Quebec Law 25 and PIPEDA standards: tenant-isolated database access, cryptographic session tokens, Argon2 password hashing, and role-based access control (RBAC). Your proprietary enterprise data is never used to train public AI models. These safeguards support your internal governance without constituting third-party legal certification."
-        : "Avenqo met en œuvre des mesures techniques conçues pour soutenir les principes de protection des renseignements personnels inspirés de la Loi 25 (Québec) et de la LPRPDE : cloisonnement strict par entreprise (multi-tenant), jetons de session cryptographiques, hachage Argon2 des mots de passe et contrôle d'accès par rôles (RBAC). Vos données d'entreprise ne sont jamais utilisées pour entraîner des modèles publics. Ces mesures techniques accompagnent votre gouvernance interne sans constituer une certification juridique autonome.",
-    },
-  ];
+  useEffect(() => {
+    void fetch("/api/v1/academy/guides")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.guides) setGuides(data.guides);
+        if (data?.practice_exercises) setExercises(data.practice_exercises);
+        if (data?.available_role_tours) setRoles(data.available_role_tours);
+      })
+      .catch(() => {});
+  }, []);
 
   return (
     <main className="min-h-screen flex flex-col bg-background text-foreground">
       <Header />
-
-      <section className="section page-shell" style={{ paddingTop: 140, paddingBottom: 80, maxWidth: 1000, margin: "0 auto" }}>
-        <div style={{ textAlign: "center", maxWidth: 720, margin: "0 auto 50px" }}>
-          <span className="section-kicker">
-            {isEn ? "Documentation & Architecture" : "Documentation & Architecture"}
+      <section className="section page-shell" style={{ paddingTop: 132, paddingBottom: 80, maxWidth: 1120, margin: "0 auto" }}>
+        <div className="text-center max-w-3xl mx-auto mb-12 space-y-4">
+          <span className="section-kicker inline-flex items-center gap-2">
+            <GraduationCap className="w-4 h-4" /> AVENQO Academy &amp; Guide IA
           </span>
-          <h1 style={{ fontSize: "clamp(32px, 4vw, 50px)", fontWeight: 800, letterSpacing: "-0.02em", margin: "14px 0" }}>
-            {isEn ? "Platform Guide & Standards" : "Guide de la plateforme & Normes"}
+          <h1 style={{ fontSize: "clamp(30px, 4vw, 48px)", fontWeight: 800, letterSpacing: "-0.02em" }}>
+            {isEn ? "Documentation, Interactive Tours & Manuals" : "Documentation, Formations & Manuels PDF"}
           </h1>
-          <p style={{ fontSize: "clamp(16px, 1.8vw, 18px)", color: "var(--muted)", lineHeight: 1.6 }}>
+          <p className="text-sm sm:text-base text-slate-400">
             {isEn
-              ? "Everything you need to understand, configure, and scale your business operations with Avenqo."
-              : "Tout ce qu'il vous faut pour comprendre, configurer et développer les opérations de votre entreprise avec Avenqo."}
+              ? "Included in all three plans (no 12th module). Static guides consume zero AI credits."
+              : "Inclus dans les trois abonnements (aucun douzième module ERP). Les guides statiques consomment 0 crédit IA."}
           </p>
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-          {sections.map((sec, idx) => {
-            const Icon = sec.icon;
-            return (
-              <article
-                key={idx}
-                style={{
-                  background: "var(--card-bg, rgba(255,255,255,0.03))",
-                  border: "1px solid var(--border)",
-                  borderRadius: 16,
-                  padding: "28px 32px",
-                  display: "flex",
-                  gap: 24,
-                  alignItems: "flex-start",
-                }}
-              >
-                <div
-                  style={{
-                    padding: 12,
-                    borderRadius: 12,
-                    background: "rgba(56, 189, 248, 0.1)",
-                    color: "#38bdf8",
-                    flexShrink: 0,
-                  }}
-                >
-                  <Icon size={24} />
-                </div>
-                <div>
-                  <h2 style={{ fontSize: "1.25rem", fontWeight: 700, marginBottom: 8 }}>{sec.title}</h2>
-                  <p style={{ color: "var(--muted)", lineHeight: 1.65, fontSize: "0.95rem" }}>{sec.desc}</p>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-
-        {/* Support Callout */}
-        <div
-          style={{
-            marginTop: 48,
-            padding: "32px",
-            borderRadius: 16,
-            background: "linear-gradient(135deg, rgba(56, 189, 248, 0.08) 0%, rgba(99, 102, 241, 0.08) 100%)",
-            border: "1px solid rgba(56, 189, 248, 0.2)",
-            display: "flex",
-            flexWrap: "wrap",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 20,
-          }}
-        >
-          <div>
-            <h3 style={{ fontSize: "1.15rem", fontWeight: 700, marginBottom: 4 }}>
-              {isEn ? "Have a specific integration question?" : "Une question sur une intégration spécifique ?"}
-            </h3>
-            <p style={{ color: "var(--muted)", fontSize: "0.9rem" }}>
-              {isEn
-                ? "Our technical support and solutions architects assist you with custom setups."
-                : "Notre support technique et nos architectes de solutions vous accompagnent dans vos configurations."}
-            </p>
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <a
+              href="/api/v1/academy/manual/general.pdf"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-2.5 text-sm font-bold text-white"
+            >
+              <Download className="w-4 h-4" />
+              {isEn ? "Download General PDF Manual" : "Télécharger le manuel général PDF"}
+            </a>
+            <Link
+              href="/trust"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-slate-200 hover:bg-white/10"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              {isEn ? "Trust & Privacy Center" : "Centre de confiance"}
+            </Link>
           </div>
-          <Link href="/contact" className="button button-primary" style={{ textDecoration: "none" }}>
-            {isEn ? "Contact Support" : "Contacter le support"} <ArrowRight size={16} />
-          </Link>
         </div>
-      </section>
 
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-12">
+          {guides.map((g) => (
+            <article key={g.slug} className="rounded-2xl border border-white/10 bg-[#0A1328]/75 p-5 flex flex-col gap-3">
+              <div className="flex items-start justify-between gap-2">
+                <BookOpen className="w-5 h-5 text-cyan-400 shrink-0" />
+                <span className="text-[10px] font-mono text-slate-400">v{g.version}</span>
+              </div>
+              <h2 className="text-sm font-bold text-white">{isEn ? g.title_en : g.title_fr}</h2>
+              <p className="text-xs text-slate-300 flex-1">{isEn ? g.summary_en : g.summary_fr}</p>
+              <div className="flex items-center justify-between pt-2 border-t border-white/10 text-xs">
+                <Link href={g.target_route} className="inline-flex items-center gap-1 text-cyan-300 font-semibold hover:underline">
+                  {isEn ? "Open" : "Ouvrir"} <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+                <a href={`/api/v1/academy/manual/${g.slug}.pdf`} className="inline-flex items-center gap-1 text-slate-400 hover:text-white">
+                  <Download className="w-3.5 h-3.5" /> PDF
+                </a>
+              </div>
+            </article>
+          ))}
+        </div>
+
+        {exercises.length > 0 && (
+          <section className="rounded-2xl border border-indigo-500/30 bg-[#0B1430]/75 p-6 mb-10">
+            <h2 className="text-lg font-bold text-white mb-2 flex items-center gap-2">
+              <PlayCircle className="w-5 h-5 text-indigo-400" />
+              {isEn ? "Isolated Practice Mode (Simulation)" : "Mode apprentissage isolé (SIMULATION)"}
+            </h2>
+            <p className="text-xs text-slate-300 mb-4">
+              {isEn
+                ? "Practice safely with fictional demo data without modifying real company records."
+                : "Exercez-vous librement avec des données fictives sans modifier les véritables données de votre entreprise."}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {exercises.map((ex) => (
+                <Link key={ex.id} href={ex.route} className="rounded-xl border border-white/10 bg-white/[0.04] p-3 hover:border-indigo-400/50">
+                  <span className="inline-block rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300 mb-1.5">{ex.badge}</span>
+                  <div className="text-xs font-semibold text-white">{isEn ? ex.title_en : ex.title_fr}</div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {roles.length > 0 && (
+          <section className="rounded-2xl border border-white/10 bg-[#091224]/75 p-6">
+            <h2 className="text-base font-bold text-white mb-3">
+              {isEn ? "Role-adapted interactive tours (13 roles)" : "Parcours interactifs adaptés par profession (13 rôles)"}
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {roles.map((r) => (
+                <span key={r} className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 text-xs font-semibold text-cyan-200">
+                  {r}
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
+      </section>
       <SiteFooter />
     </main>
   );

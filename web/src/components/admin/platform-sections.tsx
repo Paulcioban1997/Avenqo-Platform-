@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { ConnectorMatrixPanel } from "./connector-matrix-panel";
 import { apiFetch } from "@/lib/api-request";
 import {
   AlertTriangle,
@@ -826,6 +827,7 @@ export function InfrastructurePanel({ data, locale, t }: { data: Overview; local
         )}
         <InfraCostEntryForm locale={locale} t={t} />
       </section>
+      <ConnectorMatrixPanel />
     </div>
   );
 }
