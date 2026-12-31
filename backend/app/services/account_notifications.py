@@ -225,7 +225,7 @@ class AccountNotificationService:
         if invoice.period_start and invoice.period_end:
             period = f"{invoice.period_start.date().isoformat()} – {invoice.period_end.date().isoformat()}"
         inv_num = invoice.number or invoice.stripe_invoice_id
-        env_prefix = "[SANDBOX] " if self._settings.environment.strip().lower() in {"sandbox", "staging"} else ""
+        env_prefix = ""
         base_subject = labels["subject"].replace("{number}", inv_num)
         subject = f"{env_prefix}{base_subject}"
         if is_renewal and locale.startswith("fr") and "renouvellement" not in subject.lower():

@@ -262,7 +262,7 @@ def build_email_verification_email(
     environment: str | None = None,
 ) -> tuple[str, str, str]:
     is_en = _lang(locale) == "en"
-    env_prefix = "[SANDBOX] " if (environment or "").lower() in {"sandbox", "staging"} else ""
+    env_prefix = ""
     greeting = f"Hello {first_name}," if (is_en and first_name) else ("Hello," if is_en else (f"Bonjour {first_name}," if first_name else "Bonjour,"))
     company_line = f" for {company_name}" if (is_en and company_name) else (f" pour {company_name}" if company_name else "")
     return render_avenqo_email(
@@ -298,7 +298,7 @@ def build_password_reset_email(
     environment: str | None = None,
 ) -> tuple[str, str, str]:
     is_en = _lang(locale) == "en"
-    env_prefix = "[SANDBOX] " if (environment or "").lower() in {"sandbox", "staging"} else ""
+    env_prefix = ""
     return render_avenqo_email(
         subject=(f"{env_prefix}Reset your AVENQO password" if is_en else f"{env_prefix}Réinitialisez votre mot de passe AVENQO"),
         eyebrow=("Account security" if is_en else "Sécurité du compte"),
@@ -336,7 +336,7 @@ def build_signature_otp_email(
     environment: str | None = None,
 ) -> tuple[str, str, str]:
     is_en = _lang(locale) == "en"
-    env_prefix = "[SANDBOX] " if (environment or "").lower() in {"sandbox", "staging"} else ""
+    env_prefix = ""
     label_suffix = f" — {contract_label}" if contract_label else ""
     details: list[tuple[str, str]] = []
     if company_name:
@@ -398,7 +398,7 @@ def build_signed_contract_customer_email(
     environment: str | None = None,
 ) -> tuple[str, str, str]:
     is_en = _lang(locale) == "en"
-    env_prefix = "[SANDBOX] " if (environment or "").lower() in {"sandbox", "staging"} else ""
+    env_prefix = ""
     if is_en:
         status_line = (
             "Sandbox pilot signature recorded — not a provider countersignature."
@@ -474,24 +474,29 @@ def build_signed_contract_admin_email(
     origin: str | None = None,
     environment: str | None = None,
 ) -> tuple[str, str, str]:
-    env_label = (environment or "sandbox").strip().lower()
-    prefix = "" if env_label in {"production", "prod"} else "[SANDBOX] "
+    contract_labels_fr = {
+        "MUTUAL_NDA": "Accord de confidentialité (NDA)",
+        "SAAS_SUBSCRIPTION": "Contrat d'abonnement SaaS",
+        "DATA_PROCESSING_ADDENDUM": "Addenda de protection des données (DPA)",
+        "PRIVATE_LICENSE": "Licence logicielle privée",
+    }
+    readable_title = contract_labels_fr.get(contract_type, contract_type)
     note = (
         "L'exemplaire PDF signé et scellé est joint à ce courriel administratif et archivé dans le Super Admin."
         if has_pdf_attachment
         else "Par sécurité, aucun PDF n'est joint à cet avis ; consultez l'archive sécurisée dans le Super Admin."
     )
     return render_avenqo_email(
-        subject=f"{prefix}AVENQO — Contrat signé : {contract_type} ({company_name})",
+        subject=f"AVENQO — Contrat signé : {readable_title} ({company_name})",
         eyebrow="Archive Super Admin",
-        heading=f"{prefix}Contrat signé — {contract_type}",
+        heading=f"Contrat signé — {readable_title}",
         badge_text="PDF archivé" if has_pdf_attachment else "Notification",
         paragraphs=(
-            f"Un contrat vient d'être signé électroniquement sur AVENQO ({env_label}) et archivé automatiquement dans le Super Admin.",
+            "Un contrat vient d'être signé électroniquement sur AVENQO et archivé automatiquement dans le Super Admin.",
         ),
         details=(
             ("Entreprise", f"{company_name} ({company_id})"),
-            ("Contrat", f"{contract_type} — Version {version}"),
+            ("Contrat", f"{readable_title} ({contract_type}) — Version {version}"),
             ("Signataire", signatory_name),
             ("Horodatage UTC", signed_at_iso),
             ("Empreinte SHA-256", sha256_hash),
@@ -518,7 +523,7 @@ def build_employee_invitation_email(
     environment: str | None = None,
 ) -> tuple[str, str, str]:
     is_en = _lang(locale) == "en"
-    env_prefix = "[SANDBOX] " if (environment or "").lower() in {"sandbox", "staging"} else ""
+    env_prefix = ""
     return render_avenqo_email(
         subject=(
             f"{env_prefix}You are invited to join {company_name} on AVENQO"
@@ -653,7 +658,7 @@ def build_trial_lifecycle_branded_email(
         )
     is_en = _lang(locale) == "en"
     name = (first_name or "").strip() or ("there" if is_en else "client")
-    env_prefix = "[SANDBOX] " if (environment or "").lower() in {"sandbox", "staging"} else ""
+    env_prefix = ""
     specs_fr = {
         "day3": (
             f"{env_prefix}AVENQO — 3 conseils pour {sector_label} ({company_name})",
@@ -854,7 +859,7 @@ def build_invoice_paid_email(
     environment: str | None = None,
 ) -> tuple[str, str, str]:
     is_en = _lang(locale) == "en"
-    env_prefix = "[SANDBOX] " if (environment or "").lower() in {"sandbox", "staging"} else ""
+    env_prefix = ""
     if is_en:
         subject = f"{env_prefix}AVENQO — {'Renewal invoice' if is_renewal else 'Paid invoice'} {invoice_number}"
         eyebrow = "Renewal" if is_renewal else "Invoice paid"
@@ -923,7 +928,7 @@ def build_subscription_cancelled_email(
     environment: str | None = None,
 ) -> tuple[str, str, str]:
     is_en = _lang(locale) == "en"
-    env_prefix = "[SANDBOX] " if (environment or "").lower() in {"sandbox", "staging"} else ""
+    env_prefix = ""
     name = (first_name or "").strip() or ("there" if is_en else "client")
     return render_avenqo_email(
         subject=(
