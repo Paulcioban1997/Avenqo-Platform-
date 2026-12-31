@@ -1352,6 +1352,33 @@ class BillingService:
                 effective_at=account.subscription_cancelled_at,
                 livemode=subscription.get("livemode") if isinstance(subscription.get("livemode"), bool) else None,
             )
+            notifs = dict(account.trial_notifications_json or {})
+            if not notifs.get("email_cancelled_sent_at"):
+                try:
+                    from backend.app.services.account_notifications import deliver_subscription_cancelled_email
+
+                    owner = self._session.scalar(
+                        select(User).where(User.company_id == company_id).order_by(User.created_at.asc())
+                    )
+                    recipient = self._invoice_recipient(account.company, owner.email if owner else None)
+                    if recipient:
+                        eff_dt = (account.subscription_cancelled_at or datetime.now(timezone.utc)).date().isoformat()
+                        res = deliver_subscription_cancelled_email(
+                            notifier=self._notifier,
+                            settings=self._settings,
+                            recipient=recipient,
+                            first_name=getattr(owner, "first_name", "") or "" if owner else "",
+                            company_name=account.company.name,
+                            plan_label=(account.plan_code or "AVENQO").title(),
+                            effective_date=eff_dt,
+                            recipient_verified=(getattr(owner, "email_verified_at", None) is not None if owner else True),
+                            locale=getattr(account.company, "preferred_language", None) or "fr",
+                        )
+                        if res in {"email_accepted", "sandbox_internal_capture"}:
+                            notifs["email_cancelled_sent_at"] = datetime.now(timezone.utc).isoformat()
+                            account.trial_notifications_json = notifs
+                except Exception:
+                    logger.warning("Failed to deliver subscription cancellation email company_id=%s", company_id)
         elif (event_id and event_type == "customer.subscription.updated"
               and previous_subscription == sub_id and previous_plan != account.plan_code):
             record_commercial_event(
@@ -1498,11 +1525,15 @@ class BillingService:
             if (
                 recipient
                 and getattr(self._notifier, "email_delivery_configured", True)
-                and self._allows_invoice_email(recipient)
+                and self._allows_invoice_email(recipient, account.company)
             ):
                 get_company_locale(self._session, company_id)
+                is_renewal = invoice.get("billing_reason") == "subscription_cycle"
                 try:
-                    self._notifier.send_invoice_paid(recipient, account.company, existing)
+                    try:
+                        self._notifier.send_invoice_paid(recipient, account.company, existing, is_renewal=is_renewal)  # type: ignore[call-arg]
+                    except TypeError:
+                        self._notifier.send_invoice_paid(recipient, account.company, existing)
                     existing.email_sent_at = datetime.now(timezone.utc)
                 except Exception:
                     logger.warning(
@@ -1511,11 +1542,25 @@ class BillingService:
                         exc_info=True,
                     )
 
-    def _allows_invoice_email(self, recipient: str) -> bool:
+    def _allows_invoice_email(self, recipient: str, company: Company | None = None) -> bool:
         env = self._settings.environment.strip().lower()
         notifier_cls = type(self._notifier).__name__
         if env in {"sandbox", "staging"} and notifier_cls in {"HTTPSAccountNotifier", "SMTPAccountNotifier"}:
-            return self._settings.is_sandbox_email_recipient_approved(recipient)
+            if self._settings.is_sandbox_email_recipient_approved(recipient):
+                return True
+            if bool(getattr(self._settings, "sandbox_allow_external_email", False)) and company is not None:
+                norm = recipient.strip().lower()
+                if (company.billing_email or "").strip().lower() == norm:
+                    return True
+                owner = self._session.scalar(
+                    select(User).where(
+                        User.company_id == company.id,
+                        User.email == norm,
+                        User.email_verified_at.is_not(None),
+                    )
+                )
+                return owner is not None
+            return False
         return True
 
     @staticmethod

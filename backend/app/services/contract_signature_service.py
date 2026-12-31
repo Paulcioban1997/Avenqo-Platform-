@@ -974,16 +974,25 @@ class ContractSignatureService:
         signed_at_str = signed_at_dt.strftime("%Y-%m-%d %H:%M:%S UTC")
         pilot = self.sandbox_pilot_signing() or contract.signature_mode == "SANDBOX_PILOT"
 
-        subject, text_body, html_body = self._build_signed_contract_email(
+        from backend.app.services.email_branding import build_signed_contract_customer_email
+
+        subject, text_body, html_body = build_signed_contract_customer_email(
             locale=locale,
             signer_name=contract.signatory_name or signer.email,
             company_name=company.name,
-            contract=contract,
+            contract_title=contract.title,
+            contract_type=contract.contract_type,
+            version=contract.version,
             transaction_id=transaction_id,
+            audit_receipt_id=str(contract.audit_receipt_id),
             signed_at_str=signed_at_str,
+            sha256_hash=contract.sha256_hash or "",
+            pdf_sha256=contract.pdf_sha256 or "",
             pilot=pilot,
             portal_url=portal_url,
             secure_download_url=secure_download_url,
+            origin=self._settings.public_frontend_origin(),
+            environment=self._settings.environment,
         )
 
         from backend.app.services.account_notifications import deliver_contract_signed_admin_notice
@@ -1011,6 +1020,8 @@ class ContractSignatureService:
                 sha256_hash=contract.sha256_hash or computed_pdf_sha,
                 signatory_name=contract.signatory_name or signer.email,
                 signed_at_iso=signed_at_str,
+                attachment=attachment,
+                locale="fr",
             )
         finally:
             sandbox_mail_company_id.reset(token_company)

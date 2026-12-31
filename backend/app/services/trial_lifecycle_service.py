@@ -375,6 +375,7 @@ class TrialLifecycleService:
             contractual_price_label = "Selon contrat"
 
         active_popup: str | None = None
+        email_stage_to_send: str | None = None
         if state == TRIAL_ACTIVE and trial_start and reminder_at and trial_ends_at and trial_cutoff:
             local_now_date = now.astimezone(tz).date()
             local_end_date = trial_ends_at.astimezone(tz).date()
@@ -383,16 +384,54 @@ class TrialLifecycleService:
                     active_popup = "last_day"
                     if self._record_notification_once(notifs, "last_day_notified", now):
                         changed = True
+                if not notifs.get("email_j_minus_1_sent_at"):
+                    email_stage_to_send = "j_minus_1"
             elif now >= reminder_at:
                 if not notifs.get("reminder_96h_dismissed_at"):
                     active_popup = "reminder_96h"
                     if self._record_notification_once(notifs, "reminder_96h_notified", now):
                         changed = True
+                if not notifs.get("email_j_minus_3_sent_at"):
+                    email_stage_to_send = "j_minus_3"
         elif state == TRIAL_GRACE_PERIOD:
             if not notifs.get("grace_dismissed_today") == now.astimezone(tz).date().isoformat():
                 active_popup = "grace_period"
             if self._record_notification_once(notifs, "grace_notified", now):
                 changed = True
+            if not notifs.get("email_j_0_sent_at"):
+                email_stage_to_send = "j_0"
+
+        if email_stage_to_send and not notifs.get(f"email_{email_stage_to_send}_sent_at"):
+            try:
+                from backend.app.config.settings import get_settings
+                from backend.app.dependencies.auth import get_account_notifier
+                from backend.app.models.user import User
+                from backend.app.services.account_notifications import deliver_trial_lifecycle_email
+
+                owner = self._db.scalar(
+                    select(User).where(User.company_id == company_id).order_by(User.created_at.asc())
+                )
+                if owner is not None and owner.email:
+                    res = deliver_trial_lifecycle_email(
+                        notifier=get_account_notifier(),
+                        settings=get_settings(),
+                        recipient=owner.email,
+                        stage=email_stage_to_send,
+                        first_name=getattr(owner, "first_name", "") or "",
+                        company_name=company.name if company else "votre entreprise",
+                        plan_label=plan_key.title(),
+                        sector_label=(getattr(company, "industry", None) or "entreprise"),
+                        start_date=format_local_ts(trial_start, canonical_tz) if trial_start else "",
+                        end_date=format_local_ts(trial_ends_at, canonical_tz) if trial_ends_at else "",
+                        price_label=contractual_price_label,
+                        recipient_verified=(getattr(owner, "email_verified_at", None) is not None),
+                        locale=getattr(company, "preferred_language", None) or "fr",
+                    )
+                    if res in {"email_accepted", "sandbox_internal_capture"}:
+                        notifs[f"email_{email_stage_to_send}_sent_at"] = now.isoformat()
+                        changed = True
+            except Exception:
+                pass
 
         # Record expiration even when the first reconciliation occurs after grace.
         if state in {TRIAL_GRACE_PERIOD, ACCESS_EXPIRED} and trial_start and trial_cutoff:
