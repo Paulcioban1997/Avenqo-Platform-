@@ -21,13 +21,17 @@ from backend.app.services.account_notifications import (
 )
 
 
-def _assert_branded(subject: str, text_body: str, html_body: str, expected_logo_fragment: str = "avenqo-logo.png") -> None:
+def _assert_branded(subject: str, text_body: str, html_body: str, expected_logo_fragment: str = "avenqo-email-logo.png") -> None:
     assert subject.strip()
     assert "info@avenqo.ca" in text_body
-    assert "PMC Solutions AI Inc." in text_body
+    assert "PMC SOLUTIONS AI INC." in text_body
+    assert "https://avenqo.ca" in text_body
     assert expected_logo_fragment in html_body
     assert "info@avenqo.ca" in html_body
-    assert "PMC Solutions AI Inc." in html_body
+    assert "PMC SOLUTIONS AI INC." in html_body
+    assert "/privacy" in html_body
+    assert "/terms" in html_body
+    assert "/trust" in html_body
     assert "<table role='presentation'" in html_body
 
 
@@ -260,9 +264,75 @@ def test_no_hardcoded_sandbox_gmail_aliases_in_email_branding() -> None:
 
 
 def test_bimi_svg_tiny_ps_exists_and_is_valid() -> None:
-    svg_path = Path(__file__).resolve().parents[2] / "web" / "public" / "brand" / "avenqo-bimi.svg"
+    root = Path(__file__).resolve().parents[2]
+    svg_path = root / "web" / "public" / "brand" / "avenqo-bimi.svg"
     assert svg_path.exists()
     content = svg_path.read_text(encoding="utf-8")
     assert 'baseProfile="tiny-ps"' in content
     assert "<title>AVENQO</title>" in content
     assert "<script" not in content.lower()
+    logo_path = root / "web" / "public" / "brand" / "avenqo-email-logo.png"
+    assert logo_path.exists() and logo_path.stat().st_size > 10_000
+
+
+def test_all_44_canonical_locales_and_rtl_and_no_technical_ids() -> None:
+    from datetime import datetime, timezone
+    from backend.app.services.email_i18n import RTL_LOCALES, get_email_locale_copy
+
+    root = Path(__file__).resolve().parents[2]
+    locales_data = json.loads((root / "frontend" / "assets" / "i18n" / "_locales.json").read_text(encoding="utf-8"))
+    assert len(locales_data) == 44
+    year = str(datetime.now(timezone.utc).year)
+
+    for entry in locales_data:
+        code = entry["code"]
+        copy = get_email_locale_copy(code)
+        subj, txt, html = eb.render_avenqo_email(
+            subject=f"AVENQO — {code}",
+            eyebrow="AVENQO",
+            heading=copy.greeting_named.replace("{name}", "Paul"),
+            paragraphs=("Test message.",),
+            locale=code,
+            origin="https://avenqo.ca",
+            environment="production",
+        )
+        _assert_branded(subj, txt, html)
+        assert year in txt and year in html
+        assert "[SANDBOX]" not in subj and "[SANDBOX]" not in html
+        if code in RTL_LOCALES:
+            assert "dir='rtl'" in html
+        else:
+            assert "dir='ltr'" in html
+
+    # Customer-facing signed contract must hide raw 64-char hashes, UUIDs and raw enum codes
+    subj, txt, html = eb.build_signed_contract_customer_email(
+        locale="fr",
+        signer_name="Paul",
+        company_name="Transport Nord",
+        contract_title="Accord de confidentialité",
+        contract_type="MUTUAL_NDA",
+        version="2026-V1",
+        transaction_id="TX-AB12CD34EF56",
+        audit_receipt_id="11111111-2222-3333-4444-555555555555",
+        signed_at_str="2026-12-31 12:00:00 UTC",
+        sha256_hash="a" * 64,
+        pdf_sha256="b" * 64,
+        pilot=True,
+        portal_url="https://avenqo.ca/settings/contracts",
+        secure_download_url="https://avenqo.ca/api/v1/secure-downloads/tok",
+        origin="https://avenqo.ca",
+        environment="production",
+    )
+    assert "a" * 64 not in txt and "a" * 64 not in html
+    assert "11111111-2222-3333-4444-555555555555" not in txt
+    assert "MUTUAL_NDA" not in subj and "MUTUAL_NDA" not in txt
+    assert "Sandbox" not in txt and "Sandbox" not in html
+
+    # New security, support and workspace-ready builders
+    for fn_out in (
+        eb.build_security_alert_email(locale="fr", first_name="Paul", company_name="Transport Nord", event_summary="MFA activée.", action_url="https://avenqo.ca/settings", origin="https://avenqo.ca", environment="production"),
+        eb.build_support_confirmation_email(locale="en", first_name="Paul", company_name="Transport Nord", ticket_subject="API help", message_summary="Ticket logged.", portal_url="https://avenqo.ca/dashboard", origin="https://avenqo.ca", environment="production"),
+        eb.build_workspace_ready_email(locale="fr", first_name="Mathias", company_name="Legio Lucis Oie", action_url="https://sandbox.avenqo.ca/onboarding", origin="https://sandbox.avenqo.ca", environment="sandbox"),
+    ):
+        _assert_branded(*fn_out)
+        assert "[SANDBOX]" not in fn_out[0] and "[SANDBOX]" not in fn_out[2]

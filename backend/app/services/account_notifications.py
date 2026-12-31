@@ -86,8 +86,23 @@ class EmailAttachment:
 class AccountNotifier(Protocol):
     email_delivery_configured: bool
 
-    def send_email_verification(self, email: str, token: str) -> None: ...
-    def send_password_reset(self, email: str, token: str) -> None: ...
+    def send_email_verification(
+        self,
+        email: str,
+        token: str,
+        *,
+        locale: str = "fr",
+        first_name: str = "",
+        company_name: str = "",
+    ) -> None: ...
+    def send_password_reset(
+        self,
+        email: str,
+        token: str,
+        *,
+        locale: str = "fr",
+        first_name: str = "",
+    ) -> None: ...
 
     def send_new_company(self, company: Any, user: Any, request: Any) -> None: ...
     def send_invoice_paid(self, recipient: str, company: Any, invoice: Any) -> None: ...
@@ -118,10 +133,25 @@ class LoggingAccountNotifier:
     email_delivery_configured = False
     delivers_to_mailbox = False
 
-    def send_email_verification(self, email: str, token: str) -> None:
+    def send_email_verification(
+        self,
+        email: str,
+        token: str,
+        *,
+        locale: str = "fr",
+        first_name: str = "",
+        company_name: str = "",
+    ) -> None:
         logger.info("Email de vérification demandé")
 
-    def send_password_reset(self, email: str, token: str) -> None:
+    def send_password_reset(
+        self,
+        email: str,
+        token: str,
+        *,
+        locale: str = "fr",
+        first_name: str = "",
+    ) -> None:
         logger.info("Réinitialisation de mot de passe demandée")
 
     def send_new_company(self, company: Any, user: Any, request: Any) -> None:
@@ -155,25 +185,43 @@ class AccountNotificationService:
         self._settings = settings
         self._transport = transport
 
-    def send_email_verification(self, email: str, token: str) -> None:
+    def send_email_verification(
+        self,
+        email: str,
+        token: str,
+        *,
+        locale: str = "fr",
+        first_name: str = "",
+        company_name: str = "",
+    ) -> None:
         from backend.app.services.email_branding import build_email_verification_email
 
         link = self._account_link("/verify-email", token)
         subject, text_body, html_body = build_email_verification_email(
-            locale="fr",
+            locale=locale,
             link=link,
+            first_name=first_name,
+            company_name=company_name,
             origin=self._settings.public_frontend_origin(),
             environment=self._settings.environment,
         )
         self._send(email, subject, text_body, html_body)
 
-    def send_password_reset(self, email: str, token: str) -> None:
+    def send_password_reset(
+        self,
+        email: str,
+        token: str,
+        *,
+        locale: str = "fr",
+        first_name: str = "",
+    ) -> None:
         from backend.app.services.email_branding import build_password_reset_email
 
         link = self._account_link("/reset-password", token)
         subject, text_body, html_body = build_password_reset_email(
-            locale="fr",
+            locale=locale,
             link=link,
+            first_name=first_name,
             origin=self._settings.public_frontend_origin(),
             environment=self._settings.environment,
         )
@@ -589,10 +637,25 @@ class SandboxCaptureAccountNotifier:
         self._captured: list[CapturedEmail] = []
         self._lock = threading.Lock()
 
-    def send_email_verification(self, email: str, token: str) -> None:
+    def send_email_verification(
+        self,
+        email: str,
+        token: str,
+        *,
+        locale: str = "fr",
+        first_name: str = "",
+        company_name: str = "",
+    ) -> None:
         self._record(email, "Vérifiez votre adresse email Avenqo", f"Token: {token}", f"<p>Token: {token}</p>")
 
-    def send_password_reset(self, email: str, token: str) -> None:
+    def send_password_reset(
+        self,
+        email: str,
+        token: str,
+        *,
+        locale: str = "fr",
+        first_name: str = "",
+    ) -> None:
         self._record(email, "Réinitialisez votre mot de passe Avenqo", f"Token: {token}", f"<p>Token: {token}</p>")
 
     def send_new_company(self, company: Any, user: Any, request: Any) -> None:
@@ -1068,4 +1131,96 @@ def deliver_subscription_cancelled_email(
         return "email_accepted"
     except Exception:
         logger.warning("Subscription cancelled email failed recipient=%s", mask_email(recipient), exc_info=False)
+        return "failed"
+
+
+def deliver_security_alert_email(
+    *,
+    notifier: object | None,
+    settings: Settings,
+    recipient: str,
+    first_name: str,
+    company_name: str,
+    event_summary: str,
+    action_url: str | None = None,
+    recipient_verified: bool = True,
+    locale: str = "fr",
+) -> str:
+    """Send branded security alert email to any verified customer automatically."""
+    from backend.app.services.email_branding import build_security_alert_email
+
+    recipient = (recipient or "").strip()
+    if "@" not in recipient or notifier is None or type(notifier).__name__ == "LoggingAccountNotifier":
+        return "skipped_not_configured"
+    env = settings.environment.strip().lower()
+    if env in {"sandbox", "staging"}:
+        allowed = (
+            settings.is_sandbox_email_recipient_approved(recipient)
+            or (recipient_verified and bool(getattr(settings, "sandbox_allow_external_email", False)))
+        )
+        if not allowed and not _is_capture_notifier(notifier):
+            return "skipped_not_configured"
+    origin = settings.public_frontend_origin()
+    subject, text_body, html_body = build_security_alert_email(
+        locale=locale,
+        first_name=first_name,
+        company_name=company_name,
+        event_summary=event_summary,
+        action_url=action_url or f"{origin}/settings",
+        origin=origin,
+        environment=settings.environment,
+    )
+    try:
+        notifier.send_transactional(recipient, subject, text_body, html_body)  # type: ignore[attr-defined]
+        logger.info("Security alert email accepted recipient=%s", mask_email(recipient))
+        return "email_accepted"
+    except Exception:
+        logger.warning("Security alert email failed recipient=%s", mask_email(recipient), exc_info=False)
+        return "failed"
+
+
+def deliver_support_confirmation_email(
+    *,
+    notifier: object | None,
+    settings: Settings,
+    recipient: str,
+    first_name: str,
+    company_name: str,
+    ticket_subject: str,
+    message_summary: str,
+    portal_url: str | None = None,
+    recipient_verified: bool = True,
+    locale: str = "fr",
+) -> str:
+    """Send branded support confirmation email to any verified customer automatically."""
+    from backend.app.services.email_branding import build_support_confirmation_email
+
+    recipient = (recipient or "").strip()
+    if "@" not in recipient or notifier is None or type(notifier).__name__ == "LoggingAccountNotifier":
+        return "skipped_not_configured"
+    env = settings.environment.strip().lower()
+    if env in {"sandbox", "staging"}:
+        allowed = (
+            settings.is_sandbox_email_recipient_approved(recipient)
+            or (recipient_verified and bool(getattr(settings, "sandbox_allow_external_email", False)))
+        )
+        if not allowed and not _is_capture_notifier(notifier):
+            return "skipped_not_configured"
+    origin = settings.public_frontend_origin()
+    subject, text_body, html_body = build_support_confirmation_email(
+        locale=locale,
+        first_name=first_name,
+        company_name=company_name,
+        ticket_subject=ticket_subject,
+        message_summary=message_summary,
+        portal_url=portal_url or f"{origin}/dashboard",
+        origin=origin,
+        environment=settings.environment,
+    )
+    try:
+        notifier.send_transactional(recipient, subject, text_body, html_body)  # type: ignore[attr-defined]
+        logger.info("Support confirmation email accepted recipient=%s", mask_email(recipient))
+        return "email_accepted"
+    except Exception:
+        logger.warning("Support confirmation email failed recipient=%s", mask_email(recipient), exc_info=False)
         return "failed"

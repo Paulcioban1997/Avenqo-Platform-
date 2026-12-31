@@ -1719,7 +1719,7 @@ def test_invoice_email_uses_existing_transport_and_localized_stripe_values(
     assert "Total pagado: 67.00 CAD" in message["text_body"]
     assert "https://invoice.stripe.test/in_acme.pdf" in message["text_body"]
     assert "<p" in message["html_body"]
-    assert "avenqo-logo.png" in message["html_body"]
+    assert "avenqo-email-logo.png" in message["html_body"]
     engine.dispose()
 
 

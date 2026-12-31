@@ -325,7 +325,16 @@ class AuthService:
         verification_email_sent = False
         if getattr(self._notifier, "email_delivery_configured", True):
             try:
-                self._notifier.send_email_verification(user.email, token)
+                try:
+                    self._notifier.send_email_verification(
+                        user.email,
+                        token,
+                        locale=getattr(company, "preferred_language", None) or "fr",
+                        first_name=getattr(user, "first_name", "") or "",
+                        company_name=getattr(company, "name", "") or "",
+                    )
+                except TypeError:
+                    self._notifier.send_email_verification(user.email, token)
                 verification_email_sent = True
             except Exception:
                 # SMTP is an external side effect; never undo a committed account.
