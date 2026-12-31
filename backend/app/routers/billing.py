@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from pydantic import BaseModel, Field
 from fastapi.responses import RedirectResponse as HTTPRedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -1282,6 +1283,167 @@ def acknowledge_trial_popup(
     if popup_type not in {"reminder_96h", "last_day", "grace_period"}:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Type de rappel invalide")
     return TrialLifecycleService(db).acknowledge_popup(identity.user.company_id, popup_type)
+
+
+class TrialConfirmActivationPayload(BaseModel):
+    consent_confirmed: bool = False
+    idempotency_key: str | None = Field(default=None, max_length=120)
+
+
+@router.post("/trial/confirm-activation")
+def confirm_trial_activation(
+    payload: TrialConfirmActivationPayload,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    service: BillingService = Depends(get_billing_service),
+) -> dict[str, Any]:
+    """Explicit customer confirmation to continue into a paid subscription after the 7-day trial."""
+    from datetime import datetime, timezone
+    from backend.app.models.billing import BillingAccount
+    from backend.app.models.company import Company
+    from backend.app.services.account_notifications import AccountNotificationService, deliver_trial_lifecycle_email
+    from backend.app.services.commercial_event_service import record_commercial_event
+    import stripe
+
+    if not payload.consent_confirmed:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Le consentement explicite est obligatoire pour activer l'abonnement payant.",
+        )
+    role_val = str(getattr(identity.user.role, "value", identity.user.role) or "").lower()
+    if role_val not in {"owner", "admin"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Seul le propriétaire ou administrateur peut confirmer l'abonnement.")
+    account = db.scalar(select(BillingAccount).where(BillingAccount.company_id == identity.user.company_id))
+    if account is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Compte de facturation introuvable.")
+    notifs = dict(account.trial_notifications_json or {})
+    if payload.idempotency_key and notifs.get("last_confirm_key") == payload.idempotency_key:
+        return {"ok": True, "already_confirmed": True, "cancel_at_period_end": bool(account.cancel_at_period_end), "status": account.status}
+
+    sub_id = account.stripe_subscription_id
+    if sub_id and settings.stripe_secret_key:
+        stripe.api_key = settings.stripe_secret_key
+        stripe.Subscription.modify(sub_id, cancel_at_period_end=False)
+    account.cancel_at_period_end = False
+    notifs["customer_confirmed_continuation_at"] = datetime.now(timezone.utc).isoformat()
+    if payload.idempotency_key:
+        notifs["last_confirm_key"] = payload.idempotency_key
+    account.trial_notifications_json = notifs
+    record_commercial_event(
+        db,
+        company_id=identity.user.company_id,
+        event_type="trial_continuation_confirmed",
+        reference=sub_id or str(account.id),
+        plan=account.plan_code,
+        status=account.status,
+    )
+    db.commit()
+    try:
+        from backend.app.dependencies.auth import get_account_notifier
+        comp = db.get(Company, identity.user.company_id)
+        notifier = get_account_notifier()
+        deliver_trial_lifecycle_email(
+            notifier=notifier,
+            settings=settings,
+            recipient=identity.user.email,
+            stage="activated",
+            first_name=getattr(identity.user, "first_name", "") or "",
+            company_name=comp.name if comp else "votre entreprise",
+            plan_label=account.plan_code,
+            sector_label=getattr(comp, "industry", None) or "entreprise",
+            start_date=account.trial_started_at.date().isoformat() if account.trial_started_at else "",
+            end_date=account.trial_ends_at.date().isoformat() if account.trial_ends_at else "",
+            price_label=f"{account.plan_code} ({getattr(comp, 'currency_code', 'CAD') or 'CAD'})",
+            recipient_verified=(getattr(identity.user, "email_verified_at", None) is not None),
+        )
+    except Exception:
+        logger.warning("trial_confirmed_email_skipped", exc_info=False)
+    return {
+        "ok": True,
+        "already_confirmed": False,
+        "cancel_at_period_end": False,
+        "status": account.status,
+        "trial_ends_at": account.trial_ends_at.isoformat() if account.trial_ends_at else None,
+        "stripe_subscription_id": sub_id,
+    }
+
+
+@router.post("/trial/decline")
+def decline_trial_continuation(
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Explicitly decline paid continuation after the 7-day trial ($0 charge; data export stays available)."""
+    from datetime import datetime, timezone
+    from backend.app.models.billing import BillingAccount
+    from backend.app.models.company import Company
+    from backend.app.services.account_notifications import deliver_trial_lifecycle_email
+    from backend.app.services.commercial_event_service import record_commercial_event
+    import stripe
+
+    role_val = str(getattr(identity.user.role, "value", identity.user.role) or "").lower()
+    if role_val not in {"owner", "admin"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Seul le propriétaire ou administrateur peut clôturer l'essai.")
+    account = db.scalar(select(BillingAccount).where(BillingAccount.company_id == identity.user.company_id))
+    if account is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Compte de facturation introuvable.")
+    sub_id = account.stripe_subscription_id
+    if sub_id and settings.stripe_secret_key and account.status in {"trialing", "active"}:
+        if account.status == "trialing":
+            stripe.api_key = settings.stripe_secret_key
+            stripe.Subscription.cancel(sub_id)
+            account.status = "canceled"
+            account.lifecycle_state = "SUBSCRIPTION_CANCELLED"
+            account.subscription_cancelled_at = datetime.now(timezone.utc)
+        else:
+            stripe.api_key = settings.stripe_secret_key
+            stripe.Subscription.modify(sub_id, cancel_at_period_end=True)
+    else:
+        account.status = "canceled"
+        account.lifecycle_state = "SUBSCRIPTION_CANCELLED"
+        account.subscription_cancelled_at = datetime.now(timezone.utc)
+    account.cancel_at_period_end = True
+    notifs = dict(account.trial_notifications_json or {})
+    notifs["customer_declined_at"] = datetime.now(timezone.utc).isoformat()
+    account.trial_notifications_json = notifs
+    record_commercial_event(
+        db,
+        company_id=identity.user.company_id,
+        event_type="trial_declined",
+        reference=sub_id or str(account.id),
+        plan=account.plan_code,
+        status=account.status,
+    )
+    db.commit()
+    try:
+        from backend.app.dependencies.auth import get_account_notifier
+        comp = db.get(Company, identity.user.company_id)
+        notifier = get_account_notifier()
+        deliver_trial_lifecycle_email(
+            notifier=notifier,
+            settings=settings,
+            recipient=identity.user.email,
+            stage="declined",
+            first_name=getattr(identity.user, "first_name", "") or "",
+            company_name=comp.name if comp else "votre entreprise",
+            plan_label=account.plan_code,
+            sector_label=getattr(comp, "industry", None) or "entreprise",
+            start_date=account.trial_started_at.date().isoformat() if account.trial_started_at else "",
+            end_date=account.trial_ends_at.date().isoformat() if account.trial_ends_at else "",
+            price_label="",
+            recipient_verified=(getattr(identity.user, "email_verified_at", None) is not None),
+        )
+    except Exception:
+        logger.warning("trial_declined_email_skipped", exc_info=False)
+    return {
+        "ok": True,
+        "status": account.status,
+        "cancel_at_period_end": True,
+        "charged_amount": 0,
+        "data_export_available": True,
+    }
 
 
 @router.post("/webhook", include_in_schema=False)

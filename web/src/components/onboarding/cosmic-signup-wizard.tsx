@@ -43,6 +43,7 @@ import {
   recommendedModulesForSectors,
 } from "@/lib/sectors/company-sectors";
 import { writeSignupIntent } from "@/lib/signup-intent";
+import { SectorConnectorSelector } from "@/components/connectors/sector-connector-selector";
 import { billingCountry, countryForLocale, formatLocalPrice, MASTER_PLAN_CODES, type MasterPlanCode } from "@/lib/master-local-prices";
 import { useLocalPlanQuote } from "@/lib/use-local-plan-quote";
 import { localPriceUnavailable } from "@/lib/i18n/local-price-status";
@@ -252,6 +253,7 @@ export function CosmicSignupWizard() {
   const [successMsg, setSuccessMsg] = useState("");
   const [activityQuery, setActivityQuery] = useState("");
   const [worldwideActivities, setWorldwideActivities] = useState<Array<{ system: string; code: string; title: string; avenqo_sector: string }>>([]);
+  const [selectedConnectors, setSelectedConnectors] = useState<string[]>([]);
   const hydratedRef = useRef(false);
   const signupIntentAppliedRef = useRef(false);
 
@@ -1152,6 +1154,42 @@ export function CosmicSignupWizard() {
                   ))}
                 </select>
               </label>
+              <div
+                data-testid="visual-sector-grid"
+                className="grid max-h-56 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3"
+              >
+                {sectorOptions.map((opt, idx) => {
+                  const active = draft.sectorCode === opt.code;
+                  const gradients = [
+                    "from-cyan-500/25 via-blue-600/20 to-slate-900",
+                    "from-indigo-500/25 via-purple-600/20 to-slate-900",
+                    "from-emerald-500/25 via-teal-600/20 to-slate-900",
+                    "from-sky-500/25 via-indigo-600/20 to-slate-900",
+                  ];
+                  return (
+                    <button
+                      key={opt.code}
+                      type="button"
+                      onClick={() => setDraft((prev) => ({ ...prev, sectorCode: opt.code, subsectorCode: "" }))}
+                      className={`group rounded-xl border p-2.5 text-left transition bg-gradient-to-br ${gradients[idx % gradients.length]} ${
+                        active
+                          ? "border-cyan-400 ring-1 ring-cyan-400/60"
+                          : "border-white/10 hover:border-cyan-400/45"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="text-[10px] font-mono text-cyan-300/80">
+                          {String(idx + 1).padStart(2, "0")}
+                        </span>
+                        {active && <CheckCircle2 className="w-3.5 h-3.5 text-cyan-300" />}
+                      </div>
+                      <div className="text-[11px] font-bold leading-snug text-white line-clamp-2">
+                        {opt.label}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
               {draft.sectorCode === "custom" && (
                 <label className="block space-y-1 text-xs font-semibold">
                   <span>{customCopy.label} *</span>
@@ -1553,6 +1591,11 @@ export function CosmicSignupWizard() {
                   );
                 })}
               </div>
+              <SectorConnectorSelector
+                sectorCode={draft.sectorCode}
+                selected={selectedConnectors}
+                onChange={setSelectedConnectors}
+              />
             </div>
           )}
 

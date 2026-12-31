@@ -61,7 +61,7 @@ function CompanySectorSettings() {
     ) : declared.map(sector => <div key={sector.sector_code} className="border rounded-lg p-3">
       <p className="font-semibold">{locale.startsWith("fr") ? sector.name_fr : (sector as Sector & { name_en?: string }).name_en || sector.name_fr}</p>
       <div className="pl-1 space-y-2">
-        {sector.kpi_definitions.map((kpi, index) => <label key={kpi.key} className="block">{kpi.key} <input aria-label={`${t("Libellé", "Label")} ${kpi.key}`} value={locale.startsWith("fr") ? kpi.label_fr : kpi.label_en} onChange={event => setSelected(previous => ({ ...previous,
+        {sector.kpi_definitions.map((kpi, index) => <label key={kpi.key} className="block"><input aria-label={`${t("Libellé", "Label")} ${kpi.key}`} className="w-full rounded-md border border-slate-700/60 bg-slate-900/60 px-3 py-1.5 text-sm text-white" value={locale.startsWith("fr") ? kpi.label_fr : kpi.label_en} onChange={event => setSelected(previous => ({ ...previous,
           [sector.sector_code]: { ...previous[sector.sector_code], kpi_definitions: previous[sector.sector_code].kpi_definitions.map((item, i) => i === index ? { ...item, ...(locale.startsWith("fr") ? { label_fr: event.target.value } : { label_en: event.target.value }) } : item) } }))} /></label>)}
       </div>
     </div>)}

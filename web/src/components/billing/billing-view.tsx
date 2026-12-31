@@ -37,6 +37,7 @@ import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { localizeModuleCategory, localizeModuleName } from "@/lib/i18n/status-labels";
 import { formatTrialCountdown } from "@/lib/billing/trial-countdown";
 import { TrialLifecycleTimestampCard, type TrialLifecycleState } from "./trial-lifecycle-modals";
+import { TrialDecisionBanner } from "./trial-decision-banner";
 
 interface ModuleEntitlementItem {
   key: string;
@@ -703,7 +704,17 @@ export function BillingView() {
       )}
 
       {/* 0. Phase 8 Exact Second-Accurate Trial Lifecycle Timestamp Card */}
-      {trialLifecycle && <TrialLifecycleTimestampCard state={trialLifecycle} />}
+      {trialLifecycle && (
+        <>
+          <TrialLifecycleTimestampCard state={trialLifecycle} />
+          <TrialDecisionBanner
+            state={trialLifecycle}
+            planCode={subscription?.plan_code || trialLifecycle.plan_code || "professional"}
+            priceLabel={trialLifecycle.contractual_price_label || `${subscription?.monthly_price ?? ""} ${subscription?.currency || "CAD"}`}
+            onChanged={() => void loadData()}
+          />
+        </>
+      )}
 
       {/* 1. PLAN ACTUEL (Subscription Overview) */}
       <div className="p-6 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-5">

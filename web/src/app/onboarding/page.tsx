@@ -24,7 +24,20 @@ export default function OnboardingRootPage() {
             return;
           }
 
+          const completed: string[] = Array.isArray(data.completed_steps) ? data.completed_steps : [];
+          const hasSignupData =
+            (Boolean(data.company_info?.name) && Boolean(data.company_info?.country)) ||
+            (completed.includes("company") && completed.includes("modules"));
           const step = data.current_step || "company";
+          // Avoid repeating already-collected 9-step signup fields on first login.
+          if (hasSignupData && ["company", "modules", "design", "preview", "subscription"].includes(step)) {
+            if (!completed.includes("contracts")) {
+              router.replace("/settings/contracts");
+              return;
+            }
+            router.replace("/onboarding/checkout");
+            return;
+          }
           const validSteps = [
             "company",
             "modules",

@@ -392,7 +392,13 @@ class ContractSignatureService:
         return "NOT_LEGALLY_FINAL"
 
     def signature_blocked(self, contract: CompanyContract) -> bool:
-        """Block signing while legal review is required. Approval is never implied by document type alone."""
+        """Block signing while legal review is required. Approval is never implied by document type alone.
+
+        In Sandbox pilot mode only, MUTUAL_NDA may be electronically signed with a visible
+        pilot/draft legal watermark so end-to-end flows can be tested without bypassing Production review.
+        """
+        if self.sandbox_pilot_signing() and contract.contract_type in NDA_CONTRACT_TYPES:
+            return False
         status = self.approval_status_of(contract)
         return (
             status in REVIEW_BLOCKED_STATUSES
@@ -980,6 +986,8 @@ class ContractSignatureService:
             secure_download_url=secure_download_url,
         )
 
+        from backend.app.services.account_notifications import deliver_contract_signed_admin_notice
+
         token_company = sandbox_mail_company_id.set(str(contract.company_id))
         token_session = sandbox_mail_session.set(self._db)
         try:
@@ -991,6 +999,18 @@ class ContractSignatureService:
                 text_body=text_body,
                 html_body=html_body,
                 attachment=attachment,
+                signer_verified=(getattr(signer, "email_verified_at", None) is not None),
+            )
+            admin_notice_status = deliver_contract_signed_admin_notice(
+                notifier=self._notifier,
+                settings=self._settings,
+                company_id=str(contract.company_id),
+                company_name=company.name,
+                contract_type=contract.contract_type,
+                version=contract.version,
+                sha256_hash=contract.sha256_hash or computed_pdf_sha,
+                signatory_name=contract.signatory_name or signer.email,
+                signed_at_iso=signed_at_str,
             )
         finally:
             sandbox_mail_company_id.reset(token_company)
@@ -1016,6 +1036,7 @@ class ContractSignatureService:
             "attempts": prior_attempts + 1,
             "last_attempt_at_utc": attempt_now.isoformat(),
             "sent_at_utc": attempt_now.isoformat() if delivery_status in {"email_accepted", "sandbox_internal_capture"} else None,
+            "admin_notice_status": admin_notice_status,
             "already_sent": False,
         }
 

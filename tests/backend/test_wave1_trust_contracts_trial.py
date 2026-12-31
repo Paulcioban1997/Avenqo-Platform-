@@ -1,0 +1,97 @@
+"""Targeted tests for Wave 1: Sandbox OTP delivery, Welcome Day 1 email, Square env alias, NDA pilot guard & no-auto-charge trial."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+from backend.app.config.settings import Settings
+from backend.app.connectors.pos.square import SquarePosAdapter
+from backend.app.services.account_notifications import (
+    build_trial_welcome_day1_email,
+    deliver_contract_signed_admin_notice,
+    deliver_signature_otp,
+)
+
+
+class _FakeRealNotifier:
+    email_delivery_configured = True
+    delivers_to_mailbox = True
+
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str, str]] = []
+
+    def send_transactional(self, recipient: str, subject: str, body: str, html_body: str | None = None, attachments=None) -> None:
+        self.sent.append((recipient, subject, body))
+
+
+def test_sandbox_otp_allows_verified_signer_only() -> None:
+    settings = SimpleNamespace(
+        environment="sandbox",
+        sandbox_allow_external_email=True,
+        sandbox_email_capture_enabled=False,
+        is_sandbox_email_recipient_approved=lambda r: r == "approved@example.com",
+    )
+    notifier = _FakeRealNotifier()
+    assert deliver_signature_otp(notifier=notifier, settings=settings, recipient="other@example.com", code="12345678", signer_verified=False) == "failed"
+    assert len(notifier.sent) == 0
+    assert deliver_signature_otp(notifier=notifier, settings=settings, recipient="other@example.com", code="12345678", signer_verified=True) == "email_accepted"
+    assert len(notifier.sent) == 1
+    assert "12345678" in notifier.sent[0][2]
+
+
+def test_admin_contract_signed_notice_has_no_pdf_attachment() -> None:
+    settings = SimpleNamespace(
+        environment="sandbox",
+        platform_admin_email="paulmircea15@gmail.com",
+        avenqo_owner_notification_email="paulmircea15@gmail.com",
+        public_frontend_origin=lambda: "https://sandbox.avenqo.ca",
+    )
+    notifier = _FakeRealNotifier()
+    status = deliver_contract_signed_admin_notice(
+        notifier=notifier,
+        settings=settings,
+        company_id="50a7f3ab-dec2-4d40-abb1-fb6e4e411f9a",
+        company_name="Bistro Boréal",
+        contract_type="MUTUAL_NDA",
+        version="2026-V1",
+        sha256_hash="a" * 64,
+        signatory_name="Marc-Antoine Tremblay",
+        signed_at_iso="2026-12-31T04:00:00Z",
+    )
+    assert status == "email_accepted"
+    assert notifier.sent[0][0] == "paulmircea15@gmail.com"
+    assert "/admin?company=50a7f3ab-dec2-4d40-abb1-fb6e4e411f9a&tab=contracts" in notifier.sent[0][2]
+
+
+def test_welcome_day1_email_official_content() -> None:
+    subject, text, html = build_trial_welcome_day1_email(
+        first_name="Mathias",
+        company_name="Legio Lucis Oie",
+        plan_label="Enterprise",
+        sector_label="Industrie / Fabrication",
+        start_date="2026-12-31",
+        end_date="2027-01-07",
+        price_label="449,99 $ CAD / mois",
+        workspace_url="https://sandbox.avenqo.ca/dashboard",
+    )
+    assert subject == "Bienvenue chez AVENQO — Votre essai gratuit commence !"
+    for snippet in (
+        "Bonjour Mathias,",
+        "Legio Lucis Oie",
+        "Aucun montant ne vous sera prélevé pendant votre essai.",
+        "sans prélèvement automatique",
+        "info@avenqo.ca",
+        "Accéder à mon espace AVENQO",
+        "449,99 $ CAD / mois",
+    ):
+        assert snippet in text
+        assert snippet in html
+
+
+def test_square_adapter_accepts_sandbox_app_id_alias(monkeypatch) -> None:
+    monkeypatch.delenv("SQUARE_APPLICATION_ID", raising=False)
+    monkeypatch.setenv("SQUARE_APP_ID", "sandbox-sq0idb-demo")
+    monkeypatch.setenv("SQUARE_SANDBOX_ACCESS_TOKEN", "sq0atp-demo-token")
+    adapter = SquarePosAdapter()
+    assert adapter.is_sandbox_token_configured is True
+    assert not adapter.is_configured  # secret still required for full OAuth

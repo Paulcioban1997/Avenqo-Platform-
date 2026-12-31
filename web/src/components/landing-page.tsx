@@ -14,6 +14,7 @@ import { Header } from "@/components/header";
 import { AvenqoLiveExperience } from "@/components/live-experience/avenqo-live-experience";
 import { SiteFooter } from "@/components/site-footer";
 import { TrustSections } from "@/components/trust-sections";
+import { AvenqoBusinessAdvisor } from "@/components/landing/avenqo-business-advisor";
 import { useLocale, useTranslations } from "@/lib/i18n/locale-context";
 import { useState } from "react";
 import { COMMERCIAL_MODULE_KEYS } from "@/lib/i18n/commercial-module-names";
@@ -283,6 +284,7 @@ export function LandingPage() {
       </section>
 
       <SiteFooter />
+      <AvenqoBusinessAdvisor />
     </main>
   );
 }

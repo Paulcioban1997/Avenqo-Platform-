@@ -234,6 +234,45 @@ class TrialLifecycleService:
             effective_at=sched.activated_at_utc, ends_at=sched.trial_ends_at_utc,
         )
         self._db.commit()
+        # Trigger official Welcome Day 1 transactional email idempotently when trial starts.
+        if not notifications.get("welcome_day1_sent_at"):
+            try:
+                from backend.app.config.settings import get_settings
+                from backend.app.dependencies.auth import get_account_notifier
+                from backend.app.models.user import User
+                from backend.app.services.account_notifications import deliver_trial_lifecycle_email
+                from payments.plans import contractual_monthly_cad, plan_for_account
+
+                owner = self._db.scalar(
+                    select(User).where(User.company_id == company_id).order_by(User.created_at.asc())
+                )
+                if owner is not None and owner.email:
+                    settings = get_settings()
+                    notifier = get_account_notifier()
+                    interval = notifications.get("card_first_interval", "month")
+                    p_obj = plan_for_account(account.plan_code, str(getattr(account, "price_schedule", "current") or "current"))
+                    amt = p_obj.annual_price_cad if interval == "year" else contractual_monthly_cad(account.plan_code, str(getattr(account, "price_schedule", "current") or "current"))
+                    price_lbl = (f"{amt:,.2f}".replace(",", " ").replace(".", ",") + f" $ CAD / {'an' if interval == 'year' else 'mois'}") if amt is not None else "Selon contrat"
+                    res = deliver_trial_lifecycle_email(
+                        notifier=notifier,
+                        settings=settings,
+                        recipient=owner.email,
+                        stage="day1",
+                        first_name=getattr(owner, "first_name", "") or "",
+                        company_name=company.name if company else "votre entreprise",
+                        plan_label=account.plan_code.title(),
+                        sector_label=(getattr(company, "industry", None) or "entreprise"),
+                        start_date=format_local_ts(sched.activated_at_utc, sched.reference_timezone) or sched.activated_at_utc.date().isoformat(),
+                        end_date=format_local_ts(sched.trial_ends_at_utc, sched.reference_timezone) or sched.trial_ends_at_utc.date().isoformat(),
+                        price_label=price_lbl,
+                        recipient_verified=(getattr(owner, "email_verified_at", None) is not None),
+                    )
+                    if res in {"email_accepted", "sandbox_internal_capture"}:
+                        notifications["welcome_day1_sent_at"] = datetime.now(timezone.utc).isoformat()
+                        account.trial_notifications_json = notifications
+                        self._db.commit()
+            except Exception:
+                pass
         return account
 
     def sync_state(
