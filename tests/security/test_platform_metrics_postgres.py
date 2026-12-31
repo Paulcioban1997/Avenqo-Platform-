@@ -303,7 +303,7 @@ def test_migrations_0109_0110_downgrade_and_upgrade_keep_data(pg):
     assert _count(pg, "platform_health_probes") == before
     command.upgrade(pg.config, "head")
     command.upgrade(pg.config, "head")
-    assert pg.version() == "0138_platform_contract_review_and_academy"
+    assert pg.version() == "0139_super_admin_notifications_and_esignature"
     assert _count(pg, "platform_health_probes") == before
 
 

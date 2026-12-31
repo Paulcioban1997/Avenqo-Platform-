@@ -340,14 +340,17 @@ class AuthService:
                 # SMTP is an external side effect; never undo a committed account.
                 logger.warning("Verification email delivery failed")
         try:
-            from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+            from backend.app.services.admin_notification_service import (
+                commercial_event_key,
+                dispatch_admin_commercial_notification,
+            )
 
             dispatch_admin_commercial_notification(
                 self._session,
                 get_settings(),
                 self._notifier,
                 event_type="company_registered",
-                event_key=f"signup:{company.id}",
+                event_key=commercial_event_key("company_registered", company.id, str(company.id)),
                 category="signup",
                 priority="info",
                 title=f"Nouvelle entreprise inscrite — {company.name}",
@@ -362,6 +365,7 @@ class AuthService:
                 ),
                 safe_metadata={"plan": str(company.subscription_plan), "status": "registered"},
                 commit=True,
+                reuse_existing_row=True,
             )
         except Exception:
             logger.exception("Owner notification failed for company %s", company.id)

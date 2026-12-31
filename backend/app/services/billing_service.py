@@ -1520,14 +1520,17 @@ class BillingService:
                 livemode=subscription.get("livemode") if isinstance(subscription.get("livemode"), bool) else None,
             )
             try:
-                from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+                from backend.app.services.admin_notification_service import (
+                    commercial_event_key,
+                    dispatch_admin_commercial_notification,
+                )
 
                 dispatch_admin_commercial_notification(
                     self._session,
                     self._settings,
                     self._notifier,
                     event_type="subscription_cancelled",
-                    event_key=f"sub_deleted:{sub_id}",
+                    event_key=commercial_event_key("subscription_cancelled", company_id, sub_id),
                     category="subscription",
                     priority="commercial",
                     title=f"Abonnement résilié — {account.company.name}",
@@ -1543,6 +1546,7 @@ class BillingService:
                     livemode=subscription.get("livemode") if isinstance(subscription.get("livemode"), bool) else None,
                     safe_metadata={"plan": str(account.plan_code), "status": str(account.status), "reference": sub_id},
                     commit=False,
+                    reuse_existing_row=True,
                 )
             except Exception:
                 logger.warning("Admin subscription-deleted notice skipped company_id=%s", company_id)
@@ -1593,14 +1597,17 @@ class BillingService:
                     livemode=lm,
                 )
                 try:
-                    from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+                    from backend.app.services.admin_notification_service import (
+                        commercial_event_key,
+                        dispatch_admin_commercial_notification,
+                    )
 
                     dispatch_admin_commercial_notification(
                         self._session,
                         self._settings,
                         self._notifier,
                         event_type=ev_t,
-                        event_key=f"sub_plan:{event_id}",
+                        event_key=commercial_event_key(ev_t, company_id, event_id),
                         category="subscription",
                         priority="commercial",
                         title=title_fr,
@@ -1615,6 +1622,7 @@ class BillingService:
                         livemode=lm,
                         safe_metadata={"plan": str(account.plan_code), "previous_plan": str(previous_plan), "status": str(account.status), "reference": event_id},
                         commit=False,
+                        reuse_existing_row=True,
                     )
                 except Exception:
                     logger.warning("Admin plan-change notice skipped company_id=%s", company_id)
@@ -1832,7 +1840,10 @@ class BillingService:
                     livemode=values["stripe_livemode"],
                 )
             try:
-                from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+                from backend.app.services.admin_notification_service import (
+                    commercial_event_key,
+                    dispatch_admin_commercial_notification,
+                )
 
                 amt_str = f"{int(values['amount_paid']) / 100:.2f} {str(values['currency']).upper()}"
                 if prior_account_status in {"past_due", "unpaid"}:
@@ -1849,7 +1860,7 @@ class BillingService:
                     self._settings,
                     self._notifier,
                     event_type=pay_ev,
-                    event_key=f"inv_paid:{invoice['id']}",
+                    event_key=commercial_event_key("payment_succeeded", company_id, str(invoice["id"])),
                     category="payment",
                     priority="commercial",
                     title=pay_title,
@@ -1872,6 +1883,7 @@ class BillingService:
                         "reference": str(invoice["id"]),
                     },
                     commit=False,
+                    reuse_existing_row=True,
                 )
             except Exception:
                 logger.warning("Admin invoice-paid notice skipped invoice=%s", invoice.get("id"))
@@ -1883,7 +1895,10 @@ class BillingService:
                 effective_at=issued_at, livemode=values["stripe_livemode"],
             )
             try:
-                from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+                from backend.app.services.admin_notification_service import (
+                    commercial_event_key,
+                    dispatch_admin_commercial_notification,
+                )
 
                 due_str = f"{int(values['amount_due']) / 100:.2f} {str(values['currency']).upper()}"
                 dispatch_admin_commercial_notification(
@@ -1891,7 +1906,7 @@ class BillingService:
                     self._settings,
                     self._notifier,
                     event_type="payment_failed",
-                    event_key=f"inv_failed:{event_id}",
+                    event_key=commercial_event_key("payment_failed", company_id, event_id),
                     category="payment",
                     priority="urgent",
                     title=f"Paiement échoué / impayé — {account.company.name}",
@@ -1915,6 +1930,7 @@ class BillingService:
                         "reference": event_id,
                     },
                     commit=False,
+                    reuse_existing_row=True,
                 )
             except Exception:
                 logger.warning("Admin invoice-failed notice skipped event_id=%s", event_id)

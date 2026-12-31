@@ -12,6 +12,7 @@ Zero passwords, OTP codes, or card numbers are ever stored or sent.
 
 from __future__ import annotations
 
+from hashlib import sha256
 import logging
 from collections.abc import Sequence
 from datetime import datetime, timezone
@@ -228,6 +229,11 @@ def update_delivery_status_by_provider_id(
     }
 
 
+def commercial_event_key(event_type: str, company_id: UUID, reference: str) -> str:
+    """Canonical event_key shared with commercial_event_service.record_commercial_event."""
+    return f"commercial:{event_type}:{company_id}:{sha256(str(reference).encode()).hexdigest()}"
+
+
 def dispatch_admin_commercial_notification(
     session: Session,
     settings: Settings,
@@ -253,6 +259,7 @@ def dispatch_admin_commercial_notification(
     prebuilt_email: tuple[str, str, str] | None = None,
     attachments: Sequence[EmailAttachment] | None = None,
     commit: bool = False,
+    reuse_existing_row: bool = False,
 ) -> dict[str, Any]:
     """Persist once and send branded corporate alert to founder + info@avenqo.ca."""
     env_mode = environment_mode or resolve_environment_mode(settings, livemode=livemode)
@@ -264,24 +271,31 @@ def dispatch_admin_commercial_notification(
     if isinstance(livemode, bool):
         meta["livemode"] = livemode
 
-    inserted = _insert_notification_row(
-        session,
-        event_key=event_key,
-        event_type=event_type,
-        company_id=company_id,
-        category=category,
-        priority=priority,
-        environment_mode=env_mode,
-        safe_metadata=meta,
-    )
-    if not inserted:
-        return {"inserted": False, "already_dispatched": True, "delivery_status": "duplicate_skipped"}
+    if reuse_existing_row:
+        inserted = True
+    else:
+        inserted = _insert_notification_row(
+            session,
+            event_key=event_key,
+            event_type=event_type,
+            company_id=company_id,
+            category=category,
+            priority=priority,
+            environment_mode=env_mode,
+            safe_metadata=meta,
+        )
+        if not inserted:
+            return {"inserted": False, "already_dispatched": True, "delivery_status": "duplicate_skipped"}
 
-    if notifier is None or type(notifier).__name__ == "LoggingAccountNotifier":
+    if (
+        notifier is None
+        or type(notifier).__name__ == "LoggingAccountNotifier"
+        or not callable(getattr(notifier, "send_transactional", None))
+    ):
         record_email_delivery_status(session, event_key=event_key, status="skipped_not_configured", attempts=0)
         if commit:
             session.commit()
-        return {"inserted": True, "already_dispatched": False, "delivery_status": "skipped_not_configured"}
+        return {"inserted": inserted, "already_dispatched": False, "delivery_status": "skipped_not_configured"}
 
     recipients = resolve_admin_recipients(settings)
     if not recipients:

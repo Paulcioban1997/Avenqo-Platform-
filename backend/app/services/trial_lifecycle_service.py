@@ -271,13 +271,16 @@ class TrialLifecycleService:
                         notifications["welcome_day1_sent_at"] = datetime.now(timezone.utc).isoformat()
                         account.trial_notifications_json = notifications
                         self._db.commit()
-                    from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+                    from backend.app.services.admin_notification_service import (
+                        commercial_event_key,
+                        dispatch_admin_commercial_notification,
+                    )
                     dispatch_admin_commercial_notification(
                         self._db,
                         settings,
                         notifier,
-                        event_type="trial_started",
-                        event_key=f"trial_started:{account.id}",
+                        event_type="trial_activated",
+                        event_key=commercial_event_key("trial_activated", company_id, str(account.id)),
                         category="trial",
                         priority="info",
                         title=f"Essai gratuit 7 jours démarré — {company.name if company else ''}",
@@ -293,6 +296,7 @@ class TrialLifecycleService:
                         ),
                         safe_metadata={"plan": account.plan_code, "status": TRIAL_ACTIVE, "reference": str(account.id)},
                         commit=True,
+                        reuse_existing_row=True,
                     )
             except Exception:
                 pass
@@ -460,7 +464,7 @@ class TrialLifecycleService:
         if state in {TRIAL_GRACE_PERIOD, ACCESS_EXPIRED} and trial_start and trial_cutoff:
             if not notifs.get("commercial_trial_expired_recorded"):
                 record_commercial_event(
-                    self._db, company_id=company_id, event_type="trial_expired_without_decision",
+                    self._db, company_id=company_id, event_type="trial_expired",
                     reference=str(account.id), plan=account.plan_code, status=state,
                     interval=notifs.get("card_first_interval"), effective_at=trial_cutoff,
                 )
@@ -469,14 +473,17 @@ class TrialLifecycleService:
                 try:
                     from backend.app.config.settings import get_settings
                     from backend.app.dependencies.auth import get_account_notifier
-                    from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+                    from backend.app.services.admin_notification_service import (
+                        commercial_event_key,
+                        dispatch_admin_commercial_notification,
+                    )
 
                     dispatch_admin_commercial_notification(
                         self._db,
                         get_settings(),
                         get_account_notifier(),
-                        event_type="trial_expired_without_decision",
-                        event_key=f"trial_expired:{account.id}",
+                        event_type="trial_expired",
+                        event_key=commercial_event_key("trial_expired", company_id, str(account.id)),
                         category="trial",
                         priority="followup",
                         title=f"Essai terminé sans décision — {company.name if company else ''}",
@@ -493,6 +500,7 @@ class TrialLifecycleService:
                         callout_tone="warning",
                         safe_metadata={"plan": str(account.plan_code), "status": state, "reference": str(account.id)},
                         commit=False,
+                        reuse_existing_row=True,
                     )
                 except Exception:
                     pass

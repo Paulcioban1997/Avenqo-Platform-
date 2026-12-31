@@ -22,8 +22,10 @@ from backend.app.models.platform_notification import PlatformNotification
 _EVENT_CLASSIFICATION: dict[str, tuple[str, str]] = {
     "company_registered": ("signup", "info"),
     "trial_started": ("trial", "info"),
+    "trial_activated": ("trial", "info"),
     "trial_continuation_confirmed": ("trial", "commercial"),
     "trial_declined": ("trial", "followup"),
+    "trial_expired": ("trial", "followup"),
     "trial_expired_without_decision": ("trial", "followup"),
     "subscription_activated": ("payment", "commercial"),
     "payment_succeeded": ("payment", "commercial"),
