@@ -1,17 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 
-function backendBaseUrl(): string {
+function backendBaseUrl(): string | null {
   const candidates = [
     process.env.AVENQO_API_URL,
     process.env.BACKEND_API_URL,
     process.env.NEXT_PUBLIC_API_URL,
-    "https://api.avenqo.ca",
   ];
   for (const raw of candidates) {
     const clean = (raw || "").trim().replace(/\/+$/, "");
     if (clean.startsWith("http://") || clean.startsWith("https://")) return clean;
   }
-  return "https://api.avenqo.ca";
+  return null;
 }
 
 export async function POST(request: NextRequest) {
@@ -34,32 +33,38 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ detail: "Invalid contact information." }, { status: 400 });
     }
 
-    const upstream = await fetch(`${backendBaseUrl()}/api/v1/public/contact`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name,
-        email,
-        company: company || undefined,
-        phone: phone || undefined,
-        need: need || undefined,
-        message,
-        billingPeriod: billingPeriod || undefined,
-        locale: typeof locale === "string" ? locale : undefined,
-      }),
-      cache: "no-store",
-    });
-    if (upstream.ok) {
-      const data = await upstream.json().catch(() => ({ success: true }));
-      return NextResponse.json({ success: true, reference_id: data.reference_id });
+    const backendUrl = backendBaseUrl();
+    if (backendUrl) {
+      const upstream = await fetch(`${backendUrl}/api/v1/public/contact`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          email,
+          company: company || undefined,
+          phone: phone || undefined,
+          need: need || undefined,
+          message,
+          billingPeriod: billingPeriod || undefined,
+          locale: typeof locale === "string" ? locale : undefined,
+        }),
+        cache: "no-store",
+      });
+      if (upstream.ok) {
+        const data = await upstream.json().catch(() => ({ success: true }));
+        return NextResponse.json({
+          success: true,
+          ...(data.reference_id ? { reference_id: data.reference_id } : {}),
+        });
+      }
     }
 
-    // Fallback to direct Resend only if upstream endpoint is temporarily unreachable.
+    // Direct Resend path when backend URL is not configured or temporarily unreachable.
     const resendApiKey = process.env.RESEND_API_KEY || process.env.EMAIL_API_KEY;
     if (!resendApiKey) {
       return NextResponse.json(
         { detail: "Contact delivery unavailable. Please email info@avenqo.ca." },
-        { status: upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502 },
+        { status: 503 },
       );
     }
     const delivery = await fetch("https://api.resend.com/emails", {
