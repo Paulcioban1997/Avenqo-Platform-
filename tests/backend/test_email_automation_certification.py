@@ -127,6 +127,9 @@ def test_all_10_branded_email_builders(locale: str) -> None:
     ]
     for subj, txt, html in samples:
         _assert_branded(subj, txt, html)
+        assert "[SANDBOX]" not in subj
+        assert "[SANDBOX]" not in txt
+        assert "[SANDBOX]" not in html
 
 
 def test_resend_transport_retries_transient_503_and_captures_provider_id(monkeypatch) -> None:
@@ -254,3 +257,12 @@ def test_no_hardcoded_sandbox_gmail_aliases_in_email_branding() -> None:
     assert "avenqo-bistro" not in src
     assert "avenqo-employe" not in src
     assert "paulmircea15" not in src
+
+
+def test_bimi_svg_tiny_ps_exists_and_is_valid() -> None:
+    svg_path = Path(__file__).resolve().parents[2] / "web" / "public" / "brand" / "avenqo-bimi.svg"
+    assert svg_path.exists()
+    content = svg_path.read_text(encoding="utf-8")
+    assert 'baseProfile="tiny-ps"' in content
+    assert "<title>AVENQO</title>" in content
+    assert "<script" not in content.lower()
