@@ -93,14 +93,19 @@ async def resend_webhook(request: Request) -> dict[str, Any]:
         event = json.loads(raw_body.decode("utf-8"))
     except Exception:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid JSON payload") from None
+    if not isinstance(event, dict):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid JSON payload")
     event_type = str(event.get("type") or "").strip()
     if event_type not in _ALLOWED_EVENT_TYPES:
         return {"received": True, "ignored": True, "event_type": event_type}
-    data = event.get("data") if isinstance(event.get("data"), dict) else {}
-    recipients = data.get("to") if isinstance(data.get("to"), list) else []
+    data_value = event.get("data")
+    data = data_value if isinstance(data_value, dict) else {}
+    recipients_value = data.get("to")
+    recipients = recipients_value if isinstance(recipients_value, list) else []
     masked_recipients = [mask_email(str(r)) for r in recipients[:5]]
     email_id = str(data.get("email_id") or "")
-    bounce = data.get("bounce") if isinstance(data.get("bounce"), dict) else {}
+    bounce_value = data.get("bounce")
+    bounce = bounce_value if isinstance(bounce_value, dict) else {}
     bounce_type = str(bounce.get("type") or "")
     logger.info(
         "Resend webhook event=%s email_id=%s recipients=%s bounce_type=%s",
