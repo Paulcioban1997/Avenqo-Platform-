@@ -272,7 +272,7 @@ class Settings(BaseSettings):
     sandbox_commerce_sync_enabled: bool = Field(default=False, alias="SANDBOX_COMMERCE_SYNC_ENABLED")
     email_api_key: str | None = Field(default=None, alias="EMAIL_API_KEY")
     email_from_email: str = Field(default="info@avenqo.ca", alias="EMAIL_FROM_EMAIL")
-    email_from_name: str = Field(default="AVENQO", alias="EMAIL_FROM_NAME")
+    email_from_name: str = Field(default="AVENQO | PMC Solutions AI Inc.", alias="EMAIL_FROM_NAME")
     resend_webhook_secret: str | None = Field(default=None, alias="RESEND_WEBHOOK_SECRET")
     smtp_host: str | None = Field(default=None, alias="SMTP_HOST")
     smtp_port: int = Field(default=587, alias="SMTP_PORT")

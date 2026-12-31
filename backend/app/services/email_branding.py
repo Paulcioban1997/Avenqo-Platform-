@@ -1,21 +1,26 @@
-"""Universal AVENQO branded transactional email templates.
+"""Universal AVENQO corporate branded transactional email templates.
 
-Table-based, inline-CSS responsive HTML + matching plain-text multipart bodies
-engineered for broad compatibility across Gmail, Google Workspace, Outlook /
-Microsoft 365, Yahoo Mail, iCloud Mail and custom corporate mail servers.
-Never embeds hardcoded test addresses; every email is personalized from tenant
-and recipient metadata in the recipient's language (FR/EN with clean fallback).
+Uses EXCLUSIVELY Paul's official AVENQO logo (`avenqo-email-logo.png`), sender
+display name ``AVENQO | PMC Solutions AI Inc.``, ``info@avenqo.ca`` for both
+From and Reply-To, uniform corporate signature, dynamic copyright year,
+confidentiality notice, official policy links (/privacy, /terms, /trust), and
+native 44-language LTR/RTL support. Zero technical IDs leaked to clients and
+zero ``[SANDBOX]`` markers anywhere.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime, timezone
 from html import escape
 
+from backend.app.services.email_i18n import get_email_locale_copy
+
+OFFICIAL_SENDER_NAME = "AVENQO | PMC Solutions AI Inc."
 OFFICIAL_SENDER_EMAIL = "info@avenqo.ca"
 OFFICIAL_WEBSITE_URL = "https://avenqo.ca"
-LEGAL_ENTITY = "PMC Solutions AI Inc., Canada"
-PRODUCTION_LOGO_URL = "https://avenqo.ca/brand/avenqo-logo.png"
+LEGAL_ENTITY = "PMC SOLUTIONS AI INC."
+PRODUCTION_LOGO_URL = "https://avenqo.ca/brand/avenqo-email-logo.png"
 
 
 def _lang(locale: str | None) -> str:
@@ -29,8 +34,20 @@ def resolve_logo_url(origin: str | None = None, *, environment: str | None = Non
     if env in {"production", "prod"} or not clean_origin:
         return PRODUCTION_LOGO_URL
     if clean_origin.startswith("https://"):
-        return f"{clean_origin}/brand/avenqo-logo.png"
+        return f"{clean_origin}/brand/avenqo-email-logo.png"
     return PRODUCTION_LOGO_URL
+
+
+def _policy_base(origin: str | None, *, environment: str | None = None) -> str:
+    env = (environment or "").strip().lower()
+    clean_origin = (origin or "").strip().rstrip("/")
+    if env in {"production", "prod"} or not clean_origin.startswith("https://"):
+        return OFFICIAL_WEBSITE_URL
+    return clean_origin
+
+
+def _current_year() -> int:
+    return datetime.now(timezone.utc).year
 
 
 def render_avenqo_email(
@@ -55,11 +72,20 @@ def render_avenqo_email(
     secondary_note: str | None = None,
     footer_note: str | None = None,
 ) -> tuple[str, str, str]:
-    """Render a consistent AVENQO branded multipart email (subject, text, html)."""
-    is_en = _lang(locale) == "en"
+    """Render a consistent AVENQO corporate multipart email (subject, text, html)."""
+    loc = get_email_locale_copy(locale)
+    is_rtl = loc.direction == "rtl"
+    text_align = "right" if is_rtl else "left"
+    opp_align = "left" if is_rtl else "right"
     logo_url = resolve_logo_url(origin, environment=environment)
+    policy_base = _policy_base(origin, environment=environment)
+    year = _current_year()
+    copyright_text = loc.copyright_tpl.replace("{year}", str(year))
+    privacy_url = f"{policy_base}/privacy"
+    terms_url = f"{policy_base}/terms"
+    trust_url = f"{policy_base}/trust"
 
-    # Plain-text version (essential for spam filters, accessibility & text clients)
+    # Plain-text version (multipart fallback, spam-filter friendly, accessible)
     text_parts: list[str] = [heading, ""]
     if badge_text:
         text_parts.extend([f"[{badge_text}]", ""])
@@ -86,36 +112,42 @@ def render_avenqo_email(
         text_parts.extend([f"{cta_label}: {cta_url}", ""])
     if secondary_note:
         text_parts.extend([secondary_note, ""])
-    contact_line = (
-        f"Need help? Contact us at {OFFICIAL_SENDER_EMAIL} — {OFFICIAL_WEBSITE_URL}"
-        if is_en
-        else f"Une question ? Contactez-nous à {OFFICIAL_SENDER_EMAIL} — {OFFICIAL_WEBSITE_URL}"
-    )
-    text_parts.extend(["--", contact_line, LEGAL_ENTITY])
+    text_parts.extend([
+        loc.closing,
+        loc.team,
+        LEGAL_ENTITY,
+        loc.tagline,
+        OFFICIAL_SENDER_EMAIL,
+        OFFICIAL_WEBSITE_URL,
+        "",
+        "--",
+        copyright_text,
+        loc.confidentiality,
+        f"{loc.privacy_label}: {privacy_url} | {loc.terms_label}: {terms_url} | {loc.trust_label}: {trust_url}",
+    ])
     if footer_note:
         text_parts.append(footer_note)
     text_body = "\n".join(text_parts).strip() + "\n"
 
-    # Tone palette for optional callout box
     tone_styles = {
         "success": ("#ecfdf5", "#10b981", "#065f46"),
         "warning": ("#fffbeb", "#f59e0b", "#92400e"),
         "info": ("#eff6ff", "#0ea5e9", "#0c4a6e"),
     }
     cb_bg, cb_border, cb_title = tone_styles.get(callout_tone, tone_styles["info"])
+    border_side = "border-right" if is_rtl else "border-left"
 
-    # HTML blocks (table-based + inline CSS for Outlook/Gmail/iCloud/Yahoo)
     badge_html = ""
     if badge_text:
         badge_html = (
-            f"<div style='display:inline-block;margin:0 0 12px;padding:4px 10px;"
+            f"<div style='display:inline-block;margin:0 0 12px;padding:4px 11px;"
             f"border-radius:999px;background:#e0f2fe;color:#0369a1;font-size:11px;"
             f"font-weight:700;letter-spacing:0.04em;text-transform:uppercase;'>"
             f"{escape(badge_text)}</div>"
         )
 
     para_html = "".join(
-        f"<p style='margin:0 0 14px;font-size:15px;line-height:1.6;color:#1e293b;'>"
+        f"<p style='margin:0 0 14px;font-size:15px;line-height:1.65;color:#1e293b;text-align:{text_align};'>"
         f"{escape(p)}</p>"
         for p in paragraphs
     )
@@ -124,8 +156,8 @@ def render_avenqo_email(
     if callout_title or callout_body:
         callout_html = (
             f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' "
-            f"style='margin:18px 0;background:{cb_bg};border-left:4px solid {cb_border};border-radius:8px;'>"
-            f"<tr><td style='padding:14px 18px;'>"
+            f"style='margin:18px 0;background:{cb_bg};{border_side}:4px solid {cb_border};border-radius:8px;'>"
+            f"<tr><td style='padding:14px 18px;text-align:{text_align};'>"
             + (
                 f"<div style='font-size:14px;font-weight:700;color:{cb_title};margin:0 0 4px;'>"
                 f"{escape(callout_title)}</div>"
@@ -145,7 +177,7 @@ def render_avenqo_email(
     if code_value:
         code_html = (
             "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' "
-            "style='margin:20px 0;background:#0b152b;border-radius:12px;border:1px solid #1e3a5f;'>"
+            "style='margin:20px 0;background:#070d1a;border-radius:12px;border:1px solid #1e3a5f;'>"
             "<tr><td align='center' style='padding:22px 16px;'>"
             + (
                 f"<div style='font-size:12px;color:#93c5fd;font-weight:600;letter-spacing:0.05em;"
@@ -153,7 +185,7 @@ def render_avenqo_email(
                 if code_label
                 else ""
             )
-            + f"<div style='font-family:Menlo,Consolas,Courier New,monospace;font-size:30px;"
+            + f"<div dir='ltr' style='font-family:Menlo,Consolas,Courier New,monospace;font-size:30px;"
             f"font-weight:800;letter-spacing:0.22em;color:#38bdf8;'>{escape(code_value)}</div>"
             + (
                 f"<div style='font-size:12px;color:#cbd5e1;margin:10px 0 0;line-height:1.4;'>"
@@ -171,8 +203,8 @@ def render_avenqo_email(
             border = "border-bottom:1px solid #e2e8f0;" if idx < len(details) - 1 else ""
             rows.append(
                 f"<tr>"
-                f"<td style='padding:10px 14px;font-size:13px;color:#64748b;{border}vertical-align:top;'>{escape(k)}</td>"
-                f"<td align='right' style='padding:10px 14px;font-size:13px;font-weight:600;color:#0f172a;{border}word-break:break-word;vertical-align:top;'>{escape(v)}</td>"
+                f"<td align='{text_align}' style='padding:10px 14px;font-size:13px;color:#64748b;{border}vertical-align:top;'>{escape(k)}</td>"
+                f"<td align='{opp_align}' style='padding:10px 14px;font-size:13px;font-weight:600;color:#0f172a;{border}word-break:break-word;vertical-align:top;'>{escape(v)}</td>"
                 f"</tr>"
             )
         details_html = (
@@ -192,64 +224,94 @@ def render_avenqo_email(
             "style='display:inline-block;padding:13px 28px;font-size:14px;font-weight:700;"
             "color:#ffffff;text-decoration:none;border-radius:10px;'>"
             f"{escape(cta_label)}</a></td></tr></table>"
-            f"<p style='margin:0 0 14px;font-size:12px;line-height:1.5;color:#64748b;word-break:break-all;'>"
-            f"{'Button not working? Copy this link:' if is_en else 'Le bouton ne fonctionne pas ? Copiez ce lien :'} "
+            f"<p style='margin:0 0 14px;font-size:12px;line-height:1.5;color:#64748b;word-break:break-all;text-align:{text_align};'>"
+            f"{escape(loc.fallback_link_note)} "
             f"<a href='{safe_url}' style='color:#0284c7;text-decoration:underline;'>{escape(cta_url)}</a></p>"
         )
 
     secondary_html = (
-        f"<p style='margin:14px 0 0;font-size:13px;line-height:1.5;color:#475569;'>{escape(secondary_note)}</p>"
+        f"<p style='margin:14px 0 0;font-size:13px;line-height:1.55;color:#475569;text-align:{text_align};'>{escape(secondary_note)}</p>"
         if secondary_note
         else ""
     )
+
+    signature_html = (
+        f"<div style='margin:24px 0 0;padding-top:16px;border-top:1px solid #e2e8f0;"
+        f"font-size:13px;line-height:1.6;color:#334155;text-align:{text_align};'>"
+        f"<div>{escape(loc.closing)}</div>"
+        f"<div style='font-weight:700;color:#0f172a;margin-top:4px;'>{escape(loc.team)}</div>"
+        f"<div style='font-weight:700;color:#0284c7;letter-spacing:0.03em;'>{LEGAL_ENTITY}</div>"
+        f"<div style='color:#64748b;font-size:12px;'>{escape(loc.tagline)}</div>"
+        f"<div style='margin-top:4px;font-size:12px;'>"
+        f"<a href='mailto:{OFFICIAL_SENDER_EMAIL}' style='color:#0284c7;text-decoration:none;font-weight:600;'>{OFFICIAL_SENDER_EMAIL}</a>"
+        f" · <a href='{OFFICIAL_WEBSITE_URL}' style='color:#0284c7;text-decoration:none;font-weight:600;'>{OFFICIAL_WEBSITE_URL}</a>"
+        f"</div></div>"
+    )
+
     footer_extra = (
         f"<div style='margin:6px 0 0;color:#64748b;font-size:11px;'>{escape(footer_note)}</div>"
         if footer_note
         else ""
     )
-    footer_help = (
-        "Questions or support:"
-        if is_en
-        else "Questions ou assistance :"
-    )
-
     lang_attr = escape((locale or "fr").strip().lower()[:2] or "fr")
+
     html_body = (
         "<!DOCTYPE html>"
-        f"<html lang='{lang_attr}'><head><meta charset='utf-8'/>"
+        f"<html lang='{lang_attr}' dir='{loc.direction}'><head><meta charset='utf-8'/>"
         "<meta name='viewport' content='width=device-width,initial-scale=1.0'/>"
         f"<title>{escape(subject)}</title></head>"
         "<body style='margin:0;padding:0;background:#eef2f7;font-family:Inter,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;'>"
-        "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='background:#eef2f7;padding:24px 12px;'>"
+        f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' dir='{loc.direction}' style='background:#eef2f7;padding:24px 12px;'>"
         "<tr><td align='center'>"
         "<table role='presentation' width='600' cellpadding='0' cellspacing='0' "
         "style='max-width:600px;width:100%;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #cbd5e1;'>"
-        # Header
-        "<tr><td style='background:#070d1a;padding:22px 28px;border-bottom:3px solid #0ea5e9;'>"
+        # Corporate header with Paul's EXCLUSIVE official logo
+        "<tr><td style='background:#050a14;padding:20px 28px;border-bottom:3px solid #0ea5e9;'>"
         "<table role='presentation' width='100%' cellpadding='0' cellspacing='0'><tr>"
-        "<td align='left' valign='middle'>"
-        f"<img src='{escape(logo_url, quote=True)}' alt='AVENQO' height='34' "
-        "style='display:block;height:34px;width:auto;border:0;color:#38bdf8;font-size:20px;font-weight:800;'/>"
+        f"<td align='{text_align}' valign='middle'>"
+        "<table role='presentation' cellpadding='0' cellspacing='0'><tr>"
+        "<td valign='middle'>"
+        f"<img src='{escape(logo_url, quote=True)}' alt='AVENQO' height='36' "
+        "style='display:block;height:36px;width:auto;border:0;'/>"
         "</td>"
-        f"<td align='right' valign='middle' style='font-size:11px;font-weight:700;letter-spacing:0.06em;"
+        "<td valign='middle' style='padding:0 12px;font-size:18px;font-weight:800;letter-spacing:0.08em;color:#ffffff;'>AVENQO</td>"
+        "</tr></table></td>"
+        f"<td align='{opp_align}' valign='middle' style='font-size:11px;font-weight:700;letter-spacing:0.06em;"
         f"text-transform:uppercase;color:#38bdf8;'>{escape(eyebrow)}</td>"
         "</tr></table></td></tr>"
-        # Body
-        "<tr><td style='padding:28px 28px 24px;'>"
+        # Body card
+        f"<tr><td style='padding:28px 28px 24px;text-align:{text_align};'>"
         f"{badge_html}"
-        f"<h1 style='margin:0 0 16px;font-size:22px;line-height:1.3;font-weight:800;color:#0f172a;'>{escape(heading)}</h1>"
-        f"{para_html}{callout_html}{code_html}{details_html}{cta_html}{secondary_html}"
+        f"<h1 style='margin:0 0 16px;font-size:21px;line-height:1.3;font-weight:800;color:#0f172a;text-align:{text_align};'>{escape(heading)}</h1>"
+        f"{para_html}{callout_html}{code_html}{details_html}{cta_html}{secondary_html}{signature_html}"
         "</td></tr>"
-        # Footer
-        "<tr><td style='background:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 28px;font-size:12px;color:#475569;line-height:1.5;'>"
-        f"<div>{footer_help} <a href='mailto:{OFFICIAL_SENDER_EMAIL}' style='color:#0284c7;text-decoration:none;font-weight:600;'>{OFFICIAL_SENDER_EMAIL}</a>"
-        f" · <a href='{OFFICIAL_WEBSITE_URL}' style='color:#0284c7;text-decoration:none;font-weight:600;'>avenqo.ca</a></div>"
-        f"<div style='margin:4px 0 0;color:#64748b;font-size:11px;'>{escape(LEGAL_ENTITY)}</div>"
+        # Uniform corporate footer with dynamic copyright, confidentiality & policy links
+        f"<tr><td style='background:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 28px;font-size:11px;color:#64748b;line-height:1.6;text-align:{text_align};'>"
+        f"<div style='font-weight:600;color:#334155;'>{escape(copyright_text)}</div>"
+        f"<div style='margin:4px 0 8px;'>{escape(loc.confidentiality)}</div>"
+        f"<div>"
+        f"<a href='{escape(privacy_url, quote=True)}' style='color:#0284c7;text-decoration:none;font-weight:600;'>{escape(loc.privacy_label)}</a>"
+        f" · <a href='{escape(terms_url, quote=True)}' style='color:#0284c7;text-decoration:none;font-weight:600;'>{escape(loc.terms_label)}</a>"
+        f" · <a href='{escape(trust_url, quote=True)}' style='color:#0284c7;text-decoration:none;font-weight:600;'>{escape(loc.trust_label)}</a>"
+        f"</div>"
+        f"<div style='margin:6px 0 0;'>{escape(loc.support_question)} "
+        f"<a href='mailto:{OFFICIAL_SENDER_EMAIL}' style='color:#0284c7;text-decoration:none;'>{OFFICIAL_SENDER_EMAIL}</a></div>"
         f"{footer_extra}"
         "</td></tr>"
         "</table></td></tr></table></body></html>"
     )
     return subject, text_body, html_body
+
+
+def _greet(locale: str, first_name: str | None = None) -> str:
+    loc = get_email_locale_copy(locale)
+    clean = (first_name or "").strip()
+    return loc.greeting_named.replace("{name}", clean) if clean else loc.greeting_plain
+
+
+def _contract_label(locale: str, contract_type: str, fallback: str = "") -> str:
+    loc = get_email_locale_copy(locale)
+    return loc.contract_names.get(contract_type, fallback or contract_type)
 
 
 def build_email_verification_email(
@@ -262,25 +324,23 @@ def build_email_verification_email(
     environment: str | None = None,
 ) -> tuple[str, str, str]:
     is_en = _lang(locale) == "en"
-    env_prefix = ""
-    greeting = f"Hello {first_name}," if (is_en and first_name) else ("Hello," if is_en else (f"Bonjour {first_name}," if first_name else "Bonjour,"))
     company_line = f" for {company_name}" if (is_en and company_name) else (f" pour {company_name}" if company_name else "")
     return render_avenqo_email(
-        subject=(f"{env_prefix}Verify your AVENQO email address" if is_en else f"{env_prefix}Vérifiez votre adresse email Avenqo"),
+        subject=("Verify your AVENQO email address" if is_en else "Vérifiez votre adresse email Avenqo"),
         eyebrow=("Email verification" if is_en else "Vérification courriel"),
-        heading=greeting,
+        heading=_greet(locale, first_name),
         paragraphs=(
             (
                 f"Welcome to AVENQO. Please confirm your email address{company_line} to activate your workspace and enable secure contract signing."
                 if is_en
-                else f"Bienvenue sur AVENQO. Veuillez confirmer votre adresse courriel{company_line} pour activer votre espace et la signature électronique de vos contrats."
+                else f"Bienvenue chez AVENQO. Veuillez confirmer votre adresse courriel{company_line} afin d'activer votre espace et la signature électronique sécurisée de vos contrats."
             ),
         ),
         callout_title=("Security notice" if is_en else "Information de sécurité"),
         callout_body=(
-            "This link expires in 24 hours and can only be used once. If you did not create an AVENQO account, ignore this email."
+            "This link expires in 24 hours and can only be used once. If you did not create an AVENQO account, please ignore this email."
             if is_en
-            else "Ce lien expire dans 24 heures et ne peut être utilisé qu'une seule fois. Si vous n'êtes pas à l'origine de cette inscription, ignorez ce courriel."
+            else "Ce lien expire dans 24 heures et ne peut être utilisé qu'une seule fois. Si vous n'êtes pas à l'origine de cette inscription, ignorez simplement ce message."
         ),
         cta_label=("Verify my email address" if is_en else "Vérifier mon adresse courriel"),
         cta_url=link,
@@ -294,18 +354,18 @@ def build_password_reset_email(
     *,
     locale: str = "fr",
     link: str,
+    first_name: str = "",
     origin: str | None = None,
     environment: str | None = None,
 ) -> tuple[str, str, str]:
     is_en = _lang(locale) == "en"
-    env_prefix = ""
     return render_avenqo_email(
-        subject=(f"{env_prefix}Reset your AVENQO password" if is_en else f"{env_prefix}Réinitialisez votre mot de passe AVENQO"),
+        subject=("Reset your AVENQO password" if is_en else "Réinitialisez votre mot de passe AVENQO"),
         eyebrow=("Account security" if is_en else "Sécurité du compte"),
-        heading=("Reset your password" if is_en else "Réinitialisation du mot de passe"),
+        heading=_greet(locale, first_name) if first_name else ("Reset your password" if is_en else "Réinitialisation du mot de passe"),
         paragraphs=(
             (
-                "We received a request to reset your AVENQO password. Click the button below to choose a new password."
+                "We received a request to reset your AVENQO password. Select the button below to choose a new password."
                 if is_en
                 else "Nous avons reçu une demande de réinitialisation de votre mot de passe AVENQO. Cliquez sur le bouton ci-dessous pour en choisir un nouveau."
             ),
@@ -336,7 +396,6 @@ def build_signature_otp_email(
     environment: str | None = None,
 ) -> tuple[str, str, str]:
     is_en = _lang(locale) == "en"
-    env_prefix = ""
     label_suffix = f" — {contract_label}" if contract_label else ""
     details: list[tuple[str, str]] = []
     if company_name:
@@ -346,9 +405,9 @@ def build_signature_otp_email(
     details.append(("Validity" if is_en else "Validité", f"{ttl_minutes} minutes"))
     return render_avenqo_email(
         subject=(
-            f"{env_prefix}Avenqo signature confirmation code{label_suffix}"
+            f"AVENQO — Signature verification code{label_suffix}"
             if is_en
-            else f"{env_prefix}Code de signature Avenqo{label_suffix}"
+            else f"AVENQO — Code de signature{label_suffix}"
         ),
         eyebrow=("Electronic signature" if is_en else "Signature électronique"),
         heading=("Your signature verification code" if is_en else "Votre code de confirmation de signature"),
@@ -397,63 +456,50 @@ def build_signed_contract_customer_email(
     origin: str | None = None,
     environment: str | None = None,
 ) -> tuple[str, str, str]:
+    """Client-facing signed contract email — ZERO raw UUIDs, ZERO 64-char hashes, ZERO enum codes."""
     is_en = _lang(locale) == "en"
-    env_prefix = ""
+    readable = _contract_label(locale, contract_type, contract_title)
     if is_en:
-        status_line = (
-            "Sandbox pilot signature recorded — not a provider countersignature."
-            if pilot
-            else "Signed by customer — archived securely."
-        )
         return render_avenqo_email(
-            subject=f"{env_prefix}AVENQO — Signed Contract PDF: {contract_title} ({transaction_id})",
+            subject=f"AVENQO — Signed agreement: {readable} ({company_name})",
             eyebrow="Signed contract",
-            heading=f"Hello {signer_name},",
+            heading=_greet(locale, signer_name),
             badge_text="PDF attached",
             paragraphs=(
-                f"Please find attached the certified PDF copy of your signed agreement for {company_name}, including the signature receipt.",
+                f"Thank you for trusting AVENQO. Please find attached your signed PDF copy of the {readable} for {company_name}.",
             ),
             details=(
-                ("Agreement", f"{contract_title} ({contract_type} — {version})"),
-                ("Transaction ID", transaction_id),
-                ("Audit Receipt", audit_receipt_id),
-                ("Signed (UTC)", signed_at_str),
-                ("Status", status_line),
-                ("Contract SHA-256", sha256_hash),
-                ("PDF SHA-256", pdf_sha256),
+                ("Agreement", readable),
+                ("Company", company_name),
+                ("Reference", transaction_id),
+                ("Date (UTC)", signed_at_str),
+                ("Status", "Signed and archived securely"),
             ),
             cta_label="Open My Contracts",
             cta_url=portal_url,
-            secondary_note=f"Direct secure download link: {secure_download_url}",
+            secondary_note="Your complete cryptographic certificate is sealed inside the attached PDF copy.",
             locale=locale,
             origin=origin,
             environment=environment,
         )
-    status_line = (
-        "Signature pilote enregistrée (Sandbox) — pas une contresignature fournisseur."
-        if pilot
-        else "Signé par le client — archivé de façon sécurisée."
-    )
     return render_avenqo_email(
-        subject=f"{env_prefix}AVENQO — Contrat signé (PDF) : {contract_title} ({transaction_id})",
+        subject=f"AVENQO — Contrat signé : {readable} ({company_name})",
         eyebrow="Contrat signé",
-        heading=f"Bonjour {signer_name},",
+        heading=_greet(locale, signer_name),
         badge_text="PDF joint",
         paragraphs=(
-            f"Veuillez trouver ci-joint l'exemplaire PDF certifié de votre contrat accepté pour {company_name}, incluant le reçu d'audit cryptographique.",
+            f"Merci de faire confiance à AVENQO. Veuillez trouver ci-joint votre exemplaire PDF signé du document « {readable} » pour {company_name}.",
         ),
         details=(
-            ("Contrat", f"{contract_title} ({contract_type} — {version})"),
-            ("Numéro de transaction", transaction_id),
-            ("Reçu d'audit", audit_receipt_id),
-            ("Date UTC", signed_at_str),
-            ("Statut", status_line),
-            ("SHA-256 (contrat)", sha256_hash),
-            ("SHA-256 (PDF)", pdf_sha256),
+            ("Document", readable),
+            ("Entreprise", company_name),
+            ("Référence", transaction_id),
+            ("Date (UTC)", signed_at_str),
+            ("Statut", "Signé et archivé de façon sécurisée"),
         ),
         cta_label="Ouvrir Mes Contrats",
         cta_url=portal_url,
-        secondary_note=f"Lien sécurisé de téléchargement direct : {secure_download_url}",
+        secondary_note="L'ensemble des preuves cryptographiques d'audit est scellé dans le PDF joint.",
         locale=locale,
         origin=origin,
         environment=environment,
@@ -474,32 +520,25 @@ def build_signed_contract_admin_email(
     origin: str | None = None,
     environment: str | None = None,
 ) -> tuple[str, str, str]:
-    contract_labels_fr = {
-        "MUTUAL_NDA": "Accord de confidentialité (NDA)",
-        "SAAS_SUBSCRIPTION": "Contrat d'abonnement SaaS",
-        "DATA_PROCESSING_ADDENDUM": "Addenda de protection des données (DPA)",
-        "PRIVATE_LICENSE": "Licence logicielle privée",
-    }
-    readable_title = contract_labels_fr.get(contract_type, contract_type)
+    readable_title = _contract_label("fr", contract_type, contract_type)
     note = (
         "L'exemplaire PDF signé et scellé est joint à ce courriel administratif et archivé dans le Super Admin."
         if has_pdf_attachment
-        else "Par sécurité, aucun PDF n'est joint à cet avis ; consultez l'archive sécurisée dans le Super Admin."
+        else "L'exemplaire signé est archivé dans le Super Admin."
     )
     return render_avenqo_email(
         subject=f"AVENQO — Contrat signé : {readable_title} ({company_name})",
         eyebrow="Archive Super Admin",
         heading=f"Contrat signé — {readable_title}",
-        badge_text="PDF archivé" if has_pdf_attachment else "Notification",
+        badge_text="PDF archivé" if has_pdf_attachment else "Archivé",
         paragraphs=(
             "Un contrat vient d'être signé électroniquement sur AVENQO et archivé automatiquement dans le Super Admin.",
         ),
         details=(
-            ("Entreprise", f"{company_name} ({company_id})"),
-            ("Contrat", f"{readable_title} ({contract_type}) — Version {version}"),
+            ("Entreprise", company_name),
+            ("Contrat", f"{readable_title} — Version {version}"),
             ("Signataire", signatory_name),
-            ("Horodatage UTC", signed_at_iso),
-            ("Empreinte SHA-256", sha256_hash),
+            ("Date UTC", signed_at_iso),
         ),
         callout_title="Archive sécurisée",
         callout_body=note,
@@ -523,12 +562,11 @@ def build_employee_invitation_email(
     environment: str | None = None,
 ) -> tuple[str, str, str]:
     is_en = _lang(locale) == "en"
-    env_prefix = ""
     return render_avenqo_email(
         subject=(
-            f"{env_prefix}You are invited to join {company_name} on AVENQO"
+            f"You are invited to join {company_name} on AVENQO"
             if is_en
-            else f"{env_prefix}Invitation à rejoindre {company_name} sur AVENQO"
+            else f"Invitation à rejoindre {company_name} sur AVENQO"
         ),
         eyebrow=("Team invitation" if is_en else "Invitation équipe"),
         heading=(f"Join {company_name}" if is_en else f"Rejoindre {company_name}"),
@@ -546,7 +584,7 @@ def build_employee_invitation_email(
             if is_en
             else "Entrez votre courriel, ce code, puis choisissez votre mot de passe. Valide 24 heures."
         ),
-        cta_label=(f"Open {company_name}" if is_en else f"Rejoindre {company_name}"),
+        cta_label=(f"Join {company_name}" if is_en else f"Rejoindre {company_name}"),
         cta_url=link,
         locale=locale,
         origin=origin,
@@ -568,19 +606,17 @@ def build_trial_welcome_day1_email(
     origin: str | None = None,
     environment: str | None = None,
 ) -> tuple[str, str, str]:
-    """Official Day 1 Welcome email preserving Paul's exact approved wording."""
     is_en = _lang(locale) == "en"
-    name = (first_name or "").strip() or ("there" if is_en else "client")
     if is_en:
         return render_avenqo_email(
             subject="Welcome to AVENQO — Your free trial starts today!",
             eyebrow="Free trial · Day 1",
-            heading=f"Hello {name},",
+            heading=_greet(locale, first_name),
             badge_text="7-day free trial active",
             paragraphs=(
                 "Welcome to AVENQO, your intelligent business analytics and management platform.",
-                f"We are excited to support {company_name} in optimizing operations, analyzing data and simplifying daily work.",
-                f"Your 7-day free trial is now active. Explore all features of your {plan_label} plan and tools adapted to the {sector_label} sector.",
+                f"We are delighted to support {company_name} in optimizing operations, analyzing data and simplifying daily work.",
+                f"Your 7-day free trial is now active. Discover your {plan_label} plan and tools adapted to {sector_label}.",
             ),
             callout_title="No charge during your trial.",
             callout_body="When your trial expires, you decide whether to confirm your paid subscription or stop — no automatic charge triggered by trial end.",
@@ -593,7 +629,6 @@ def build_trial_welcome_day1_email(
             ),
             cta_label="Access my AVENQO workspace",
             cta_url=workspace_url,
-            secondary_note="Welcome to a new generation of intelligent business management. — The AVENQO Team, PMC Solutions AI Inc.",
             locale=locale,
             origin=origin,
             environment=environment,
@@ -601,7 +636,7 @@ def build_trial_welcome_day1_email(
     return render_avenqo_email(
         subject="Bienvenue chez AVENQO — Votre essai gratuit commence !",
         eyebrow="Essai gratuit · Jour 1",
-        heading=f"Bonjour {name},",
+        heading=_greet(locale, first_name),
         badge_text="Essai gratuit 7 jours actif",
         paragraphs=(
             "Bienvenue chez AVENQO, votre plateforme intelligente d'analyse et de gestion d'entreprise.",
@@ -619,7 +654,6 @@ def build_trial_welcome_day1_email(
         ),
         cta_label="Accéder à mon espace AVENQO",
         cta_url=workspace_url,
-        secondary_note="Bienvenue dans une nouvelle génération de gestion d'entreprise intelligente. — L'équipe AVENQO, PMC Solutions AI Inc.",
         locale=locale,
         origin=origin,
         environment=environment,
@@ -657,172 +691,30 @@ def build_trial_lifecycle_branded_email(
             environment=environment,
         )
     is_en = _lang(locale) == "en"
-    name = (first_name or "").strip() or ("there" if is_en else "client")
-    env_prefix = ""
     specs_fr = {
-        "day3": (
-            f"{env_prefix}AVENQO — 3 conseils pour {sector_label} ({company_name})",
-            "Essai gratuit · Jour 3",
-            f"Optimisez {company_name}",
-            f"Votre essai gratuit {plan_label} progresse bien. Connectez vos outils prioritaires ou importez un fichier pour voir vos indicateurs {sector_label} en temps réel.",
-            "Aucun prélèvement automatique",
-            "Aucun montant ne sera prélevé avant votre confirmation explicite.",
-            "success",
-            "Ouvrir AVENQO",
-            workspace_url,
-        ),
-        "day5": (
-            f"{env_prefix}AVENQO — Découvrez Global Intelligence & l'Assistant IA",
-            "Essai gratuit · Jour 5",
-            f"Plus que 2 jours pour explorer AVENQO",
-            f"Il vous reste 2 jours d'essai gratuit sur {company_name}. Explorez Global Intelligence, Documents & Données et l'Assistant IA adapté à votre métier.",
-            "Rappel important",
-            "Aucune facturation automatique n'est déclenchée à la fin de l'essai.",
-            "info",
-            "Explorer mon espace",
-            workspace_url,
-        ),
-        "j_minus_3": (
-            f"{env_prefix}AVENQO — Votre essai gratuit se termine dans 3 jours",
-            "Rappel J-3",
-            f"Votre essai se termine le {end_date}",
-            f"Votre essai gratuit pour {company_name} se termine le {end_date}. Pour poursuivre avec le forfait {plan_label} ({price_label}), confirmez votre choix dans Facturation.",
-            "Consentement explicite requis",
-            "Aucun prélèvement automatique ne sera effectué sans votre accord explicite.",
-            "warning",
-            "Gérer mon abonnement",
-            billing_url,
-        ),
-        "j_minus_1": (
-            f"{env_prefix}AVENQO — Dernier jour avant la fin de votre essai gratuit",
-            "Rappel J-1",
-            "Votre essai expire demain",
-            f"Votre essai gratuit pour {company_name} expire demain ({end_date}). Sans confirmation explicite de votre part, aucun montant ne sera prélevé.",
-            "Action requise uniquement si vous continuez",
-            f"Forfait {plan_label} : {price_label} (taxes applicables en sus).",
-            "warning",
-            "Choisir de poursuivre ou non",
-            billing_url,
-        ),
-        "j_0": (
-            f"{env_prefix}AVENQO — Fin de votre essai gratuit (aucun prélèvement automatique)",
-            "Fin d'essai · J-0",
-            "Votre essai gratuit est arrivé à échéance",
-            f"Votre essai gratuit de 7 jours pour {company_name} est terminé. Aucun montant n'a été prélevé. Vos données sont conservées et restent exportables.",
-            "Aucun prélèvement effectué",
-            "Vous pouvez activer votre abonnement ou exporter vos données à tout moment.",
-            "info",
-            "Activer ou refuser l'abonnement",
-            billing_url,
-        ),
-        "activated": (
-            f"{env_prefix}AVENQO — Abonnement {plan_label} confirmé",
-            "Abonnement actif",
-            "Merci pour votre confiance !",
-            f"Votre abonnement {plan_label} ({price_label}) pour {company_name} est confirmé selon votre autorisation explicite.",
-            "Abonnement actif",
-            "Vos factures et reçus sont disponibles à tout moment dans votre espace Facturation.",
-            "success",
-            "Gérer ma facturation",
-            billing_url,
-        ),
-        "declined": (
-            f"{env_prefix}AVENQO — Essai terminé sans prélèvement",
-            "Essai clôturé",
-            "Essai terminé sans frais",
-            f"Nous confirmons que l'essai gratuit de {company_name} est clôturé sans aucun prélèvement. Vous pouvez exporter vos données depuis Facturation.",
-            "Zéro frais prélevés",
-            "Vous pourrez réactiver AVENQO à tout moment si vos besoins évoluent.",
-            "info",
-            "Exporter mes données",
-            billing_url,
-        ),
+        "day3": (f"AVENQO — 3 conseils pour {sector_label} ({company_name})", "Essai gratuit · Jour 3", f"Votre essai gratuit {plan_label} progresse bien. Connectez vos outils prioritaires ou importez un fichier pour voir vos indicateurs {sector_label} en temps réel.", "Aucun prélèvement automatique", "Aucun montant ne sera prélevé avant votre confirmation explicite.", "success", "Ouvrir AVENQO", workspace_url),
+        "day5": ("AVENQO — Découvrez Global Intelligence & l'Assistant IA", "Essai gratuit · Jour 5", f"Il vous reste 2 jours d'essai gratuit sur {company_name}. Explorez Global Intelligence, Documents & Données et l'Assistant IA adapté à votre métier.", "Rappel important", "Aucune facturation automatique n'est déclenchée à la fin de l'essai.", "info", "Explorer mon espace", workspace_url),
+        "j_minus_3": ("AVENQO — Votre essai gratuit se termine dans 3 jours", "Rappel J-3", f"Votre essai gratuit pour {company_name} se termine le {end_date}. Pour poursuivre avec le forfait {plan_label} ({price_label}), confirmez votre choix dans Facturation.", "Consentement explicite requis", "Aucun prélèvement automatique ne sera effectué sans votre accord explicite.", "warning", "Gérer mon abonnement", billing_url),
+        "j_minus_1": ("AVENQO — Dernier jour avant la fin de votre essai gratuit", "Rappel J-1", f"Votre essai gratuit pour {company_name} expire demain ({end_date}). Sans confirmation explicite de votre part, aucun montant ne sera prélevé.", "Action requise uniquement si vous continuez", f"Forfait {plan_label} : {price_label} (taxes applicables en sus).", "warning", "Choisir de poursuivre ou non", billing_url),
+        "j_0": ("AVENQO — Fin de votre essai gratuit", "Fin d'essai", f"Votre essai gratuit de 7 jours pour {company_name} est terminé. Aucun montant n'a été prélevé. Vos données sont conservées et restent exportables.", "Aucun prélèvement effectué", "Vous pouvez activer votre abonnement ou exporter vos données à tout moment.", "info", "Activer ou refuser l'abonnement", billing_url),
+        "activated": (f"AVENQO — Abonnement {plan_label} confirmé", "Abonnement actif", f"Votre abonnement {plan_label} ({price_label}) pour {company_name} est confirmé selon votre autorisation explicite.", "Abonnement actif", "Vos factures et reçus sont disponibles à tout moment dans votre espace Facturation.", "success", "Gérer ma facturation", billing_url),
+        "declined": ("AVENQO — Essai terminé sans prélèvement", "Essai clôturé", f"Nous confirmons que l'essai gratuit de {company_name} est clôturé sans aucun prélèvement. Vous pouvez exporter vos données depuis Facturation.", "Zéro frais prélevés", "Vous pourrez réactiver AVENQO à tout moment si vos besoins évoluent.", "info", "Exporter mes données", billing_url),
     }
     specs_en = {
-        "day3": (
-            f"{env_prefix}AVENQO — 3 tips for {sector_label} ({company_name})",
-            "Free trial · Day 3",
-            f"Get more from {company_name}",
-            f"Your {plan_label} trial is underway. Connect your core tools or import a file to see {sector_label} KPIs live.",
-            "No automatic charge",
-            "No amount will be charged before your explicit confirmation.",
-            "success",
-            "Open AVENQO",
-            workspace_url,
-        ),
-        "day5": (
-            f"{env_prefix}AVENQO — Discover Global Intelligence & AI Assistant",
-            "Free trial · Day 5",
-            "2 days left in your trial",
-            f"You have 2 days remaining on {company_name}. Explore Global Intelligence, Documents & Data and your role-aware AI Assistant.",
-            "Reminder",
-            "No automatic billing occurs at the end of your trial.",
-            "info",
-            "Explore workspace",
-            workspace_url,
-        ),
-        "j_minus_3": (
-            f"{env_prefix}AVENQO — Your free trial ends in 3 days",
-            "Reminder D-3",
-            f"Your trial ends on {end_date}",
-            f"Your free trial for {company_name} ends on {end_date}. To continue with {plan_label} ({price_label}), please confirm in Billing.",
-            "Explicit consent required",
-            "No automatic charge will occur without your explicit authorization.",
-            "warning",
-            "Manage my subscription",
-            billing_url,
-        ),
-        "j_minus_1": (
-            f"{env_prefix}AVENQO — Final day of your free trial",
-            "Reminder D-1",
-            "Your trial expires tomorrow",
-            f"Your free trial for {company_name} expires tomorrow ({end_date}). Without explicit confirmation, you will not be charged.",
-            "Action needed only if continuing",
-            f"{plan_label} plan: {price_label} (plus applicable taxes).",
-            "warning",
-            "Choose whether to continue",
-            billing_url,
-        ),
-        "j_0": (
-            f"{env_prefix}AVENQO — Free trial ended (no automatic charge)",
-            "Trial end · D-0",
-            "Your free trial has ended",
-            f"Your 7-day free trial for {company_name} has ended. No charge was made. Your data remains preserved and exportable.",
-            "Zero charge made",
-            "You can activate your subscription or export your data at any time.",
-            "info",
-            "Activate or decline",
-            billing_url,
-        ),
-        "activated": (
-            f"{env_prefix}AVENQO — {plan_label} subscription confirmed",
-            "Active subscription",
-            "Thank you for choosing AVENQO!",
-            f"Your {plan_label} subscription ({price_label}) for {company_name} is confirmed per your explicit consent.",
-            "Subscription active",
-            "Invoices and receipts are available anytime in Billing.",
-            "success",
-            "Manage billing",
-            billing_url,
-        ),
-        "declined": (
-            f"{env_prefix}AVENQO — Trial closed with no charge",
-            "Trial closed",
-            "Trial ended with zero charge",
-            f"We confirm your free trial for {company_name} is closed with zero charge. You can export your data from Billing.",
-            "Zero charge",
-            "You can reactivate AVENQO anytime in the future.",
-            "info",
-            "Export my data",
-            billing_url,
-        ),
+        "day3": (f"AVENQO — 3 tips for {sector_label} ({company_name})", "Free trial · Day 3", f"Your {plan_label} trial is underway. Connect your core tools or import a file to see {sector_label} KPIs live.", "No automatic charge", "No amount will be charged before your explicit confirmation.", "success", "Open AVENQO", workspace_url),
+        "day5": ("AVENQO — Discover Global Intelligence & AI Assistant", "Free trial · Day 5", f"You have 2 days remaining on {company_name}. Explore Global Intelligence, Documents & Data and your role-aware AI Assistant.", "Reminder", "No automatic billing occurs at the end of your trial.", "info", "Explore workspace", workspace_url),
+        "j_minus_3": ("AVENQO — Your free trial ends in 3 days", "Reminder D-3", f"Your free trial for {company_name} ends on {end_date}. To continue with {plan_label} ({price_label}), please confirm in Billing.", "Explicit consent required", "No automatic charge will occur without your explicit authorization.", "warning", "Manage my subscription", billing_url),
+        "j_minus_1": ("AVENQO — Final day of your free trial", "Reminder D-1", f"Your free trial for {company_name} expires tomorrow ({end_date}). Without explicit confirmation, you will not be charged.", "Action needed only if continuing", f"{plan_label} plan: {price_label} (plus applicable taxes).", "warning", "Choose whether to continue", billing_url),
+        "j_0": ("AVENQO — Free trial ended", "Trial end", f"Your 7-day free trial for {company_name} has ended. No charge was made. Your data remains preserved and exportable.", "Zero charge made", "You can activate your subscription or export your data at any time.", "info", "Activate or decline", billing_url),
+        "activated": (f"AVENQO — {plan_label} subscription confirmed", "Active subscription", f"Your {plan_label} subscription ({price_label}) for {company_name} is confirmed per your explicit consent.", "Subscription active", "Invoices and receipts are available anytime in Billing.", "success", "Manage billing", billing_url),
+        "declined": ("AVENQO — Trial closed with no charge", "Trial closed", f"We confirm your free trial for {company_name} is closed with zero charge. You can export your data from Billing.", "Zero charge", "You can reactivate AVENQO anytime in the future.", "info", "Export my data", billing_url),
     }
     table = specs_en if is_en else specs_fr
-    subject, eyebrow, heading, body, c_title, c_body, c_tone, cta_lbl, cta_url = table.get(stage, table["j_0"])
+    subject, eyebrow, body, c_title, c_body, c_tone, cta_lbl, cta_url = table.get(stage, table["j_0"])
     return render_avenqo_email(
         subject=subject,
         eyebrow=eyebrow,
-        heading=f"{'Hello' if is_en else 'Bonjour'} {name}, — {heading}",
+        heading=_greet(locale, first_name),
         paragraphs=(body,),
         callout_title=c_title,
         callout_body=c_body,
@@ -859,57 +751,39 @@ def build_invoice_paid_email(
     environment: str | None = None,
 ) -> tuple[str, str, str]:
     is_en = _lang(locale) == "en"
-    env_prefix = ""
     if is_en:
-        subject = f"{env_prefix}AVENQO — {'Renewal invoice' if is_renewal else 'Paid invoice'} {invoice_number}"
-        eyebrow = "Renewal" if is_renewal else "Invoice paid"
-        heading = f"{'Subscription renewed' if is_renewal else 'Payment confirmed'} — {company_name}"
-        intro = (
-            f"Your recurring AVENQO subscription for {company_name} has been renewed successfully."
-            if is_renewal
-            else f"Thank you. Your payment for {company_name} has been confirmed."
+        return render_avenqo_email(
+            subject=f"AVENQO — {'Renewal invoice' if is_renewal else 'Paid invoice'} {invoice_number}",
+            eyebrow="Renewal" if is_renewal else "Invoice paid",
+            heading=f"{'Subscription renewed' if is_renewal else 'Payment confirmed'} — {company_name}",
+            badge_text="Paid",
+            paragraphs=(
+                f"Your recurring AVENQO subscription for {company_name} has been renewed successfully."
+                if is_renewal
+                else f"Thank you. Your payment for {company_name} has been confirmed.",
+            ),
+            details=(("Invoice #", invoice_number), ("Plan", plan_label), ("Billing period", period), ("Subtotal", subtotal), ("Taxes", taxes), ("Total paid", total_paid), ("Status", status_label)),
+            cta_label=("View invoice" if hosted_url else None),
+            cta_url=hosted_url,
+            secondary_note=(f"Download PDF: {pdf_url}" if pdf_url else None),
+            locale=locale,
+            origin=origin,
+            environment=environment,
         )
-        details = (
-            ("Invoice #", invoice_number),
-            ("Plan", plan_label),
-            ("Billing period", period),
-            ("Subtotal", subtotal),
-            ("Taxes", taxes),
-            ("Total paid", total_paid),
-            ("Status", status_label),
-        )
-        cta_lbl = "View invoice"
-        sec_note = f"Download PDF: {pdf_url}" if pdf_url else None
-    else:
-        subject = f"{env_prefix}AVENQO — {'Facture de renouvellement' if is_renewal else 'Facture payée'} {invoice_number}"
-        eyebrow = "Renouvellement" if is_renewal else "Facture payée"
-        heading = f"{'Abonnement renouvelé' if is_renewal else 'Paiement confirmé'} — {company_name}"
-        intro = (
+    return render_avenqo_email(
+        subject=f"AVENQO — {'Facture de renouvellement' if is_renewal else 'Facture payée'} {invoice_number}",
+        eyebrow="Renouvellement" if is_renewal else "Facture payée",
+        heading=f"{'Abonnement renouvelé' if is_renewal else 'Paiement confirmé'} — {company_name}",
+        badge_text="Payée",
+        paragraphs=(
             f"Votre abonnement récurrent AVENQO pour {company_name} a été renouvelé avec succès."
             if is_renewal
-            else f"Merci. Votre paiement pour {company_name} a été confirmé."
-        )
-        details = (
-            ("Facture n°", invoice_number),
-            ("Forfait", plan_label),
-            ("Période", period),
-            ("Sous-total", subtotal),
-            ("Taxes", taxes),
-            ("Total payé", total_paid),
-            ("Statut", status_label),
-        )
-        cta_lbl = "Consulter la facture"
-        sec_note = f"Télécharger le PDF : {pdf_url}" if pdf_url else None
-    return render_avenqo_email(
-        subject=subject,
-        eyebrow=eyebrow,
-        heading=heading,
-        badge_text=("Paid" if is_en else "Payée"),
-        paragraphs=(intro,),
-        details=details,
-        cta_label=(cta_lbl if hosted_url else None),
+            else f"Merci. Votre paiement pour {company_name} a été confirmé.",
+        ),
+        details=(("Facture n°", invoice_number), ("Forfait", plan_label), ("Période", period), ("Sous-total", subtotal), ("Taxes", taxes), ("Total payé", total_paid), ("Statut", status_label)),
+        cta_label=("Consulter la facture" if hosted_url else None),
         cta_url=hosted_url,
-        secondary_note=sec_note,
+        secondary_note=(f"Télécharger le PDF : {pdf_url}" if pdf_url else None),
         locale=locale,
         origin=origin,
         environment=environment,
@@ -928,16 +802,14 @@ def build_subscription_cancelled_email(
     environment: str | None = None,
 ) -> tuple[str, str, str]:
     is_en = _lang(locale) == "en"
-    env_prefix = ""
-    name = (first_name or "").strip() or ("there" if is_en else "client")
     return render_avenqo_email(
         subject=(
-            f"{env_prefix}AVENQO — Subscription cancellation confirmed ({company_name})"
+            f"AVENQO — Subscription cancellation confirmed ({company_name})"
             if is_en
-            else f"{env_prefix}AVENQO — Confirmation d'annulation d'abonnement ({company_name})"
+            else f"AVENQO — Confirmation d'annulation d'abonnement ({company_name})"
         ),
         eyebrow=("Cancellation" if is_en else "Annulation"),
-        heading=(f"Hello {name}," if is_en else f"Bonjour {name},"),
+        heading=_greet(locale, first_name),
         paragraphs=(
             (
                 f"We confirm that the {plan_label} subscription for {company_name} has been cancelled. No further recurring charges will be made."
@@ -951,7 +823,6 @@ def build_subscription_cancelled_email(
             if is_en
             else "Vous pouvez exporter vos documents et enregistrements depuis Facturation conformément à notre politique de conservation."
         ),
-        callout_tone="info",
         details=(
             ("Company" if is_en else "Entreprise", company_name),
             ("Cancelled plan" if is_en else "Forfait annulé", plan_label),
@@ -959,6 +830,130 @@ def build_subscription_cancelled_email(
         ),
         cta_label=("Open Billing & export data" if is_en else "Ouvrir Facturation et exporter"),
         cta_url=billing_url,
+        locale=locale,
+        origin=origin,
+        environment=environment,
+    )
+
+
+def build_security_alert_email(
+    *,
+    locale: str = "fr",
+    first_name: str,
+    company_name: str,
+    event_summary: str,
+    action_url: str,
+    origin: str | None = None,
+    environment: str | None = None,
+) -> tuple[str, str, str]:
+    is_en = _lang(locale) == "en"
+    return render_avenqo_email(
+        subject=("AVENQO — Security notification" if is_en else "AVENQO — Notification de sécurité"),
+        eyebrow=("Security" if is_en else "Sécurité"),
+        heading=_greet(locale, first_name),
+        paragraphs=(
+            event_summary,
+            (
+                f"If this activity on {company_name} was not authorized by you, please secure your account immediately."
+                if is_en
+                else f"Si cette action sur {company_name} n'a pas été autorisée par vous, veuillez sécuriser votre compte immédiatement."
+            ),
+        ),
+        callout_title=("Account protection" if is_en else "Protection du compte"),
+        callout_body=(
+            "Review your security settings and active sessions in AVENQO."
+            if is_en
+            else "Vérifiez vos paramètres de sécurité et vos sessions actives dans AVENQO."
+        ),
+        callout_tone="warning",
+        cta_label=("Review security settings" if is_en else "Vérifier ma sécurité"),
+        cta_url=action_url,
+        locale=locale,
+        origin=origin,
+        environment=environment,
+    )
+
+
+def build_support_confirmation_email(
+    *,
+    locale: str = "fr",
+    first_name: str,
+    company_name: str,
+    ticket_subject: str,
+    message_summary: str,
+    portal_url: str,
+    origin: str | None = None,
+    environment: str | None = None,
+) -> tuple[str, str, str]:
+    is_en = _lang(locale) == "en"
+    return render_avenqo_email(
+        subject=(
+            f"AVENQO Support — We received your request: {ticket_subject}"
+            if is_en
+            else f"Assistance AVENQO — Demande reçue : {ticket_subject}"
+        ),
+        eyebrow=("Support" if is_en else "Assistance"),
+        heading=_greet(locale, first_name),
+        paragraphs=(
+            (
+                f"Thank you for contacting AVENQO Support for {company_name}. Our team has received your message and will reply shortly."
+                if is_en
+                else f"Merci d'avoir contacté l'équipe d'assistance AVENQO pour {company_name}. Nous avons bien reçu votre demande et vous répondrons rapidement."
+            ),
+            message_summary,
+        ),
+        details=(
+            ("Company" if is_en else "Entreprise", company_name),
+            ("Subject" if is_en else "Objet", ticket_subject),
+        ),
+        cta_label=("Open AVENQO" if is_en else "Ouvrir mon espace AVENQO"),
+        cta_url=portal_url,
+        locale=locale,
+        origin=origin,
+        environment=environment,
+    )
+
+
+def build_workspace_ready_email(
+    *,
+    locale: str = "fr",
+    first_name: str,
+    company_name: str,
+    action_url: str,
+    origin: str | None = None,
+    environment: str | None = None,
+) -> tuple[str, str, str]:
+    is_en = _lang(locale) == "en"
+    return render_avenqo_email(
+        subject=(
+            f"AVENQO — Your workspace for {company_name} is ready"
+            if is_en
+            else f"AVENQO — Votre espace {company_name} est prêt pour la signature"
+        ),
+        eyebrow=("Account ready" if is_en else "Espace prêt"),
+        heading=_greet(locale, first_name),
+        badge_text=("Ready" if is_en else "Disponible"),
+        paragraphs=(
+            (
+                f"We are pleased to let you know that email delivery and one-time signature codes are now active for {company_name}."
+                if is_en
+                else f"Nous avons le plaisir de vous informer que l'envoi des courriels et des codes de signature à usage unique est désormais actif pour {company_name}."
+            ),
+            (
+                "You can now sign in safely to review your agreements, request your verification codes by email, and launch your 7-day free trial whenever you are ready."
+                if is_en
+                else "Vous pouvez vous connecter en toute sécurité afin de consulter vos contrats, recevoir vos codes de vérification par courriel et démarrer votre essai gratuit de 7 jours lorsque vous serez prêt."
+            ),
+        ),
+        callout_title=("No charge without your explicit consent" if is_en else "Aucun prélèvement sans votre accord explicite"),
+        callout_body=(
+            "No contract has been signed and no payment has been charged on your behalf."
+            if is_en
+            else "Aucun contrat n'a été signé et aucun paiement n'a été effectué à votre place."
+        ),
+        callout_tone="success",
+        cta_label=("Access my workspace" if is_en else "Accéder à mon espace"),
+        cta_url=action_url,
         locale=locale,
         origin=origin,
         environment=environment,

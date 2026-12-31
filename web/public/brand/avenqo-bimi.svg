@@ -2,7 +2,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny-ps" viewBox="0 0 512 512" width="512" height="512">
   <title>AVENQO</title>
   <rect width="512" height="512" fill="#050a14"/>
-  <path d="M222 104 L290 104 L414 408 L342 408 L256 196 L170 408 L98 408 Z" fill="#1d4ed8"/>
-  <path d="M222 104 L290 104 L256 196 L170 408 L98 408 Z" fill="#0ea5e9"/>
-  <path d="M256 268 L302 380 L238 408 L206 332 Z" fill="#38bdf8"/>
+  <path d="M236 86 C214 86 198 100 189 120 L74 396 C70 406 77 416 88 416 L154 416 C166 416 177 409 182 397 L256 226 L284 114 C286 98 272 86 256 86 Z" fill="#0ea5e9"/>
+  <path d="M284 86 L256 168 L224 202 L262 246 L342 406 C347 413 355 416 363 416 L426 416 C436 416 443 406 438 396 L296 96 C293 90 289 86 284 86 Z" fill="#0284c7"/>
+  <path d="M224 294 L298 294 L268 332 C244 360 220 388 198 412 L192 412 L224 294 Z" fill="#38bdf8"/>
 </svg>
