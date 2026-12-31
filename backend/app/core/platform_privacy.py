@@ -58,6 +58,9 @@ PLATFORM_HTTP_ROUTES = frozenset({
 _PLATFORM_CLASSIFICATION_ROUTE = re.compile(
     r"/api/v1/platform/companies/[0-9a-fA-F-]{36}/classification"
 )
+_PLATFORM_COMPANY_CONTRACTS_ROUTE = re.compile(
+    r"/api/v1/platform/companies/[0-9a-fA-F-]{36}/contracts"
+)
 _PLATFORM_AI_PROVIDER_CONTROL_ROUTE = re.compile(
     r"/api/v1/ceo/ai-provider-controls/(openai|anthropic|gemini|xai)"
 )
@@ -82,6 +85,8 @@ def enforce_platform_route(user: object, method: str, path: str) -> None:
     if (method.upper(), normalized_path) in PLATFORM_HTTP_ROUTES:
         return
     if method.upper() == "PATCH" and _PLATFORM_CLASSIFICATION_ROUTE.fullmatch(normalized_path):
+        return
+    if method.upper() == "GET" and _PLATFORM_COMPANY_CONTRACTS_ROUTE.fullmatch(normalized_path):
         return
     if method.upper() == "PUT" and _PLATFORM_AI_PROVIDER_CONTROL_ROUTE.fullmatch(normalized_path):
         return
