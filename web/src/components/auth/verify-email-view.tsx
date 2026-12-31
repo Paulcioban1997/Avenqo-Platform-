@@ -31,6 +31,15 @@ export function VerifyEmailView() {
   const [resendDone, setResendDone] = useState(false);
   const [resendError, setResendError] = useState("");
 
+  // Email typo correction state
+  const [showCorrection, setShowCorrection] = useState(false);
+  const [currentEmail, setCurrentEmail] = useState("");
+  const [corrPassword, setCorrPassword] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [corrBusy, setCorrBusy] = useState(false);
+  const [corrDone, setCorrDone] = useState("");
+  const [corrError, setCorrError] = useState("");
+
   useEffect(() => {
     if (!token) {
       setStatus("missing_token");
@@ -151,6 +160,51 @@ export function VerifyEmailView() {
       );
     } finally {
       setResendBusy(false);
+    }
+  }
+
+  async function handleCorrectEmail(e: FormEvent) {
+    e.preventDefault();
+    if (!currentEmail.trim() || !corrPassword || !newEmail.trim()) return;
+    setCorrBusy(true);
+    setCorrError("");
+    setCorrDone("");
+    try {
+      const response = await fetch("/api/auth/correct-unverified-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          current_email: currentEmail.trim().toLowerCase(),
+          password: corrPassword,
+          new_email: newEmail.trim().toLowerCase(),
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok) {
+        setCorrDone(
+          data.message ||
+            (isEn
+              ? "Email address updated. A new verification link has been sent."
+              : "Adresse courriel mise à jour. Un nouveau lien de vérification a été envoyé."),
+        );
+        setCorrPassword("");
+      } else {
+        setCorrError(
+          data.detail ||
+            data.error?.message ||
+            (isEn
+              ? "Unable to update your email address."
+              : "Impossible de mettre à jour votre adresse courriel."),
+        );
+      }
+    } catch {
+      setCorrError(
+        isEn
+          ? "Network error while updating your email."
+          : "Erreur réseau lors de la mise à jour de l'adresse courriel.",
+      );
+    } finally {
+      setCorrBusy(false);
     }
   }
 
@@ -319,6 +373,92 @@ export function VerifyEmailView() {
                         : "Envoyer un nouveau lien"}
                     </button>
                   </form>
+                )}
+              </div>
+
+              {/* Email typo correction option */}
+              <div
+                style={{
+                  border: "1px solid var(--border-subtle, rgba(255,255,255,0.1))",
+                  borderRadius: "12px",
+                  padding: "16px",
+                  background: "var(--card-bg, rgba(255,255,255,0.02))",
+                }}
+              >
+                <button
+                  type="button"
+                  data-testid="toggle-correct-email-btn"
+                  onClick={() => setShowCorrection((prev) => !prev)}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    padding: 0,
+                    color: "#38bdf8",
+                    fontSize: "0.9rem",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    textDecoration: "underline",
+                  }}
+                >
+                  {isEn
+                    ? "Correct my email address and resend link"
+                    : "Corriger mon adresse courriel et renvoyer le lien"}
+                </button>
+                {showCorrection && (
+                  <div style={{ marginTop: "12px" }}>
+                    {corrDone ? (
+                      <div className="auth-message success" style={{ fontSize: "0.875rem", padding: "10px" }}>
+                        {corrDone}
+                      </div>
+                    ) : (
+                      <form onSubmit={handleCorrectEmail} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                        <input
+                          type="email"
+                          required
+                          placeholder={isEn ? "Current email (with typo)" : "Adresse actuelle (avec erreur)"}
+                          value={currentEmail}
+                          onChange={(e) => setCurrentEmail(e.target.value)}
+                          className="auth-input"
+                          style={{ padding: "10px 14px", borderRadius: "8px", fontSize: "0.9rem" }}
+                        />
+                        <input
+                          type="password"
+                          required
+                          placeholder={isEn ? "Your account password" : "Mot de passe du compte"}
+                          value={corrPassword}
+                          onChange={(e) => setCorrPassword(e.target.value)}
+                          className="auth-input"
+                          style={{ padding: "10px 14px", borderRadius: "8px", fontSize: "0.9rem" }}
+                        />
+                        <input
+                          type="email"
+                          required
+                          placeholder={isEn ? "New corrected email" : "Nouvelle adresse courriel corrigée"}
+                          value={newEmail}
+                          onChange={(e) => setNewEmail(e.target.value)}
+                          className="auth-input"
+                          style={{ padding: "10px 14px", borderRadius: "8px", fontSize: "0.9rem" }}
+                        />
+                        {corrError && (
+                          <p style={{ color: "#f43f5e", fontSize: "0.8rem" }}>{corrError}</p>
+                        )}
+                        <button
+                          type="submit"
+                          disabled={corrBusy}
+                          className="auth-submit"
+                          style={{ padding: "10px 16px", fontSize: "0.9rem" }}
+                        >
+                          {corrBusy
+                            ? isEn
+                              ? "Updating..."
+                              : "Mise à jour..."
+                            : isEn
+                            ? "Update email & resend"
+                            : "Mettre à jour et renvoyer"}
+                        </button>
+                      </form>
+                    )}
+                  </div>
                 )}
               </div>
 

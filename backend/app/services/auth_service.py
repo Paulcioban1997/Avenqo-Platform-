@@ -548,6 +548,43 @@ class AuthService:
             logger.warning("Verification email resend failed")
         return delivery_configured
 
+    def correct_unverified_email(
+        self,
+        current_email: str,
+        password: str,
+        new_email: str,
+    ) -> tuple[User, bool]:
+        """Allow an unverified customer to fix a typo in their email and receive a fresh verification link."""
+        old_addr = current_email.strip().lower()
+        new_addr = new_email.strip().lower()
+        if not old_addr or "@" not in old_addr or not new_addr or "@" not in new_addr:
+            raise ValueError("Adresse courriel invalide.")
+        user = self._session.scalar(select(User).where(User.email == old_addr))
+        if user is None or not verify_password(password, user.password_hash):
+            raise AuthenticationError("Identifiants invalides.")
+        if user.email_verified_at is not None:
+            raise ValueError("Cette adresse courriel est déjà vérifiée. Utilisez les paramètres de sécurité.")
+        if new_addr != old_addr:
+            existing = self._session.scalar(select(User).where(User.email == new_addr))
+            if existing is not None:
+                raise ConflictError("Cette nouvelle adresse courriel est déjà associée à un compte.")
+        apply_tenant_rls(self._session, user.company_id)
+        company = self._session.get(Company, user.company_id)
+        user.email = new_addr
+        if company is not None and (company.billing_email or "").strip().lower() == old_addr:
+            company.billing_email = new_addr
+        token = self._create_account_token(user, AccountTokenPurpose.EMAIL_VERIFICATION, 24)
+        self._session.commit()
+        delivery_configured = bool(getattr(self._notifier, "email_delivery_configured", True))
+        sent = False
+        if delivery_configured:
+            try:
+                self._notifier.send_email_verification(new_addr, token)
+                sent = True
+            except Exception:
+                logger.warning("Verification email after address correction failed")
+        return user, sent
+
     def forgot_password(self, email: str) -> None:
         user = self._session.scalar(select(User).where(User.email == email.strip().lower()))
         if user is None or not user.is_active:

@@ -403,6 +403,9 @@ def create_signing_challenge(
                 recipient=recipient,
                 code=code,
                 signer_verified=(getattr(identity.user, "email_verified_at", None) is not None),
+                locale=getattr(company, "preferred_language", None) or "fr",
+                contract_label=contract.title,
+                company_name=company.name,
             )
             if delivery == "failed":
                 db.rollback()

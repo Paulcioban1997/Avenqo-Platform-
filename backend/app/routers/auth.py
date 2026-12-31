@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -298,6 +299,46 @@ def resend_verification(
     return MessageResponse(
         message=catalog_message(accept_language, "auth", message_key, fallback_message),
         email_delivery_configured=email_delivery_configured,
+    )
+
+
+class CorrectUnverifiedEmailRequest(BaseModel):
+    current_email: EmailStr
+    password: str = Field(min_length=1, max_length=256)
+    new_email: EmailStr
+
+
+@router.post(
+    "/correct-unverified-email",
+    response_model=MessageResponse,
+    dependencies=[Depends(rate_limit("auth_email_resend", "rate_limit_auth_per_minute", by_email=True))],
+)
+def correct_unverified_email(
+    request: CorrectUnverifiedEmailRequest,
+    service: AuthService = Depends(get_auth_service),
+) -> MessageResponse:
+    """Fix a typo in an unverified account email and immediately send a fresh verification link."""
+    from backend.app.services.auth_service import ConflictError
+
+    try:
+        _user, sent = service.correct_unverified_email(
+            str(request.current_email),
+            request.password,
+            str(request.new_email),
+        )
+    except AuthenticationError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return MessageResponse(
+        message=(
+            "Adresse courriel mise à jour. Un nouveau lien de vérification a été envoyé."
+            if sent
+            else "Adresse courriel mise à jour, mais la livraison du lien est temporairement indisponible."
+        ),
+        email_delivery_configured=sent,
     )
 
 

@@ -6,7 +6,8 @@ from datetime import datetime, timezone
 import hashlib
 import re
 import threading
-from uuid import UUID
+import time
+from uuid import UUID, uuid4
 """Frontière d'envoi des emails liés au compte."""
 
 from email.message import EmailMessage
@@ -155,28 +156,28 @@ class AccountNotificationService:
         self._transport = transport
 
     def send_email_verification(self, email: str, token: str) -> None:
+        from backend.app.services.email_branding import build_email_verification_email
+
         link = self._account_link("/verify-email", token)
-        self._send(
-            email,
-            "Vérifiez votre adresse email Avenqo",
-            "\n".join(
-                (
-                    "Bienvenue sur Avenqo.",
-                    "",
-                    f"Vérifiez votre adresse email : {link}",
-                    "",
-                    "Ce lien expire dans 24 heures et ne peut être utilisé qu'une fois.",
-                )
-            ),
+        subject, text_body, html_body = build_email_verification_email(
+            locale="fr",
+            link=link,
+            origin=self._settings.public_frontend_origin(),
+            environment=self._settings.environment,
         )
+        self._send(email, subject, text_body, html_body)
 
     def send_password_reset(self, email: str, token: str) -> None:
+        from backend.app.services.email_branding import build_password_reset_email
+
         link = self._account_link("/reset-password", token)
-        self._send(
-            email,
-            "Réinitialisez votre mot de passe Avenqo",
-            f"Utilisez ce lien pour choisir un nouveau mot de passe : {link}",
+        subject, text_body, html_body = build_password_reset_email(
+            locale="fr",
+            link=link,
+            origin=self._settings.public_frontend_origin(),
+            environment=self._settings.environment,
         )
+        self._send(email, subject, text_body, html_body)
 
     def send_new_company(self, company: Any, user: Any, request: Any) -> None:
         # Configured owner mailbox(es), plus the approved AVENQO support mailbox.
@@ -214,33 +215,48 @@ class AccountNotificationService:
         if failed:
             raise RuntimeError("One or more commercial registration messages failed to send")
 
-    def send_invoice_paid(self, recipient: str, company: Any, invoice: Any) -> None:
-        labels = self._invoice_labels(_company_locale(company))
+    def send_invoice_paid(self, recipient: str, company: Any, invoice: Any, *, is_renewal: bool = False) -> None:
+        from backend.app.services.email_branding import render_avenqo_email
+
+        locale = _company_locale(company)
+        labels = self._invoice_labels(locale)
         amount = lambda value: f"{int(value) / 100:.2f} {invoice.currency.upper()}"
         period = "—"
         if invoice.period_start and invoice.period_end:
             period = f"{invoice.period_start.date().isoformat()} – {invoice.period_end.date().isoformat()}"
-        body = "\n".join(
-            (
-                labels["greeting"].replace("{company}", company.name),
-                "",
-                f"{labels['invoiceNumber']}: {invoice.number or invoice.stripe_invoice_id}",
-                f"{labels['plan']}: {invoice.plan_code or '—'}",
-                f"{labels['billingPeriod']}: {period}",
-                f"{labels['subtotal']}: {amount(invoice.subtotal)}",
-                f"{labels['taxes']}: {amount(invoice.tax_total)}",
-                f"{labels['totalPaid']}: {amount(invoice.amount_paid)}",
-                f"{labels['status']}: {invoice.status}",
-                "",
-                f"{labels['viewInvoice']}: {invoice.hosted_invoice_url or '—'}",
-                f"{labels['downloadPdf']}: {invoice.invoice_pdf or '—'}",
-            )
+        inv_num = invoice.number or invoice.stripe_invoice_id
+        env_prefix = "[SANDBOX] " if self._settings.environment.strip().lower() in {"sandbox", "staging"} else ""
+        base_subject = labels["subject"].replace("{number}", inv_num)
+        subject = f"{env_prefix}{base_subject}"
+        if is_renewal and locale.startswith("fr") and "renouvellement" not in subject.lower():
+            subject = f"{env_prefix}AVENQO — Facture de renouvellement {inv_num}"
+        elif is_renewal and locale.startswith("en") and "renewal" not in subject.lower():
+            subject = f"{env_prefix}AVENQO — Renewal invoice {inv_num}"
+        details = (
+            (labels["invoiceNumber"], inv_num),
+            (labels["plan"], str(invoice.plan_code or "—")),
+            (labels["billingPeriod"], period),
+            (labels["subtotal"], amount(invoice.subtotal)),
+            (labels["taxes"], amount(invoice.tax_total)),
+            (labels["totalPaid"], amount(invoice.amount_paid)),
+            (labels["status"], str(invoice.status)),
         )
-        self._send(
-            recipient,
-            labels["subject"].replace("{number}", invoice.number or invoice.stripe_invoice_id),
-            body,
+        sec_note = f"{labels['downloadPdf']}: {invoice.invoice_pdf}" if invoice.invoice_pdf else None
+        _subj, text_body, html_body = render_avenqo_email(
+            subject=subject,
+            eyebrow=("Renouvellement" if (is_renewal and not locale.startswith("en")) else ("Renewal" if is_renewal else labels["status"])),
+            heading=labels["greeting"].replace("{company}", company.name),
+            badge_text=str(invoice.status),
+            paragraphs=(labels["greeting"].replace("{company}", company.name),),
+            details=details,
+            cta_label=(labels["viewInvoice"] if invoice.hosted_invoice_url else None),
+            cta_url=(invoice.hosted_invoice_url or None),
+            secondary_note=sec_note,
+            locale=locale,
+            origin=self._settings.public_frontend_origin(),
+            environment=self._settings.environment,
         )
+        self._send(recipient, subject, text_body, html_body)
 
     def send_transactional(
         self,
@@ -350,6 +366,7 @@ class ResendHTTPSEmailTransport:
         self._api_key = settings.email_api_key
         self._from_email = settings.email_from_email
         self._from_name = settings.email_from_name
+        self.last_provider_message_id: str | None = None
 
     def send(
         self,
@@ -364,12 +381,16 @@ class ResendHTTPSEmailTransport:
                 "External email dispatch blocked: live Resend transmission is prohibited in Sandbox environment. "
                 "Use EMAIL_PROVIDER=sandbox_capture for safe testing."
             )
+        self.last_provider_message_id = None
+        reply_to = self._from_email or "info@avenqo.ca"
         body_dict: dict[str, object] = {
             "from": formataddr((self._from_name, self._from_email)),
+            "reply_to": reply_to,
             "to": [recipient],
             "subject": subject,
             "text": text_body,
             "html": html_body,
+            "headers": {"X-Entity-Ref-ID": str(uuid4())},
         }
         if attachments:
             body_dict["attachments"] = [
@@ -381,36 +402,59 @@ class ResendHTTPSEmailTransport:
                 for att in attachments
             ]
         payload = json.dumps(body_dict).encode("utf-8")
-        request = Request(
-            _RESEND_EMAIL_API_URL,
-            data=payload,
-            headers={
-                "Authorization": f"Bearer {self._api_key}",
-                "Content-Type": "application/json",
-                "User-Agent": "Avenqo-Backend/1.0",
-            },
-            method="POST",
-        )
-        try:
-            with urlopen(request, timeout=_HTTPS_CONNECTION_TIMEOUT_SECONDS) as response:
-                status_code = response.status
-                raw = response.read()
-                payload_response = _parse_email_api_payload(raw)
-                if not 200 <= status_code < 300 or not payload_response.get("id"):
-                    raise RuntimeError("Transactional email API rejected the request")
-                logger.info(
-                    "HTTPS email accepted status=%s provider_id_present=true",
-                    status_code,
-                )
-        except (HTTPError, URLError, OSError, RuntimeError) as exc:
-            error_name = _email_api_error_name(exc)
-            logger.warning(
-                "HTTPS email delivery failed status=%s error_type=%s error_name=%s",
-                getattr(exc, "code", None),
-                type(exc).__name__,
-                error_name,
+        retry_delays = (0.5, 1.5)
+        transient_codes = {429, 500, 502, 503, 504}
+        last_exc: BaseException | None = None
+        for attempt in range(len(retry_delays) + 1):
+            request = Request(
+                _RESEND_EMAIL_API_URL,
+                data=payload,
+                headers={
+                    "Authorization": f"Bearer {self._api_key}",
+                    "Content-Type": "application/json",
+                    "User-Agent": "Avenqo-Backend/1.0",
+                },
+                method="POST",
             )
-            raise
+            try:
+                with urlopen(request, timeout=_HTTPS_CONNECTION_TIMEOUT_SECONDS) as response:
+                    status_code = response.status
+                    raw = response.read()
+                    payload_response = _parse_email_api_payload(raw)
+                    provider_id = payload_response.get("id")
+                    if not 200 <= status_code < 300 or not provider_id:
+                        raise RuntimeError("Transactional email API rejected the request")
+                    self.last_provider_message_id = str(provider_id)
+                    logger.info(
+                        "HTTPS email accepted status=%s provider_message_id=%s recipient=%s",
+                        status_code,
+                        self.last_provider_message_id,
+                        mask_email(recipient),
+                    )
+                    return
+            except (HTTPError, URLError, OSError, RuntimeError) as exc:
+                last_exc = exc
+                http_code = getattr(exc, "code", None)
+                is_transient = (
+                    http_code in transient_codes
+                    or isinstance(exc, (URLError, TimeoutError))
+                    and not isinstance(exc, HTTPError)
+                )
+                error_name = _email_api_error_name(exc)
+                logger.warning(
+                    "HTTPS email delivery failed attempt=%d status=%s error_type=%s error_name=%s recipient=%s",
+                    attempt + 1,
+                    http_code,
+                    type(exc).__name__,
+                    error_name,
+                    mask_email(recipient),
+                )
+                if is_transient and attempt < len(retry_delays):
+                    time.sleep(retry_delays[attempt])
+                    continue
+                raise
+        if last_exc is not None:
+            raise last_exc
 
 
 class SMTPAccountNotifier(AccountNotificationService):
@@ -663,22 +707,30 @@ def deliver_signature_otp(
     recipient: str,
     code: str,
     signer_verified: bool = False,
+    locale: str = "fr",
+    contract_label: str | None = None,
+    company_name: str | None = None,
 ) -> str:
-    """Send a signature OTP without exposing it in API/logs/Team.
+    """Send a branded signature OTP without exposing it in API/logs/Team.
 
     Returns one of:
     - email_accepted: provider accepted the message for the signer's mailbox
     - sandbox_internal_capture: sandbox-only capture; no outbound email
     - failed: nothing was delivered or captured safely
     """
+    from backend.app.services.email_branding import build_signature_otp_email
+
     recipient = (recipient or "").strip()
     if "@" not in recipient or not code or not code.isdigit() or len(code) != 8:
         return "failed"
-    subject = SIGNATURE_OTP_SUBJECT
-    body = (
-        f"Votre code de confirmation de signature est {code}. "
-        "Il expire dans 15 minutes et ne peut être utilisé qu'une seule fois. "
-        "Ne le partagez pas. Avenqo ne l'affiche jamais dans Équipe."
+    origin = settings.public_frontend_origin() if hasattr(settings, "public_frontend_origin") else "https://avenqo.ca"
+    subject, body, html_body = build_signature_otp_email(
+        locale=locale,
+        code=code,
+        contract_label=contract_label or "",
+        company_name=company_name or "",
+        origin=origin,
+        environment=getattr(settings, "environment", None),
     )
     environment = settings.environment.lower()
     try:
@@ -688,14 +740,20 @@ def deliver_signature_otp(
                 or (signer_verified and bool(getattr(settings, "sandbox_allow_external_email", False)))
             )
             if sandbox_allowed and _is_real_mailbox_notifier(notifier):
-                notifier.send_transactional(recipient, subject, body)  # type: ignore[attr-defined]
+                try:
+                    notifier.send_transactional(recipient, subject, body, html_body)  # type: ignore[attr-defined]
+                except TypeError:
+                    notifier.send_transactional(recipient, subject, body)  # type: ignore[attr-defined]
                 logger.info(
                     "Signature OTP accepted by provider recipient=%s delivery=email_accepted",
                     mask_email(recipient),
                 )
                 return "email_accepted"
             if _is_capture_notifier(notifier) or getattr(notifier, "test_transport", False):
-                notifier.send_transactional(recipient, subject, body)  # type: ignore[attr-defined]
+                try:
+                    notifier.send_transactional(recipient, subject, body, html_body)  # type: ignore[attr-defined]
+                except TypeError:
+                    notifier.send_transactional(recipient, subject, body)  # type: ignore[attr-defined]
                 logger.info(
                     "Signature OTP sandbox-internal capture recipient=%s delivery=sandbox_internal_capture",
                     mask_email(recipient),
@@ -709,7 +767,10 @@ def deliver_signature_otp(
             return "failed"
         if not _is_real_mailbox_notifier(notifier):
             return "failed"
-        notifier.send_transactional(recipient, subject, body)  # type: ignore[attr-defined]
+        try:
+            notifier.send_transactional(recipient, subject, body, html_body)  # type: ignore[attr-defined]
+        except TypeError:
+            notifier.send_transactional(recipient, subject, body)  # type: ignore[attr-defined]
         logger.info(
             "Signature OTP accepted by provider recipient=%s delivery=email_accepted",
             mask_email(recipient),
@@ -826,8 +887,12 @@ def deliver_contract_signed_admin_notice(
     sha256_hash: str,
     signatory_name: str,
     signed_at_iso: str,
+    attachment: EmailAttachment | None = None,
+    locale: str = "fr",
 ) -> str:
-    """Notify founder/platform admin of a contract signature via a secure link (NO PDF attached)."""
+    """Notify founder/platform admin of a contract signature (PDF attached when provided + Super Admin link)."""
+    from backend.app.services.email_branding import build_signed_contract_admin_email
+
     if notifier is None or type(notifier).__name__ == "LoggingAccountNotifier":
         return "skipped_not_configured"
     raw_admin = (
@@ -838,34 +903,32 @@ def deliver_contract_signed_admin_notice(
     recipient = str(raw_admin).split(",")[0].strip().lower()
     if "@" not in recipient:
         return "skipped_not_configured"
-    env_label = settings.environment.strip().lower()
-    prefix = "" if env_label in {"production", "prod"} else "[SANDBOX] "
-    admin_link = f"{settings.public_frontend_origin()}/admin?company={company_id}&tab=contracts"
-    subject = f"{prefix}AVENQO — Contrat signé : {contract_type} ({company_name})"
-    text_body = (
-        f"Un contrat vient d'être signé électroniquement sur AVENQO ({env_label}).\n\n"
-        f"Entreprise : {company_name} ({company_id})\n"
-        f"Contrat : {contract_type} — Version {version}\n"
-        f"Signataire : {signatory_name}\n"
-        f"Horodatage UTC : {signed_at_iso}\n"
-        f"Empreinte SHA-256 : {sha256_hash}\n\n"
-        f"Consulter le dossier sécurisé (aucune pièce jointe sensible par courriel) :\n{admin_link}\n"
-    )
-    html_body = (
-        f"<div style='font-family:Inter,Arial,sans-serif;background:#070d1a;color:#e8eefc;padding:24px;border-radius:12px;'>"
-        f"<h2 style='margin:0 0 12px;color:#38bdf8;'>{escape(prefix)}Contrat signé — {escape(contract_type)}</h2>"
-        f"<p><strong>Entreprise :</strong> {escape(company_name)} (<code>{escape(company_id)}</code>)<br/>"
-        f"<strong>Version :</strong> {escape(version)}<br/>"
-        f"<strong>Signataire :</strong> {escape(signatory_name)}<br/>"
-        f"<strong>Date UTC :</strong> {escape(signed_at_iso)}<br/>"
-        f"<strong>SHA-256 :</strong> <code>{escape(sha256_hash)}</code></p>"
-        f"<p style='font-size:13px;color:#9fb0d0;'>Par sécurité, aucun PDF contractuel n'est joint à ce courriel administratif.</p>"
-        f"<p><a href='{escape(admin_link)}' style='display:inline-block;background:#0ea5e9;color:#04101f;font-weight:700;padding:10px 18px;border-radius:8px;text-decoration:none;'>Ouvrir dans le Super Admin</a></p>"
-        f"</div>"
+    origin = settings.public_frontend_origin()
+    admin_link = f"{origin}/admin?company={company_id}&tab=contracts"
+    subject, text_body, html_body = build_signed_contract_admin_email(
+        company_id=company_id,
+        company_name=company_name,
+        contract_type=contract_type,
+        version=version,
+        sha256_hash=sha256_hash,
+        signatory_name=signatory_name,
+        signed_at_iso=signed_at_iso,
+        admin_link=admin_link,
+        has_pdf_attachment=attachment is not None,
+        origin=origin,
+        environment=settings.environment,
     )
     try:
-        notifier.send_transactional(recipient, subject, text_body, html_body)  # type: ignore[attr-defined]
-        logger.info("Admin contract-signed notice accepted contract=%s recipient=%s", contract_type, mask_email(recipient))
+        if attachment is not None:
+            _dispatch_transactional_with_attachment(notifier, recipient, subject, text_body, html_body, attachment)
+        else:
+            notifier.send_transactional(recipient, subject, text_body, html_body)  # type: ignore[attr-defined]
+        logger.info(
+            "Admin contract-signed notice accepted contract=%s recipient=%s pdf_attached=%s",
+            contract_type,
+            mask_email(recipient),
+            attachment is not None,
+        )
         return "email_accepted"
     except Exception:
         logger.warning("Admin contract-signed notice failed contract=%s", contract_type, exc_info=False)
@@ -882,56 +945,26 @@ def build_trial_welcome_day1_email(
     end_date: str,
     price_label: str,
     workspace_url: str,
+    locale: str = "fr",
+    origin: str | None = None,
+    environment: str | None = None,
 ) -> tuple[str, str, str]:
-    """Return (subject, text_body, html_body) matching Paul's official Day 1 Welcome template."""
-    subject = "Bienvenue chez AVENQO — Votre essai gratuit commence !"
-    name = (first_name or "").strip() or "client"
-    text_body = (
-        f"Bonjour {name},\n\n"
-        "Bienvenue chez AVENQO, votre plateforme intelligente d'analyse et de gestion d'entreprise.\n\n"
-        f"Nous sommes heureux d'accompagner {company_name} dans l'optimisation de ses opérations, "
-        "l'analyse de ses données et la simplification de ses activités quotidiennes.\n\n"
-        "Votre essai gratuit de sept jours est maintenant actif.\n\n"
-        f"Pendant cette période, vous pourrez découvrir les fonctionnalités de votre forfait {plan_label} "
-        f"ainsi que les outils adaptés à votre secteur {sector_label}.\n\n"
-        "Aucun montant ne vous sera prélevé pendant votre essai.\n"
-        "À son expiration, vous pourrez choisir de poursuivre avec votre abonnement payant ou de ne pas continuer, "
-        "sans prélèvement automatique lié à la fin de l'essai.\n\n"
-        "Votre période d'essai :\n"
-        f"- Début : {start_date}\n"
-        f"- Expiration : {end_date}\n"
-        f"- Forfait sélectionné : {plan_label}\n"
-        f"- Prix après confirmation : {price_label}\n\n"
-        f"Accéder à mon espace AVENQO : {workspace_url}\n\n"
-        "Pour toute question, contactez-nous à info@avenqo.ca.\n\n"
-        "Bienvenue dans une nouvelle génération de gestion d'entreprise intelligente.\n\n"
-        "L'équipe AVENQO\n"
-        "PMC Solutions AI Inc."
+    """Return (subject, text_body, html_body) using AVENQO branded Day 1 Welcome template."""
+    from backend.app.services.email_branding import build_trial_welcome_day1_email as _branded_welcome
+
+    return _branded_welcome(
+        first_name=first_name,
+        company_name=company_name,
+        plan_label=plan_label,
+        sector_label=sector_label,
+        start_date=start_date,
+        end_date=end_date,
+        price_label=price_label,
+        workspace_url=workspace_url,
+        locale=locale,
+        origin=origin,
+        environment=environment,
     )
-    html_body = (
-        "<div style='font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;background:#070d1a;color:#e8eefc;padding:32px;border-radius:16px;border:1px solid #1f2e4a;'>"
-        "<div style='font-size:22px;font-weight:800;letter-spacing:0.04em;color:#38bdf8;margin-bottom:20px;'>AVENQO</div>"
-        f"<h1 style='font-size:20px;margin:0 0 16px;color:#ffffff;'>Bonjour {escape(name)},</h1>"
-        "<p style='line-height:1.6;color:#cbd5e1;'>Bienvenue chez <strong>AVENQO</strong>, votre plateforme intelligente d'analyse et de gestion d'entreprise.</p>"
-        f"<p style='line-height:1.6;color:#cbd5e1;'>Nous sommes heureux d'accompagner <strong>{escape(company_name)}</strong> dans l'optimisation de ses opérations, l'analyse de ses données et la simplification de ses activités quotidiennes.</p>"
-        "<p style='line-height:1.6;color:#cbd5e1;'><strong>Votre essai gratuit de sept jours est maintenant actif.</strong> Pendant cette période, vous pourrez découvrir les fonctionnalités de votre forfait "
-        f"<strong>{escape(plan_label)}</strong> ainsi que les outils adaptés à votre secteur <strong>{escape(sector_label)}</strong>.</p>"
-        "<div style='background:#0d1b33;border:1px solid #1e3a5f;border-radius:12px;padding:16px 20px;margin:20px 0;'>"
-        "<p style='margin:0 0 8px;color:#4ade80;font-weight:700;'>Aucun montant ne vous sera prélevé pendant votre essai.</p>"
-        "<p style='margin:0;font-size:13px;color:#9fb0d0;'>À son expiration, vous pourrez choisir de poursuivre avec votre abonnement payant ou de ne pas continuer, sans prélèvement automatique lié à la fin de l'essai.</p>"
-        "</div>"
-        "<table style='width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;'>"
-        f"<tr><td style='padding:8px 0;color:#9fb0d0;border-bottom:1px solid #1f2e4a;'>Début</td><td style='padding:8px 0;text-align:right;font-weight:600;border-bottom:1px solid #1f2e4a;'>{escape(start_date)}</td></tr>"
-        f"<tr><td style='padding:8px 0;color:#9fb0d0;border-bottom:1px solid #1f2e4a;'>Expiration</td><td style='padding:8px 0;text-align:right;font-weight:600;border-bottom:1px solid #1f2e4a;'>{escape(end_date)}</td></tr>"
-        f"<tr><td style='padding:8px 0;color:#9fb0d0;border-bottom:1px solid #1f2e4a;'>Forfait sélectionné</td><td style='padding:8px 0;text-align:right;font-weight:600;border-bottom:1px solid #1f2e4a;'>{escape(plan_label)}</td></tr>"
-        f"<tr><td style='padding:8px 0;color:#9fb0d0;'>Prix après confirmation</td><td style='padding:8px 0;text-align:right;font-weight:600;color:#38bdf8;'>{escape(price_label)}</td></tr>"
-        "</table>"
-        f"<div style='margin:28px 0;text-align:center;'><a href='{escape(workspace_url)}' style='display:inline-block;background:linear-gradient(135deg,#0ea5e9,#6366f1);color:#ffffff;font-weight:700;padding:14px 28px;border-radius:10px;text-decoration:none;'>Accéder à mon espace AVENQO</a></div>"
-        "<p style='font-size:13px;color:#9fb0d0;line-height:1.5;'>Pour toute question, contactez-nous à <a href='mailto:info@avenqo.ca' style='color:#38bdf8;'>info@avenqo.ca</a>.<br/>"
-        "Bienvenue dans une nouvelle génération de gestion d'entreprise intelligente.<br/><strong>L'équipe AVENQO — PMC Solutions AI Inc.</strong></p>"
-        "</div>"
-    )
-    return subject, text_body, html_body
 
 
 def deliver_trial_lifecycle_email(
@@ -948,8 +981,11 @@ def deliver_trial_lifecycle_email(
     end_date: str,
     price_label: str,
     recipient_verified: bool = True,
+    locale: str = "fr",
 ) -> str:
-    """Send transactional trial lifecycle emails (day1, day3, day5, j_minus_3, j_minus_1, j_0, activated, declined)."""
+    """Send branded trial lifecycle emails (day1, day3, day5, j_minus_3, j_minus_1, j_0, activated, declined)."""
+    from backend.app.services.email_branding import build_trial_lifecycle_branded_email
+
     recipient = (recipient or "").strip()
     if "@" not in recipient or notifier is None or type(notifier).__name__ == "LoggingAccountNotifier":
         return "skipped_not_configured"
@@ -964,54 +1000,72 @@ def deliver_trial_lifecycle_email(
     origin = settings.public_frontend_origin()
     workspace_url = f"{origin}/dashboard"
     billing_url = f"{origin}/billing"
-    if stage == "day1":
-        subject, text_body, html_body = build_trial_welcome_day1_email(
-            first_name=first_name,
-            company_name=company_name,
-            plan_label=plan_label,
-            sector_label=sector_label,
-            start_date=start_date,
-            end_date=end_date,
-            price_label=price_label,
-            workspace_url=workspace_url,
-        )
-    else:
-        templates = {
-            "day3": (
-                f"AVENQO — 3 conseils pour {sector_label} ({company_name})",
-                f"Bonjour {first_name},\n\nVotre essai gratuit {plan_label} progresse bien. Connectez vos outils prioritaires ou importez un fichier pour voir vos indicateurs {sector_label} en temps réel.\n\nOuvrir AVENQO : {workspace_url}\nAucun prélèvement automatique avant votre confirmation.",
-            ),
-            "day5": (
-                f"AVENQO — Découvrez Global Intelligence & l'Assistant IA",
-                f"Bonjour {first_name},\n\nIl vous reste 2 jours d'essai gratuit sur {company_name}. Explorez Global Intelligence, Documents & Données et l'Assistant IA adapté à votre métier.\n\nOuvrir AVENQO : {workspace_url}",
-            ),
-            "j_minus_3": (
-                "AVENQO — Votre essai gratuit se termine dans 3 jours",
-                f"Bonjour {first_name},\n\nVotre essai gratuit pour {company_name} se termine le {end_date}. Aucun prélèvement automatique ne sera effectué.\nPour continuer avec {plan_label} ({price_label}), confirmez votre choix ici : {billing_url}",
-            ),
-            "j_minus_1": (
-                "AVENQO — Dernier jour avant la fin de votre essai gratuit",
-                f"Bonjour {first_name},\n\nVotre essai gratuit pour {company_name} expire demain ({end_date}). Sans confirmation explicite de votre part, aucun montant ne sera prélevé.\nChoisir de poursuivre ou non : {billing_url}",
-            ),
-            "j_0": (
-                "AVENQO — Fin de votre essai gratuit (aucun prélèvement automatique)",
-                f"Bonjour {first_name},\n\nVotre essai gratuit de 7 jours pour {company_name} est arrivé à échéance. Aucun montant n'a été prélevé. Vos données sont conservées et exportables.\nActiver ou refuser l'abonnement : {billing_url}",
-            ),
-            "activated": (
-                f"AVENQO — Abonnement {plan_label} confirmé",
-                f"Bonjour {first_name},\n\nMerci ! Votre abonnement {plan_label} ({price_label}) pour {company_name} est confirmé selon votre autorisation.\nGérer la facturation : {billing_url}",
-            ),
-            "declined": (
-                "AVENQO — Essai terminé sans prélèvement",
-                f"Bonjour {first_name},\n\nNous confirmons que l'essai gratuit de {company_name} est clôturé sans aucun prélèvement. Vous pouvez exporter vos données depuis : {billing_url}",
-            ),
-        }
-        subject, text_body = templates.get(stage, templates["j_0"])
-        html_body = "<p>" + escape(text_body).replace("\n\n", "</p><p>").replace("\n", "<br/>") + "</p>"
+    subject, text_body, html_body = build_trial_lifecycle_branded_email(
+        stage=stage,
+        locale=locale,
+        first_name=first_name,
+        company_name=company_name,
+        plan_label=plan_label,
+        sector_label=sector_label,
+        start_date=start_date,
+        end_date=end_date,
+        price_label=price_label,
+        workspace_url=workspace_url,
+        billing_url=billing_url,
+        origin=origin,
+        environment=settings.environment,
+    )
     try:
         notifier.send_transactional(recipient, subject, text_body, html_body)  # type: ignore[attr-defined]
         logger.info("Trial lifecycle email accepted stage=%s recipient=%s", stage, mask_email(recipient))
         return "email_accepted"
     except Exception:
         logger.warning("Trial lifecycle email failed stage=%s recipient=%s", stage, mask_email(recipient), exc_info=False)
+        return "failed"
+
+
+def deliver_subscription_cancelled_email(
+    *,
+    notifier: object | None,
+    settings: Settings,
+    recipient: str,
+    first_name: str,
+    company_name: str,
+    plan_label: str,
+    effective_date: str,
+    recipient_verified: bool = True,
+    locale: str = "fr",
+) -> str:
+    """Send branded subscription cancellation confirmation email."""
+    from backend.app.services.email_branding import build_subscription_cancelled_email
+
+    recipient = (recipient or "").strip()
+    if "@" not in recipient or notifier is None or type(notifier).__name__ == "LoggingAccountNotifier":
+        return "skipped_not_configured"
+    env = settings.environment.strip().lower()
+    if env in {"sandbox", "staging"}:
+        allowed = (
+            settings.is_sandbox_email_recipient_approved(recipient)
+            or (recipient_verified and bool(getattr(settings, "sandbox_allow_external_email", False)))
+        )
+        if not allowed and not _is_capture_notifier(notifier):
+            return "skipped_not_configured"
+    origin = settings.public_frontend_origin()
+    billing_url = f"{origin}/billing"
+    subject, text_body, html_body = build_subscription_cancelled_email(
+        locale=locale,
+        first_name=first_name,
+        company_name=company_name,
+        plan_label=plan_label,
+        effective_date=effective_date,
+        billing_url=billing_url,
+        origin=origin,
+        environment=settings.environment,
+    )
+    try:
+        notifier.send_transactional(recipient, subject, text_body, html_body)  # type: ignore[attr-defined]
+        logger.info("Subscription cancelled email accepted recipient=%s", mask_email(recipient))
+        return "email_accepted"
+    except Exception:
+        logger.warning("Subscription cancelled email failed recipient=%s", mask_email(recipient), exc_info=False)
         return "failed"

@@ -64,6 +64,7 @@ from backend.app.routers.pos import router as pos_router
 from backend.app.routers.connectors_matrix import router as connectors_matrix_router
 from backend.app.routers.public_advisor import router as public_advisor_router
 from backend.app.routers.academy import router as academy_router
+from backend.app.routers.email_webhooks import router as email_webhooks_router
 from backend.app.routers.my_day import router as my_day_router
 from backend.app.routers.commercial_receipts import router as commercial_receipts_router
 from backend.app.routers.document_vault import router as document_vault_router
@@ -282,6 +283,7 @@ api_router.include_router(
 api_router.include_router(connectors_matrix_router, prefix="/api/v1")
 api_router.include_router(public_advisor_router, prefix="/api/v1")
 api_router.include_router(academy_router, prefix="/api/v1")
+api_router.include_router(email_webhooks_router, prefix="/api/v1")
 api_router.include_router(
 	my_day_router,
 	prefix="/api/v1",

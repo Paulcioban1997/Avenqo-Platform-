@@ -245,21 +245,18 @@ class WorkspaceService:
         link = f"{origin}/join?token={raw}"
         company_name = actor.company.name if actor.company is not None else "votre entreprise"
         title = invitation.job_title
-        text_body = "\n".join(
-            (
-                f"Vous êtes invité à rejoindre {company_name} comme {title}.",
-                "Ce code ouvre uniquement l'espace de cette entreprise.",
-                "Entrez votre courriel, ce code, puis choisissez votre mot de passe.",
-                link,
-                f"Code d'accès: {code}",
-            )
-        )
-        html_body = (
-            f"<p>Vous êtes invité à rejoindre {company_name} comme {title}.</p>"
-            "<p>Ce code ouvre uniquement l'espace de cette entreprise. "
-            "Entrez votre courriel, le code, puis choisissez votre mot de passe.</p>"
-            f'<p><a href="{link}">Ouvrir {company_name}</a></p>'
-            f"<p>Code d'accès : <strong>{code}</strong></p>"
+        settings_obj = get_settings()
+        from backend.app.services.email_branding import build_employee_invitation_email
+
+        invite_locale = getattr(actor.company, "preferred_language", None) or "fr"
+        subject, text_body, html_body = build_employee_invitation_email(
+            locale=invite_locale,
+            company_name=company_name,
+            job_title=title,
+            link=link,
+            access_code=code,
+            origin=origin,
+            environment=settings_obj.environment,
         )
         from backend.app.services.account_notifications import sandbox_mail_company_id, sandbox_mail_session
 
@@ -269,14 +266,14 @@ class WorkspaceService:
             try:
                 self._notifier.send_transactional(  # type: ignore[union-attr]
                     normalized,
-                    "Invitation Avenqo",
+                    subject,
                     text_body,
                     html_body,
                 )
             except TypeError:
                 self._notifier.send_transactional(  # type: ignore[union-attr]
                     normalized,
-                    "Invitation Avenqo",
+                    subject,
                     text_body,
                 )
         except Exception:

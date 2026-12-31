@@ -21,7 +21,7 @@ class _FakeRealNotifier:
         self.sent: list[tuple[str, str, str]] = []
 
     def send_transactional(self, recipient: str, subject: str, body: str, html_body: str | None = None, attachments=None) -> None:
-        self.sent.append((recipient, subject, body))
+        self.sent.append((recipient, subject, body, attachments))
 
 
 def test_sandbox_otp_allows_verified_signer_only() -> None:
@@ -39,7 +39,9 @@ def test_sandbox_otp_allows_verified_signer_only() -> None:
     assert "12345678" in notifier.sent[0][2]
 
 
-def test_admin_contract_signed_notice_has_no_pdf_attachment() -> None:
+def test_admin_contract_signed_notice_includes_pdf_and_admin_link() -> None:
+    from backend.app.services.account_notifications import EmailAttachment
+
     settings = SimpleNamespace(
         environment="sandbox",
         platform_admin_email="paulmircea15@gmail.com",
@@ -47,6 +49,7 @@ def test_admin_contract_signed_notice_has_no_pdf_attachment() -> None:
         public_frontend_origin=lambda: "https://sandbox.avenqo.ca",
     )
     notifier = _FakeRealNotifier()
+    pdf_att = EmailAttachment(filename="MUTUAL_NDA_TEST.pdf", content=b"%PDF-1.4\n%test\n")
     status = deliver_contract_signed_admin_notice(
         notifier=notifier,
         settings=settings,
@@ -57,10 +60,13 @@ def test_admin_contract_signed_notice_has_no_pdf_attachment() -> None:
         sha256_hash="a" * 64,
         signatory_name="Marc-Antoine Tremblay",
         signed_at_iso="2026-12-31T04:00:00Z",
+        attachment=pdf_att,
     )
     assert status == "email_accepted"
     assert notifier.sent[0][0] == "paulmircea15@gmail.com"
     assert "/admin?company=50a7f3ab-dec2-4d40-abb1-fb6e4e411f9a&tab=contracts" in notifier.sent[0][2]
+    assert notifier.sent[0][3] is not None
+    assert notifier.sent[0][3][0].filename == "MUTUAL_NDA_TEST.pdf"
 
 
 def test_welcome_day1_email_official_content() -> None:

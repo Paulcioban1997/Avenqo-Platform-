@@ -20,6 +20,7 @@ const ALLOWED_ACTIONS = new Set([
   "reset-password",
   "verify-email",
   "resend-verification",
+  "correct-unverified-email",
   "accept-invitation",
 ]);
 
@@ -33,6 +34,7 @@ const ACTION_UPSTREAM_MAP: Record<string, string> = {
   "reset-password": "/auth/password/reset",
   "verify-email": "/auth/verify-email",
   "resend-verification": "/auth/resend-verification",
+  "correct-unverified-email": "/auth/correct-unverified-email",
   "accept-invitation": "/workspace/invitations/accept",
 };
 
