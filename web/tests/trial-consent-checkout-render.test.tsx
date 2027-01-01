@@ -38,12 +38,14 @@ describe("card-first checkout shows localized non-renewal terms", () => {
       expect(screen.getByText(labels[index], { exact: false })).toBeInTheDocument();
       if (!locale.startsWith("en")) expect(labels[index]).not.toBe(CHECKOUT_CONSENT_LABELS.en[index]);
     }
-    const checkout = screen.getByRole("button", { name: /./ });
+    const checkout = screen.getByTestId("card-first-checkout-btn");
     expect(checkout).toBeDisabled();
+    expect(screen.getByTestId("skip-card-start-trial-btn")).toBeDisabled();
     for (const key of REQUIRED_CHECKOUT_CONSENTS) {
       fireEvent.click(screen.getByTestId(`checkout-consent-${key}`));
     }
     expect(checkout).not.toBeDisabled();
+    expect(screen.getByTestId("skip-card-start-trial-btn")).not.toBeDisabled();
     expect(stubs.apiFetch).not.toHaveBeenCalledWith("/api/v1/billing/checkout", expect.anything());
     fireEvent.click(checkout);
     await waitFor(() => expect(stubs.apiFetch).toHaveBeenCalledWith("/api/v1/billing/checkout", expect.objectContaining({

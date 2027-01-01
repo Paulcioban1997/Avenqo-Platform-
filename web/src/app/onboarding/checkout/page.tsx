@@ -202,7 +202,7 @@ export default function OnboardingCheckoutPage() {
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>{t("Premier prélèvement", "First charge")}</span>
-              <span>{t("Aucun prélèvement automatique sans confirmation explicite", "No automatic charge without explicit confirmation")}</span>
+              <span>{cardFirstPending ? trialConsent.firstCharge : t("Date confirmée dans Stripe", "Date confirmed in Stripe")}</span>
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>{t("Renouvellement", "Renewal")}</span>
@@ -309,6 +309,7 @@ export default function OnboardingCheckoutPage() {
           <div className="text-center pt-2 space-y-3">
             <button
               type="button"
+              data-testid="card-first-checkout-btn"
               onClick={() => void handleCreateStripeCheckout()}
               disabled={isRedirecting || isSkippingCard || (cardFirstPending && !allConsentsAccepted)}
               className="w-full py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-[#0076FF] hover:opacity-95 text-sm font-bold text-white shadow-lg shadow-blue-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
@@ -331,9 +332,7 @@ export default function OnboardingCheckoutPage() {
               </button>
             )}
             <p className="text-[11px] text-slate-500 mt-2">
-              {cardFirstPending
-                ? t("Optionnel pendant l'essai. Aucun prélèvement automatique à l'expiration : vous confirmerez explicitement avant toute facturation.", "Optional during trial. Zero automatic charge on expiry: you explicitly confirm before any billing.")
-                : copy.checkout.simulatedSuccessNotice}
+              {cardFirstPending ? trialConsent.notice : copy.checkout.simulatedSuccessNotice}
             </p>
           </div>
         )}
