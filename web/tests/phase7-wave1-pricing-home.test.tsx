@@ -11,9 +11,9 @@ describe("Phase 6.1 / Phase 7 Wave 1 commercial parity & storage", () => {
     expect(COMMERCIAL_PREVIEW.base.maxUsers).toBeNull();
     expect(COMMERCIAL_PREVIEW.professional.maxUsers).toBeNull();
     expect(COMMERCIAL_PREVIEW.enterprise.maxUsers).toBeNull();
-    expect(COMMERCIAL_PREVIEW.base.storageLabelFr).toContain("100 Go");
-    expect(COMMERCIAL_PREVIEW.professional.storageLabelFr).toContain("300 Go");
-    expect(COMMERCIAL_PREVIEW.enterprise.storageLabelFr).toContain("1 To");
+    expect(COMMERCIAL_PREVIEW.base.storageLabelFr).toContain("250 Go");
+    expect(COMMERCIAL_PREVIEW.professional.storageLabelFr).toContain("750 Go");
+    expect(COMMERCIAL_PREVIEW.enterprise.storageLabelFr).toContain("2 To");
   });
 
   it("formats commercial byte units in Mo/Go/To (FR) and MB/GB/TB (EN)", () => {
