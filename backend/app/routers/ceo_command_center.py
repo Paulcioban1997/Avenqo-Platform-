@@ -853,8 +853,10 @@ def get_ai_financial_intelligence(
 
     days = {"7d": 7, "30d": 30, "90d": 90}[range_filter]
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    from payments.commercial_margin import FX_USD_CAD
+
     is_pg = db.get_bind().dialect.name == "postgresql"
-    cad_per_usd = Decimal("1") / Decimal("0.72")
+    cad_per_usd = FX_USD_CAD
 
     by_provider: list[dict[str, Any]] = []
     by_model: list[dict[str, Any]] = []

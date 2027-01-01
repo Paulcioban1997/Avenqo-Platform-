@@ -366,6 +366,62 @@ def record_infrastructure_cost(
     return {"id": str(record.id), "period": record.period, "source": "manual_finance_entry"}
 
 
+_ALLOWED_COST_CENTERS = ("AVENQO", "FISQORA", "JAVENO", "PMC AI ENGINEERING")
+
+
+class InfrastructureCostImportItem(InfrastructureCostEntry):
+    product_center: Literal["AVENQO", "FISQORA", "JAVENO", "PMC AI ENGINEERING"] = "AVENQO"
+    invoice_reference: str | None = Field(default=None, max_length=80)
+
+
+class InfrastructureCostBulkImport(BaseModel):
+    entries: list[InfrastructureCostImportItem] = Field(min_length=1, max_length=200)
+
+
+@router.post("/infrastructure-costs/import", status_code=status.HTTP_201_CREATED)
+def import_infrastructure_costs(
+    payload: InfrastructureCostBulkImport,
+    response: Response,
+    identity: CurrentIdentity = Depends(require_platform_role("PLATFORM_FINANCE")),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    """Bulk-import verified vendor invoices for the 13 tracked vendors (tagged by product cost center)."""
+
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Platform-Data-Scope"] = "saas-metadata-only"
+    now = datetime.now(timezone.utc)
+    created_ids: list[str] = []
+    for item in payload.entries:
+        parts = [f"[{item.product_center}]"]
+        if item.invoice_reference:
+            ref_clean = "".join(ch for ch in item.invoice_reference if ord(ch) >= 32).strip()
+            if ref_clean:
+                parts.append(f"ref:{ref_clean}")
+        if item.note:
+            parts.append(item.note.strip())
+        combined_note = " ".join(parts)[:240]
+        record = PlatformInfrastructureCost(
+            id=uuid4(),
+            period=item.period,
+            provider=item.provider.strip(),
+            category=item.category.strip(),
+            currency=item.currency.upper(),
+            amount_minor=item.amount_minor,
+            note=combined_note,
+            recorded_by=identity.user.id,
+            created_at=now,
+        )
+        db.add(record)
+        created_ids.append(str(record.id))
+    db.commit()
+    return {
+        "imported_count": len(created_ids),
+        "ids": created_ids,
+        "source": "bulk_finance_invoice_import",
+        "cost_centers": list(_ALLOWED_COST_CENTERS),
+    }
+
+
 @router.patch("/companies/{company_id}/classification")
 def update_company_classification(
     company_id: UUID,

@@ -251,10 +251,13 @@ def _pack_economics(
     )
 
 
+from payments.commercial_margin import FX_CAD_USD as _CANONICAL_FX_CAD_USD
+
+
 def simulate_scale_profitability(
     *,
     provider_cost_per_credit_usd: Decimal = Decimal("0.00030"),
-    cad_to_usd: Decimal = Decimal("0.72"),
+    cad_to_usd: Decimal = _CANONICAL_FX_CAD_USD,
     stripe_pct: Decimal = Decimal("0.029"),
     stripe_fixed_cad: Decimal = Decimal("0.30"),
     infra_per_company_cad: Decimal = Decimal("1.80"),

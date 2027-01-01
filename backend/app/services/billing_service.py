@@ -1364,6 +1364,51 @@ class BillingService:
             )
         if not self._apply_remote_subscription(account, remote):
             raise BillingOperationError("Stripe did not confirm the matching non-renewing trial")
+        # Persist masked trial-specific payment method reference for safe detach on decline/expiry (zero PAN/CVC).
+        setup_pm_summary = None
+        pm_lookup = getattr(self.provider, "get_setup_intent_payment_method", None)
+        if callable(pm_lookup):
+            try:
+                setup_pm_summary = pm_lookup(str(checkout["setup_intent"]))
+            except Exception:
+                setup_pm_summary = None
+        notifs = dict(account.trial_notifications_json or {})
+        if setup_pm_summary and setup_pm_summary.get("payment_method_id"):
+            notifs["trial_setup_payment_method_id"] = str(setup_pm_summary["payment_method_id"])
+            notifs["trial_pm_brand"] = str(setup_pm_summary.get("brand") or "card")
+            notifs["trial_pm_last4"] = str(setup_pm_summary.get("last4") or "")
+            notifs["trial_pm_configured_at"] = datetime.now(timezone.utc).isoformat()
+            account.trial_notifications_json = notifs
+        try:
+            from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+
+            dispatch_admin_commercial_notification(
+                self._session,
+                self._settings,
+                self._notifier,
+                event_type="payment_method_configured",
+                event_key=f"pm_configured:{account.id}:{checkout['setup_intent']}",
+                category="payment",
+                priority="commercial",
+                title=f"Moyen de paiement configuré — {account.company.name}",
+                summary="Configuration sécurisée complétée via Stripe SetupIntent (0,00 $ prélevé).",
+                company_id=company_id,
+                company_name=account.company.name,
+                details=(
+                    ("Forfait sélectionné", str(account.plan_code)),
+                    ("Méthode", str((setup_pm_summary or {}).get("brand") or "Carte")),
+                    ("Terminaison", f"•••• {(setup_pm_summary or {}).get('last4') or '****'}"),
+                    ("Montant prélevé", "0,00 $ (essai 7 jours sans prélèvement automatique)"),
+                ),
+                callout_title="Aucune donnée bancaire sensible stockée",
+                callout_body="Seule la référence Stripe sécurisée est conservée. Aucun prélèvement automatique sans confirmation explicite.",
+                callout_tone="info",
+                livemode=False,
+                safe_metadata={"plan": str(account.plan_code), "status": str(account.status), "has_pm": True},
+                commit=False,
+            )
+        except Exception:
+            logger.warning("Admin payment_method_configured notice skipped company_id=%s", company_id)
         self._record_subscription_notification(
             company_id=company_id, subscription_id=account.stripe_subscription_id or "",
             status=account.status, plan_code=account.plan_code,
