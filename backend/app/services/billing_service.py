@@ -1365,11 +1365,12 @@ class BillingService:
         if not self._apply_remote_subscription(account, remote):
             raise BillingOperationError("Stripe did not confirm the matching non-renewing trial")
         # Persist masked trial-specific payment method reference for safe detach on decline/expiry (zero PAN/CVC).
-        setup_pm_summary = None
+        setup_pm_summary: dict[str, Any] | None = None
         pm_lookup = getattr(self.provider, "get_setup_intent_payment_method", None)
         if callable(pm_lookup):
             try:
-                setup_pm_summary = pm_lookup(str(checkout["setup_intent"]))
+                raw_summary = pm_lookup(str(checkout["setup_intent"]))
+                setup_pm_summary = raw_summary if isinstance(raw_summary, dict) else None
             except Exception:
                 setup_pm_summary = None
         notifs = dict(account.trial_notifications_json or {})
