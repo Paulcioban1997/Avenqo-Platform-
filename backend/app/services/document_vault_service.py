@@ -82,6 +82,21 @@ def _safe_filename(name: str) -> str:
     return cleaned.strip("._")[:160] or "document.pdf"
 
 
+_EICAR_SIGNATURE = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
+
+
+def scan_upload_payload(content: bytes) -> str:
+    """Lightweight deterministic signature scanner (returns 'clean' or 'quarantined')."""
+    if not content:
+        return "clean"
+    if _EICAR_SIGNATURE in content:
+        return "quarantined"
+    head = content[:128].lstrip().lower()
+    if head.startswith((b"mz", b"\x7felf", b"<!doctype html", b"<html", b"<script", b"<svg")):
+        return "quarantined"
+    return "clean"
+
+
 def validate_upload_header(filename: str, mime_type: str, head_bytes: bytes) -> None:
     if not head_bytes:
         raise ValueError("Le fichier est vide.")
@@ -93,9 +108,8 @@ def validate_upload_header(filename: str, mime_type: str, head_bytes: bytes) -> 
         raise ValueError(f"Type MIME refusé pour des raisons de sécurité ({mime_l}).")
     if mime_l and not any(mime_l.startswith(p) for p in ALLOWED_MIME_PREFIXES):
         raise ValueError(f"Type MIME non autorisé ({mime_l}).")
-    head = head_bytes[:64].lstrip().lower()
-    if head.startswith((b"mz", b"\x7felf", b"<!doctype html", b"<html", b"<script", b"<svg")):
-        raise ValueError("Contenu binaire ou script potentiellement dangereux détecté.")
+    if scan_upload_payload(head_bytes) == "quarantined":
+        raise ValueError("Contenu suspect ou signature antivirus détecté (mis en quarantaine).")
 
 
 def validate_upload_security(filename: str, mime_type: str, content: bytes) -> None:
@@ -950,6 +964,50 @@ class DocumentVaultService:
         if doc is None or (doc.metadata_json or {}).get("upload_status") != "pending":
             raise FileNotFoundError("Session de téléversement introuvable ou expirée.")
         return doc
+
+    def list_multipart_parts(
+        self,
+        *,
+        company_id: UUID,
+        session_id: UUID,
+    ) -> dict[str, Any]:
+        """List already-uploaded parts for resumable multipart uploads after interruption."""
+        doc = self._get_pending_multipart(company_id, session_id)
+        meta = dict(doc.metadata_json or {})
+        upload_id = str(meta["s3_upload_id"])
+        uploaded_parts: list[dict[str, Any]] = []
+        s3_cfg = self._s3_config()
+        if doc.storage_backend == "s3" and s3_cfg:
+            client = self._s3_client(s3_cfg)
+            marker = 0
+            while True:
+                resp = client.list_parts(
+                    Bucket=s3_cfg["bucket"],
+                    Key=doc.storage_key,
+                    UploadId=upload_id,
+                    PartNumberMarker=marker,
+                )
+                for p in resp.get("Parts") or []:
+                    uploaded_parts.append({
+                        "part_number": int(p["PartNumber"]),
+                        "etag": str(p["ETag"]).strip('"'),
+                        "size": int(p.get("Size") or 0),
+                    })
+                if not resp.get("IsTruncated"):
+                    break
+                marker = int(resp.get("NextPartNumberMarker") or 0)
+        return {
+            "session_id": str(doc.id),
+            "upload_id": upload_id,
+            "filename": doc.filename,
+            "expected_bytes": int(meta.get("expected_bytes") or 0),
+            "part_size_bytes": MULTIPART_CHUNK_BYTES,
+            "storage_backend": doc.storage_backend,
+            "uploaded_parts": uploaded_parts,
+            "uploaded_bytes": sum(int(p["size"]) for p in uploaded_parts),
+            "resumable": True,
+            "ai_credits_consumed": 0,
+        }
 
     def presign_multipart_part(
         self,

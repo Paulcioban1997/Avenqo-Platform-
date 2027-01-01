@@ -15,7 +15,11 @@ from sqlalchemy.orm import Session
 from backend.app.config.settings import get_settings
 from backend.app.services.platform_overview_stats import build_platform_overview
 from payments.candidate_commercial_policy import candidate_policy_view
-from payments.commercial_margin import simulate_2027_offer_matrix
+from payments.commercial_margin import (
+    FX_USD_CAD,
+    simulate_2027_offer_matrix,
+    simulate_2027_scale_matrix,
+)
 from payments.master_catalog import CATALOG_VERSION
 from payments.plans import get_plan, plan_for_account
 
@@ -165,6 +169,61 @@ def build_platform_profitability(db: Session) -> dict[str, Any]:
             "source": "master_2027_01",
         })
 
+    # Measured 30d AI breakdown (metadata only — zero prompts/content) via PostgreSQL SECURITY DEFINER RPC.
+    ai_measured_by_provider: list[dict[str, Any]] = []
+    ai_measured_by_model: list[dict[str, Any]] = []
+    ai_measured_by_module: list[dict[str, Any]] = []
+    ai_measured_by_company: dict[str, dict[str, Any]] = {}
+    trial_ai_cost_usd_30d: float | None = None
+    active_users_by_company: dict[str, int] = {}
+    try:
+        from sqlalchemy import func as sa_func, text as sa_text
+        from backend.app.models.user import User
+
+        user_rows = db.execute(
+            sa_text("SELECT company_id, COUNT(*)::int FROM users WHERE is_active = true GROUP BY company_id")
+            if getattr(getattr(db.get_bind(), "dialect", None), "name", "") == "postgresql"
+            else sa_text("SELECT company_id, COUNT(*) FROM users WHERE is_active = 1 GROUP BY company_id")
+        ).all()
+        for cid, cnt in user_rows:
+            active_users_by_company[str(cid)] = int(cnt or 0)
+        if getattr(getattr(db.get_bind(), "dialect", None), "name", "") == "postgresql":
+            raw = db.execute(
+                sa_text("SELECT public.avenqo_platform_ai_financial_summary(30)")
+            ).scalar()
+            if isinstance(raw, dict):
+                ai_measured_by_provider = list(raw.get("by_provider") or [])
+                ai_measured_by_model = list(raw.get("by_model") or [])
+                ai_measured_by_module = list(raw.get("by_module") or [])
+                for item in (raw.get("by_company") or []):
+                    if isinstance(item, dict) and item.get("company_id"):
+                        ai_measured_by_company[str(item["company_id"])] = item
+                trial_sum = 0.0
+                for c in companies:
+                    if str(c.get("billing_status") or "").lower() == "trialing":
+                        m = ai_measured_by_company.get(str(c["company_id"]))
+                        if m:
+                            trial_sum += float(m.get("provider_cost_usd") or 0.0)
+                trial_ai_cost_usd_30d = round(trial_sum, 6)
+    except Exception:
+        pass
+
+    for comp in companies:
+        cid = str(comp["company_id"])
+        active_u = active_users_by_company.get(cid)
+        comp["active_users"] = active_u
+        measured_ai = ai_measured_by_company.get(cid)
+        if measured_ai is not None:
+            usd_30d = float(measured_ai.get("provider_cost_usd") or 0.0)
+            comp["measured_ai_cost_usd_30d"] = round(usd_30d, 6)
+            comp["measured_ai_cost_cad_est_30d"] = round(usd_30d * float(FX_USD_CAD), 6)
+            comp["ai_cost_per_active_user_usd_30d"] = round(usd_30d / active_u, 6) if active_u else None
+            comp["cost_basis"] = "measured_ai_only_other_invoices_unavailable"
+        else:
+            comp["measured_ai_cost_usd_30d"] = None
+            comp["measured_ai_cost_cad_est_30d"] = None
+            comp["ai_cost_per_active_user_usd_30d"] = None
+
     return {
         "scope": "platform_metadata_only",
         "business_access": False,
@@ -232,6 +291,18 @@ def build_platform_profitability(db: Session) -> dict[str, Any]:
                 if (overview.get("metric_availability") or {}).get("ai_model_costs") in ("stored", "zero")
                 else "unavailable"
             ),
+            "by_provider_30d": ai_measured_by_provider,
+            "by_model_30d": ai_measured_by_model,
+            "by_module_30d": ai_measured_by_module,
+            "trial_ai_cost_usd_30d": trial_ai_cost_usd_30d,
+        },
+        "fx": {
+            "usd_to_cad": str(FX_USD_CAD),
+            "source": "canonical_payments_commercial_margin",
+        },
+        "evidence_separation": {
+            "measured_real": ["ai_provider_attempts_30d", "storage_bytes_metadata", "stored_infrastructure_invoices", "live_stripe_collections"],
+            "estimated_simulation": ["configured_credit_conversion", "simulate_2027_offer_matrix", "simulate_2027_scale_matrix", "default_other_direct_cad_5_15_30"],
         },
         "storage": {
             "status": "metadata_observed" if total_storage_bytes > 0 else "unavailable",
@@ -264,5 +335,6 @@ def build_platform_profitability(db: Session) -> dict[str, Any]:
             "status": "simulation_only",
             "note": "Projections are mathematical scenarios (not verified vendor invoices).",
             "scenarios_2027_count": len(simulate_2027_offer_matrix()),
+            "scale_matrix_count": len(simulate_2027_scale_matrix()),
         },
     }

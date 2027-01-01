@@ -38,11 +38,20 @@ export default function OnboardingCheckoutPage() {
   const [state, setState] = useState<any>(null);
   const [isSubscriptionVerified, setIsSubscriptionVerified] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [eligibleMethods, setEligibleMethods] = useState<Array<{ code: string; label: string; device_note?: string }>>([]);
+  const [isSkippingCard, setIsSkippingCard] = useState(false);
 
   const checkState = async () => {
     try {
       const headers = getAuthHeaders();
-      const res = await apiFetch("/api/v1/onboarding/state", { headers });
+      const [res, pmRes] = await Promise.all([
+        apiFetch("/api/v1/onboarding/state", { headers }),
+        apiFetch("/api/v1/billing/payment-methods/eligibility", { headers }).catch(() => null),
+      ]);
+      if (pmRes && pmRes.ok) {
+        const pmData = await pmRes.json();
+        setEligibleMethods(Array.isArray(pmData.eligible_methods) ? pmData.eligible_methods : []);
+      }
       if (res.ok) {
         const data = await res.json();
         setState(data);
@@ -56,6 +65,30 @@ export default function OnboardingCheckoutPage() {
       console.error("Erreur de vérification statut:", err);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleStartWithoutCard = async () => {
+    if (state?.subscription?.status === "pending_card" && !allConsentsAccepted) return;
+    setIsSkippingCard(true);
+    setErrorMessage(null);
+    try {
+      const res = await apiFetch("/api/v1/billing/trial/start-without-card", {
+        method: "POST",
+        headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({
+          interval: state?.subscription?.billing_cycle === "annual" ? "year" : "month",
+          consents: { revision: CHECKOUT_CONSENT_REVISION, ...consents },
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || t("Impossible de démarrer l'essai sans carte.", "Unable to start the trial without a card."));
+      }
+      router.push("/onboarding/complete");
+    } catch (err: any) {
+      setErrorMessage(err.message || t("Erreur lors du démarrage de l'essai.", "Error starting trial."));
+      setIsSkippingCard(false);
     }
   };
 
@@ -165,7 +198,7 @@ export default function OnboardingCheckoutPage() {
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>{t("Montant dû aujourd’hui", "Amount due today")}</span>
-              <span>{cardFirstPending ? t("0,00 $ — Stripe Test", "0.00 — Stripe Test") : t("Confirmé dans Stripe", "Confirmed in Stripe")}</span>
+              <span className="font-semibold text-emerald-300">{t("0,00 $ CAD — aucun prélèvement", "0.00 CAD — zero charge today")}</span>
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>{t("Premier prélèvement", "First charge")}</span>
@@ -179,6 +212,26 @@ export default function OnboardingCheckoutPage() {
             </div>
           </div>
 
+          {eligibleMethods.length > 0 && (
+            <div className="pt-3 border-t border-white/[0.08]" data-testid="eligible-payment-methods">
+              <p className="text-[11px] font-semibold text-slate-300 mb-2">
+                {t("Moyens de paiement vérifiés compatibles SetupIntent et facturation récurrente :", "Verified payment methods compatible with SetupIntent and recurring billing:")}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {eligibleMethods.map((m) => (
+                  <span
+                    key={m.code}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-200"
+                    title={m.device_note || undefined}
+                  >
+                    <CreditCard className="w-3 h-3" />
+                    {m.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Status Badge */}
           <div className="pt-4 border-t border-white/[0.08] flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-300">{t("Statut de l'abonnement :", "Subscription status:")}</span>
@@ -189,7 +242,7 @@ export default function OnboardingCheckoutPage() {
               </span>
             ) : (
               <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold">
-                {cardFirstPending ? t("Carte requise — essai non commencé", "Card required — trial not started") : t("En attente de confirmation Stripe", "Awaiting Stripe confirmation")}
+                {cardFirstPending ? t("Configuration facultative — 0,00 $ aujourd'hui", "Optional setup — $0.00 today") : t("En attente de confirmation Stripe", "Awaiting Stripe confirmation")}
               </span>
             )}
           </div>
@@ -253,17 +306,31 @@ export default function OnboardingCheckoutPage() {
         )}
 
         {!enterpriseContract && !isSubscriptionVerified && (
-          <div className="text-center pt-2">
+          <div className="text-center pt-2 space-y-3">
             <button
               type="button"
+              data-testid="card-first-checkout-btn"
               onClick={() => void handleCreateStripeCheckout()}
-              disabled={isRedirecting || (cardFirstPending && !allConsentsAccepted)}
+              disabled={isRedirecting || isSkippingCard || (cardFirstPending && !allConsentsAccepted)}
               className="w-full py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-[#0076FF] hover:opacity-95 text-sm font-bold text-white shadow-lg shadow-blue-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <CreditCard className="w-4 h-4" />
-              <span>{isRedirecting ? t("Redirection vers Stripe Checkout…", "Redirecting to Stripe Checkout…") : checkoutAction}</span>
+              <span>{isRedirecting ? t("Redirection vers Stripe Checkout…", "Redirecting to Stripe Checkout…") : cardFirstPending ? t("Configurer un moyen de paiement sécurisé (0,00 $)", "Set up a secure payment method ($0.00)") : checkoutAction}</span>
               <ExternalLink className="w-4 h-4" />
             </button>
+            {cardFirstPending && (
+              <button
+                type="button"
+                onClick={() => void handleStartWithoutCard()}
+                disabled={isRedirecting || isSkippingCard || !allConsentsAccepted}
+                data-testid="skip-card-start-trial-btn"
+                className="w-full py-3 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-xs font-semibold text-slate-200 transition-all cursor-pointer disabled:opacity-50"
+              >
+                {isSkippingCard
+                  ? t("Activation de l'essai…", "Starting trial…")
+                  : t("Commencer mes 7 jours gratuits sans enregistrer de carte maintenant", "Start my 7 free days without saving a card now")}
+              </button>
+            )}
             <p className="text-[11px] text-slate-500 mt-2">
               {cardFirstPending ? trialConsent.notice : copy.checkout.simulatedSuccessNotice}
             </p>

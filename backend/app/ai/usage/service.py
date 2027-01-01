@@ -604,6 +604,12 @@ class AIUsageService:
             reserved_purchased=purchased_reservation,
             purchase_allocations=allocations,
         )
+        is_included = central_is_included(company_id)
+        billing_classification = (
+            "included_central"
+            if is_included
+            else ("unlimited_override" if limit is None else "commercial")
+        )
         self._db.add(reservation)
         self._record_credit_transaction(
             company_id,
@@ -613,7 +619,11 @@ class AIUsageService:
             included_reserved_delta=included_reservation,
             purchased_reserved_delta=purchased_reservation,
             reference_id=avenqo_request_id,
-            details={"estimated_credits": estimated_credits, "included_central": central_is_included(company_id)},
+            details={
+                "estimated_credits": estimated_credits,
+                "included_central": is_included,
+                "billing_classification": billing_classification,
+            },
         )
         self._db.commit()
         self._db.refresh(reservation)
@@ -757,12 +767,13 @@ class AIUsageService:
             (attempt.provider_cost_usd for attempt in attempts),
             start=Decimal("0"),
         )
+        is_included = central_is_included(company_id)
         actual_credits = (
             self._credit_policy.provider_cost_to_credits(provider_cost)
             if attempts
             else (1 if count_request else 0)
         )
-        if central_is_included(company_id):
+        if is_included:
             actual_credits = 0
         balance = self._get_or_create_credits(company_id)
         self._release_stale_reservations_locked(
@@ -771,6 +782,17 @@ class AIUsageService:
             exclude_request_id=avenqo_request_id,
         )
         limit = self.limit_for(company_id, plan_code, MONTHLY_AI_REQUESTS)
+        # Invariant: a commercial call with real provider cost > 0 must never settle silently at 0 credits.
+        if not is_included and limit is not None and provider_cost > 0 and actual_credits <= 0:
+            actual_credits = max(1, self._credit_policy.minimum_charge_credits)
+        if is_included:
+            billing_classification = "included_central"
+        elif provider_cost <= 0 and attempts and all(not a.success for a in attempts):
+            billing_classification = "failed"
+        elif limit is None:
+            billing_classification = "unlimited_override"
+        else:
+            billing_classification = "commercial"
 
         balance.included_reserved -= reservation.reserved_included
         balance.purchased_reserved -= reservation.reserved_purchased
@@ -834,7 +856,9 @@ class AIUsageService:
                 "estimated_credits": reservation.estimated_credits,
                 "actual_credits": actual_credits,
                 "unfunded_credits": unfunded,
-                "included_central": central_is_included(company_id),
+                "included_central": is_included,
+                "billing_classification": billing_classification,
+                "provider_cost_usd": str(provider_cost),
             },
         )
         if attempts:

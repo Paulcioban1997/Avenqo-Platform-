@@ -462,6 +462,54 @@ class TrialLifecycleService:
 
         # Record expiration even when the first reconciliation occurs after grace.
         if state in {TRIAL_GRACE_PERIOD, ACCESS_EXPIRED} and trial_start and trial_cutoff:
+            # Safely detach trial-only PaymentMethod if customer never confirmed continuation.
+            trial_pm_id = str(notifs.get("trial_setup_payment_method_id") or "")
+            if (
+                trial_pm_id
+                and not notifs.get("customer_confirmed_continuation_at")
+                and not notifs.get("trial_pm_detached_at")
+                and account.stripe_customer_id
+            ):
+                try:
+                    from backend.app.config.settings import get_settings
+                    from backend.app.dependencies.auth import get_account_notifier
+                    from backend.app.services.admin_notification_service import dispatch_admin_commercial_notification
+                    from backend.app.services.stripe_gateway import StripeGateway
+
+                    _st = get_settings()
+                    if _st.stripe_secret_key:
+                        gw = StripeGateway(_st.stripe_secret_key, automatic_tax_enabled=False)
+                        detach_res = gw.detach_trial_payment_method_safely(
+                            account.stripe_customer_id,
+                            trial_pm_id,
+                            exclude_subscription_id=account.stripe_subscription_id,
+                        )
+                        if detach_res.get("detached"):
+                            notifs["trial_pm_detached_at"] = now.isoformat()
+                            notifs["trial_pm_detach_reason"] = "unconfirmed_trial_expiry"
+                            changed = True
+                            dispatch_admin_commercial_notification(
+                                self._db,
+                                _st,
+                                get_account_notifier(),
+                                event_type="payment_method_detached",
+                                event_key=f"pm_detached_expiry:{account.id}:{trial_pm_id}",
+                                category="payment",
+                                priority="commercial",
+                                title=f"Moyen de paiement retiré — {company.name if company else ''}",
+                                summary="Le moyen de paiement d'essai a été retiré automatiquement après expiration sans confirmation.",
+                                company_id=company_id,
+                                company_name=company.name if company else None,
+                                details=(
+                                    ("Motif", "Essai expiré sans confirmation explicite"),
+                                    ("Montant prélevé", "0,00 $"),
+                                    ("Autres abonnements", "Préservés intact"),
+                                ),
+                                safe_metadata={"plan": str(account.plan_code), "status": state, "detached": True},
+                                commit=False,
+                            )
+                except Exception:
+                    pass
             if not notifs.get("commercial_trial_expired_recorded"):
                 record_commercial_event(
                     self._db, company_id=company_id, event_type="trial_expired",
@@ -486,7 +534,7 @@ class TrialLifecycleService:
                         event_key=commercial_event_key("trial_expired", company_id, str(account.id)),
                         category="trial",
                         priority="followup",
-                        title=f"Essai terminé sans décision — {company.name if company else ''}",
+                        title=f"Essai terminé — Décision attendue ({company.name if company else ''})",
                         summary="La période d'essai de 7 jours est expirée sans confirmation explicite ni paiement.",
                         company_id=company_id,
                         company_name=company.name if company else None,
@@ -563,6 +611,9 @@ class TrialLifecycleService:
             "ai_allowed": state in {TRIAL_ACTIVE, SUBSCRIPTION_ACTIVE},
             "connectors_allowed": state in {TRIAL_ACTIVE, SUBSCRIPTION_ACTIVE},
             "has_stripe_subscription": bool(account.stripe_subscription_id),
+            "trial_pm_brand": notifs.get("trial_pm_brand"),
+            "trial_pm_last4": notifs.get("trial_pm_last4"),
+            "trial_pm_detached_at": notifs.get("trial_pm_detached_at"),
             "counted_in_mrr": is_counted_in_paid_mrr(account),
             "data_deleted_on_expiration": False,
         }

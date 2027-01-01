@@ -91,6 +91,25 @@ def init_multipart_upload(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
+@router.get("/multipart/{session_id}")
+def get_multipart_session_status(
+    session_id: UUID,
+    response: Response,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Return uploaded parts so interrupted multipart transfers can resume safely."""
+    apply_tenant_rls(db, identity.user.company_id)
+    response.headers["X-AI-Credits-Consumed"] = "0"
+    try:
+        return DocumentVaultService(db).list_multipart_parts(
+            company_id=identity.user.company_id,
+            session_id=session_id,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
 @router.post("/multipart/part-url")
 def get_multipart_part_url(
     payload: MultipartPartUrlRequest,

@@ -400,7 +400,7 @@ export function CreditsPanel({ data, locale, t, catalog }: { data: Overview; loc
           <div>
             <h2 className="font-semibold">{t("Coût des modèles IA", "AI model cost")}</h2>
             <p className="mt-1 text-xs text-slate-500">
-              {t("Données mesurées depuis le registre agrégé SECURITY DEFINER (USD réels · CAD estimé FX 0,72). Aucun prompt client exposé.", "Measured from SECURITY DEFINER aggregate registry (real USD · estimated CAD FX 0.72). Zero customer prompts exposed.")}
+              {t("Données mesurées depuis le registre agrégé SECURITY DEFINER (USD réels · CAD estimé FX 1,4426). Aucun prompt client exposé.", "Measured from SECURITY DEFINER aggregate registry (real USD · estimated CAD FX 1.4426). Zero customer prompts exposed.")}
             </p>
           </div>
           <div className="flex items-center gap-1 rounded-xl border border-slate-200 p-1 text-xs dark:border-white/10">
@@ -708,7 +708,14 @@ type ProfitabilityPayload = {
   cost_centers?: Array<{ product: string; status: string; note: string }>;
   vendor_invoice_checklist?: Array<{ vendor: string; scope: string; status: string; label: string }>;
   infrastructure_costs?: { status?: string };
-  ai?: { credits_used?: number | null; estimated_provider_cost_usd?: string; invoice_status?: string };
+  ai?: {
+    credits_used?: number | null;
+    estimated_provider_cost_usd?: string;
+    invoice_status?: string;
+    trial_ai_cost_usd_30d?: number | null;
+    by_provider_30d?: Array<{ provider: string; provider_cost_usd?: number }>;
+  };
+  fx?: { usd_to_cad?: string };
   gross_margin?: { status?: string };
   break_even?: { status?: string };
   usage_alerts?: unknown[];
@@ -720,9 +727,13 @@ type ProfitabilityPayload = {
     company_id: string;
     company_name: string;
     plan: string;
+    billing_status?: string;
+    active_users?: number | null;
     ai_credits_used: number | null;
     included_monthly_credits: number | null;
     estimated_ai_provider_cost_usd: string | null;
+    measured_ai_cost_usd_30d?: number | null;
+    ai_cost_per_active_user_usd_30d?: number | null;
     storage_bytes: number | null;
   }>;
 };
@@ -886,9 +897,99 @@ function EconomicSimulator2027({ locale, t }: { locale: string; t: Translate }) 
   );
 }
 
+function InvoiceImportPanel({ t, onImported }: { t: Translate; onImported: () => void }) {
+  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7));
+  const [provider, setProvider] = useState("OpenAI");
+  const [productCenter, setProductCenter] = useState("AVENQO");
+  const [currency, setCurrency] = useState("USD");
+  const [amountMajor, setAmountMajor] = useState("");
+  const [invoiceRef, setInvoiceRef] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  const vendors = [
+    "OpenAI", "Anthropic", "Google Gemini", "xAI", "Railway", "Render",
+    "Vercel", "Stripe", "Resend", "Telnyx", "Retell AI", "GitHub", "Backblaze B2 / Tigris",
+  ];
+  const centers = ["AVENQO", "FISQORA", "JAVENO", "PMC AI ENGINEERING"];
+
+  const submitSingle = async () => {
+    const parsed = Number(amountMajor.replace(",", "."));
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setErr(t("Montant invalide.", "Invalid amount."));
+      return;
+    }
+    setBusy(true);
+    setMsg(null);
+    setErr(null);
+    try {
+      const res = await apiFetch("/api/v1/platform/infrastructure-costs/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entries: [{
+            period,
+            provider,
+            category: "vendor_invoice",
+            currency,
+            amount_minor: Math.round(parsed * 100),
+            product_center: productCenter,
+            invoice_reference: invoiceRef || null,
+            note: null,
+          }],
+        }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(typeof d.detail === "string" ? d.detail : t("Import refusé (rôle FINANCE requis).", "Import refused (FINANCE role required)."));
+      }
+      setMsg(t("Facture enregistrée avec traçabilité.", "Invoice recorded with audit trail."));
+      setAmountMajor("");
+      setInvoiceRef("");
+      onImported();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : t("Erreur d'import.", "Import error."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-white/10 dark:bg-white/[0.02]" data-testid="vendor-invoice-import-panel">
+      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+        {t("Importer une facture fournisseur réelle (13 fournisseurs)", "Import verified vendor invoice (13 vendors)")}
+      </h3>
+      <div className="mt-3 grid gap-2 sm:grid-cols-6 text-xs">
+        <input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} className="rounded-lg border border-slate-200 bg-transparent px-2 py-1.5 dark:border-white/15" />
+        <select value={provider} onChange={(e) => setProvider(e.target.value)} className="rounded-lg border border-slate-200 bg-slate-900/0 px-2 py-1.5 dark:border-white/15 dark:bg-slate-900">
+          {vendors.map((v) => <option key={v} value={v}>{v}</option>)}
+        </select>
+        <select value={productCenter} onChange={(e) => setProductCenter(e.target.value)} className="rounded-lg border border-slate-200 bg-slate-900/0 px-2 py-1.5 dark:border-white/15 dark:bg-slate-900">
+          {centers.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <select value={currency} onChange={(e) => setCurrency(e.target.value)} className="rounded-lg border border-slate-200 bg-slate-900/0 px-2 py-1.5 dark:border-white/15 dark:bg-slate-900">
+          <option value="USD">USD</option>
+          <option value="CAD">CAD</option>
+        </select>
+        <input type="text" placeholder={t("Montant (ex. 42.50)", "Amount (e.g. 42.50)")} value={amountMajor} onChange={(e) => setAmountMajor(e.target.value)} className="rounded-lg border border-slate-200 bg-transparent px-2 py-1.5 dark:border-white/15" />
+        <input type="text" placeholder={t("Réf. facture", "Invoice ref.")} value={invoiceRef} onChange={(e) => setInvoiceRef(e.target.value)} className="rounded-lg border border-slate-200 bg-transparent px-2 py-1.5 dark:border-white/15" />
+      </div>
+      <div className="mt-2 flex items-center gap-3">
+        <button type="button" disabled={busy} onClick={() => void submitSingle()} className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+          {busy ? "…" : t("Enregistrer la facture", "Record invoice")}
+        </button>
+        {msg && <span className="text-xs text-emerald-600 dark:text-emerald-400">{msg}</span>}
+        {err && <span className="text-xs text-rose-600 dark:text-rose-400">{err}</span>}
+      </div>
+    </div>
+  );
+}
+
 function ProfitabilitySection({ locale, t }: { locale: string; t: Translate }) {
   const [payload, setPayload] = useState<ProfitabilityPayload | null>(null);
   const [error, setError] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -902,7 +1003,7 @@ function ProfitabilitySection({ locale, t }: { locale: string; t: Translate }) {
       }
     })();
     return () => { cancelled = true; };
-  }, [locale, t]);
+  }, [locale, t, reloadTick]);
 
   return (
     <section className={surface} aria-label={t("Rentabilité SaaS", "SaaS profitability")}>
@@ -942,6 +1043,7 @@ function ProfitabilitySection({ locale, t }: { locale: string; t: Translate }) {
               </div>
             </div>
           )}
+          <InvoiceImportPanel t={t} onImported={() => setReloadTick((n) => n + 1)} />
         </>
       )}
       <EconomicSimulator2027 locale={locale} t={t} />

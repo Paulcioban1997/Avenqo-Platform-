@@ -512,6 +512,145 @@ class StripeGateway:
             "exp_year": card.get("exp_year"),
         }
 
+    def get_setup_intent_payment_method(self, setup_intent_id: str) -> dict[str, Any] | None:
+        """Return safe masked payment method summary from a completed SetupIntent (never PAN/CVC)."""
+        try:
+            client = stripe.StripeClient(self._api_key)
+            si = _stripe_obj_to_dict(client.v1.setup_intents.retrieve(setup_intent_id), recursive=True)
+            pm_id = si.get("payment_method")
+            if not pm_id or not isinstance(pm_id, str):
+                return None
+            pm = _stripe_obj_to_dict(client.v1.payment_methods.retrieve(pm_id), recursive=True)
+            pm_type = str(pm.get("type") or "card")
+            card = pm.get("card") or {}
+            wallet = (card.get("wallet") or {}).get("type") if isinstance(card, dict) else None
+            return {
+                "payment_method_id": pm_id,
+                "type": pm_type,
+                "brand": card.get("brand") or wallet or pm_type,
+                "last4": card.get("last4"),
+                "exp_month": card.get("exp_month"),
+                "exp_year": card.get("exp_year"),
+            }
+        except stripe.StripeError:
+            return None
+
+    def detach_trial_payment_method_safely(
+        self,
+        customer_id: str,
+        payment_method_id: str,
+        *,
+        exclude_subscription_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Detach a trial-specific PaymentMethod ONLY if no other active subscription uses it."""
+        if not customer_id or not payment_method_id:
+            return {"detached": False, "reason": "missing_ids"}
+        client = stripe.StripeClient(self._api_key)
+        try:
+            subs = client.v1.subscriptions.list(params={"customer": customer_id, "status": "all", "limit": 20})
+            for sub in getattr(subs, "data", []) or []:
+                sub_d = _stripe_obj_to_dict(sub, recursive=True)
+                sub_id = str(sub_d.get("id") or "")
+                sub_status = str(sub_d.get("status") or "").lower()
+                if exclude_subscription_id and sub_id == exclude_subscription_id:
+                    continue
+                if sub_status in {"active", "trialing", "past_due", "unpaid"}:
+                    default_pm = sub_d.get("default_payment_method")
+                    default_pm_id = default_pm.get("id") if isinstance(default_pm, dict) else default_pm
+                    if str(default_pm_id or "") == payment_method_id:
+                        return {"detached": False, "reason": "used_by_active_subscription", "subscription_id": sub_id}
+            client.v1.payment_methods.detach(payment_method_id)
+            return {"detached": True, "payment_method_id": payment_method_id}
+        except stripe.InvalidRequestError as exc:
+            msg = str(exc).lower()
+            if "not attached" in msg or "no such paymentmethod" in msg:
+                return {"detached": True, "already_detached": True, "payment_method_id": payment_method_id}
+            return {"detached": False, "reason": f"stripe_error:{exc.code or 'invalid_request'}"}
+        except stripe.StripeError as exc:
+            return {"detached": False, "reason": f"stripe_error:{getattr(exc, 'code', 'error')}"}
+
+    def list_setup_eligible_payment_methods(self) -> dict[str, Any]:
+        """Inspect active Stripe PaymentMethodConfiguration for SetupIntent + recurring compatibility."""
+        pmc_id: str | None = None
+        pmc_flags: dict[str, bool] = {}
+        try:
+            client = stripe.StripeClient(self._api_key)
+            pmcs = client.v1.payment_method_configurations.list(params={"limit": 5})
+            active = next((p for p in (getattr(pmcs, "data", []) or []) if getattr(p, "active", False)), None)
+            if active is not None:
+                pmc_id = str(getattr(active, "id", "") or "") or None
+                d = _stripe_obj_to_dict(active, recursive=True)
+                for key in ("card", "apple_pay", "google_pay", "link", "affirm", "klarna"):
+                    val = d.get(key)
+                    if isinstance(val, dict):
+                        pmc_flags[key] = bool(val.get("available"))
+        except stripe.StripeError:
+            pmc_flags = {}
+
+        eligible: list[dict[str, Any]] = []
+        excluded: list[dict[str, Any]] = []
+
+        if pmc_flags.get("card", True):
+            eligible.append({
+                "code": "card",
+                "label": "Visa / Mastercard",
+                "setup_intent_compatible": True,
+                "recurring_compatible": True,
+                "stripe_pmc_available": pmc_flags.get("card", True),
+            })
+        if pmc_flags.get("apple_pay", False):
+            eligible.append({
+                "code": "apple_pay",
+                "label": "Apple Pay",
+                "setup_intent_compatible": True,
+                "recurring_compatible": True,
+                "stripe_pmc_available": True,
+                "device_note": "Safari / appareil Apple uniquement",
+            })
+        if pmc_flags.get("link", False):
+            eligible.append({
+                "code": "link",
+                "label": "Link",
+                "setup_intent_compatible": True,
+                "recurring_compatible": True,
+                "stripe_pmc_available": True,
+            })
+
+        # Explicitly disclose excluded methods so UI never advertises unsupported options.
+        if not pmc_flags.get("google_pay", False):
+            excluded.append({
+                "code": "google_pay",
+                "label": "Google Pay",
+                "reason": "disabled_in_stripe_pmc",
+                "label_fr": "Désactivé dans la configuration Stripe actuelle.",
+            })
+        excluded.append({
+            "code": "samsung_pay",
+            "label": "Samsung Pay",
+            "reason": "unsupported_by_stripe_checkout_setup",
+            "label_fr": "Non proposé comme méthode autonome dans Stripe Checkout SetupIntent.",
+        })
+        excluded.append({
+            "code": "affirm",
+            "label": "Affirm",
+            "reason": "incompatible_with_setup_intent_recurring",
+            "label_fr": "Paiement fractionné incompatible avec SetupIntent et la facturation récurrente.",
+        })
+        excluded.append({
+            "code": "klarna",
+            "label": "Klarna",
+            "reason": "incompatible_with_setup_intent_recurring",
+            "label_fr": "Paiement fractionné incompatible avec SetupIntent et la facturation récurrente.",
+        })
+
+        return {
+            "pmc_id": pmc_id,
+            "mode": "test" if self._api_key.startswith(("sk_test_", "rk_test_")) else "live",
+            "eligible_methods": eligible,
+            "excluded_methods": excluded,
+            "source": "stripe_live_pmc" if pmc_id else "safe_default_card_only",
+        }
+
     def create_portal(self, customer_id: str, return_url: str) -> str:
         try:
             portal = stripe.billing_portal.Session.create(

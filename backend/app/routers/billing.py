@@ -1109,6 +1109,150 @@ def upsert_credit_alert_settings(
     return {"thresholds": thresholds}
 
 
+class AICreditEstimateRequest(BaseModel):
+    estimated_input_tokens: int = Field(default=1000, ge=0, le=2_000_000)
+    estimated_output_tokens: int = Field(default=500, ge=0, le=200_000)
+    provider: str = Field(default="openai", max_length=40)
+    model: str = Field(default="gpt-5.4-mini", max_length=120)
+    confirmation_threshold_credits: int = Field(default=100, ge=1, le=100_000)
+
+
+@router.post("/ai-credits/estimate")
+def estimate_ai_credits(
+    payload: AICreditEstimateRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    settings: Settings = Depends(get_settings),
+    service: BillingService = Depends(get_credit_balance_service),
+) -> dict[str, Any]:
+    """Estimate credit cost before executing an expensive AI request."""
+    from decimal import Decimal
+    from backend.app.ai.llm.model_registry import model_spec
+    from backend.app.ai.llm.schemas import LLMUsage
+    from backend.app.ai.usage.service import credits_from_provider_cost
+
+    balance = service.get_credit_balance(
+        identity.user.company_id,
+        identity.user.company.subscription_plan,
+    )
+    cost_usd: Decimal | None = None
+    try:
+        spec = model_spec(payload.provider, payload.model)
+        est_usage = LLMUsage(
+            provider=spec.provider,
+            model=spec.model_id,
+            input_tokens=payload.estimated_input_tokens,
+            output_tokens=payload.estimated_output_tokens,
+        )
+        cost_usd = spec.cost_for(est_usage)
+    except Exception:
+        cost_usd = None
+    if cost_usd is None or cost_usd <= 0:
+        cost_usd = Decimal("0.00030") * Decimal(
+            max(1, (payload.estimated_input_tokens + payload.estimated_output_tokens * 4 + 999) // 1000)
+        )
+    cost_per_credit = Decimal(str(settings.avenqo_provider_cost_per_credit_usd or "0.00030"))
+    est_credits = max(1, credits_from_provider_cost(cost_usd, cost_per_credit))
+    available = balance.get("available_credits")
+    allowed = available is None or int(available) >= est_credits
+    return {
+        "provider": payload.provider,
+        "model": payload.model,
+        "estimated_input_tokens": payload.estimated_input_tokens,
+        "estimated_output_tokens": payload.estimated_output_tokens,
+        "estimated_provider_cost_usd": f"{cost_usd:.6f}",
+        "estimated_credits": est_credits,
+        "available_credits": available,
+        "allowed": allowed,
+        "threshold_credits": payload.confirmation_threshold_credits,
+        "requires_confirmation": est_credits >= payload.confirmation_threshold_credits,
+    }
+
+
+@router.get("/payment-methods/eligibility")
+def payment_method_eligibility(
+    identity: CurrentIdentity = Depends(get_current_identity),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Return ONLY payment methods verified eligible for SetupIntent + recurring billing."""
+    from backend.app.services.stripe_gateway import StripeGateway
+
+    if not settings.stripe_secret_key:
+        return {
+            "pmc_id": None,
+            "mode": "unconfigured",
+            "eligible_methods": [],
+            "excluded_methods": [],
+            "source": "stripe_not_configured",
+        }
+    gw = StripeGateway(settings.stripe_secret_key, automatic_tax_enabled=False)
+    return gw.list_setup_eligible_payment_methods()
+
+
+class StartTrialWithoutCardPayload(BaseModel):
+    consents: dict[str, Any] = Field(default_factory=dict)
+    interval: str = Field(default="month", pattern="^(month|year)$")
+
+
+@router.post("/trial/start-without-card")
+def start_trial_without_card(
+    payload: StartTrialWithoutCardPayload,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Allow Step 10 optional skip: start the 7-day trial with $0 charge and no card saved."""
+    from backend.app.models.billing import BillingAccount
+    from backend.app.models.company import Company
+
+    role_val = str(getattr(identity.user.role, "value", identity.user.role) or "").lower()
+    if role_val not in {"owner", "admin"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Seul le propriétaire ou administrateur peut démarrer l'essai.",
+        )
+    required = ("terms", "privacy", "trial_terms", "data_processing")
+    missing = [k for k in required if not bool(payload.consents.get(k))]
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Tous les consentements obligatoires doivent être acceptés.",
+        )
+    company = db.get(Company, identity.user.company_id)
+    if company is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Entreprise introuvable.")
+    account = db.scalar(select(BillingAccount).where(BillingAccount.company_id == company.id))
+    if account is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Compte de facturation introuvable.")
+    if str(account.status or "").lower() not in {"pending_card", "inactive", "trialing"}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="L'essai ne peut pas être démarré dans l'état actuel du compte.",
+        )
+    notifs = dict(account.trial_notifications_json or {})
+    notifs["card_optional_skipped"] = True
+    notifs["card_first_interval"] = payload.interval
+    notifs["trial_consents"] = {k: True for k in required}
+    notifs["trial_consents_revision"] = str(payload.consents.get("revision") or "2027-01")
+    notifs["trial_consents_at"] = datetime.now(timezone.utc).isoformat()
+    account.trial_notifications_json = notifs
+    account.cancel_at_period_end = True
+    db.flush()
+    trial_account = TrialLifecycleService(db).activate_trial_idempotent(
+        company.id,
+        plan_code=account.plan_code,
+        tz_name=company.timezone or "UTC",
+    )
+    return {
+        "ok": True,
+        "status": trial_account.status,
+        "lifecycle_state": trial_account.lifecycle_state,
+        "card_saved": False,
+        "charged_amount": 0,
+        "cancel_at_period_end": True,
+        "trial_ends_at": trial_account.trial_ends_at.isoformat() if trial_account.trial_ends_at else None,
+    }
+
+
 @router.get("/credit-packs", response_model=list[CreditPackResponse], response_model_exclude_unset=True)
 def credit_packs(
     identity: CurrentIdentity = Depends(get_current_identity),
@@ -1338,6 +1482,33 @@ def confirm_trial_activation(
         return {"ok": True, "already_confirmed": True, "cancel_at_period_end": bool(account.cancel_at_period_end), "status": account.status}
 
     sub_id = account.stripe_subscription_id
+    if not sub_id:
+        # Never activate a paid subscription without a server-verified Stripe subscription / payment method.
+        try:
+            comp = db.get(Company, identity.user.company_id)
+            interval = str(notifs.get("card_first_interval") or "month")
+            checkout_url = service.create_checkout(
+                comp,
+                account.plan_code,
+                interval=interval,
+            ) if comp is not None else None
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail="Un moyen de paiement vérifié via Stripe est requis avant d'activer l'abonnement payant.",
+            ) from exc
+        if not checkout_url:
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail="Un moyen de paiement vérifié via Stripe est requis avant d'activer l'abonnement payant.",
+            )
+        return {
+            "ok": False,
+            "requires_checkout": True,
+            "checkout_url": checkout_url,
+            "status": account.status,
+            "cancel_at_period_end": bool(account.cancel_at_period_end),
+        }
     if sub_id and settings.stripe_secret_key:
         stripe.api_key = settings.stripe_secret_key
         stripe.Subscription.modify(sub_id, cancel_at_period_end=False)
@@ -1432,6 +1603,7 @@ def decline_trial_continuation(
     if account is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Compte de facturation introuvable.")
     sub_id = account.stripe_subscription_id
+    notifs = dict(account.trial_notifications_json or {})
     if sub_id and settings.stripe_secret_key and account.status in {"trialing", "active"}:
         if account.status == "trialing":
             stripe.api_key = settings.stripe_secret_key
@@ -1446,8 +1618,22 @@ def decline_trial_continuation(
         account.status = "canceled"
         account.lifecycle_state = "SUBSCRIPTION_CANCELLED"
         account.subscription_cancelled_at = datetime.now(timezone.utc)
+    # Safely detach trial-specific PaymentMethod on decline without touching other active subscriptions.
+    detached_info: dict[str, Any] = {"detached": False, "reason": "no_trial_pm"}
+    trial_pm_id = str(notifs.get("trial_setup_payment_method_id") or "")
+    if trial_pm_id and account.stripe_customer_id and settings.stripe_secret_key and not notifs.get("trial_pm_detached_at"):
+        from backend.app.services.stripe_gateway import StripeGateway
+
+        gw = StripeGateway(settings.stripe_secret_key, automatic_tax_enabled=False)
+        detached_info = gw.detach_trial_payment_method_safely(
+            account.stripe_customer_id,
+            trial_pm_id,
+            exclude_subscription_id=sub_id,
+        )
+        if detached_info.get("detached"):
+            notifs["trial_pm_detached_at"] = datetime.now(timezone.utc).isoformat()
+            notifs["trial_pm_detach_reason"] = "customer_declined"
     account.cancel_at_period_end = True
-    notifs = dict(account.trial_notifications_json or {})
     notifs["customer_declined_at"] = datetime.now(timezone.utc).isoformat()
     account.trial_notifications_json = notifs
     record_commercial_event(
@@ -1503,6 +1689,27 @@ def decline_trial_continuation(
             safe_metadata={"plan": str(account.plan_code), "status": str(account.status), "reference": str(sub_id or account.id)},
             commit=True,
         )
+        if detached_info.get("detached"):
+            dispatch_admin_commercial_notification(
+                db,
+                settings,
+                notifier,
+                event_type="payment_method_detached",
+                event_key=f"pm_detached_decline:{account.id}:{trial_pm_id}",
+                category="payment",
+                priority="commercial",
+                title=f"Moyen de paiement retiré — {comp.name if comp else ''}",
+                summary="Le moyen de paiement d'essai a été retiré automatiquement suite au refus du client.",
+                company_id=identity.user.company_id,
+                company_name=comp.name if comp else None,
+                details=(
+                    ("Motif", "Refus explicite en fin d'essai"),
+                    ("Montant prélevé", "0,00 $"),
+                    ("Autres abonnements", "Préservés intact"),
+                ),
+                safe_metadata={"plan": str(account.plan_code), "status": str(account.status), "detached": True},
+                commit=True,
+            )
     except Exception:
         logger.warning("trial_declined_email_skipped", exc_info=False)
     return {
@@ -1511,6 +1718,7 @@ def decline_trial_continuation(
         "cancel_at_period_end": True,
         "charged_amount": 0,
         "data_export_available": True,
+        "payment_method_detached": bool(detached_info.get("detached")),
     }
 
 
