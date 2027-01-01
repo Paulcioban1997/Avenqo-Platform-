@@ -919,7 +919,7 @@ def test_products_reconcile_with_sales_and_expose_supported_metrics(business_env
     sales, _customers, _ = _services(session, prepared)
 
     result = products.build(TenantContext(company.id), page_size=1)
-    sales_result = sales.build(TenantContext(company.id), period_key="year_to_date")
+    sales_result = sales.build(TenantContext(company.id), period_key="all")
 
     assert result["status"] == "ready"
     assert result["currency"] == "CAD"

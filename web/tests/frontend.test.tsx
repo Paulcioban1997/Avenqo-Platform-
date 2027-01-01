@@ -159,7 +159,7 @@ describe("public trust content", () => {
     });
   });
 
-  it("has complete qualified trust and privacy content in all 44 locales", () => {
+  it("has complete qualified trust and privacy content in all 44 locales with zero LawZero/Bengio references", () => {
     expect(Object.keys(TRUST_COPY).sort()).toEqual(LOCALES.map((locale) => locale.code).sort());
     for (const locale of LOCALES) {
       const content = getTranslations(locale.code).trust;
@@ -167,38 +167,44 @@ describe("public trust content", () => {
       expect(content.cards).toHaveLength(6);
       expect(content.principles).toHaveLength(4);
       expect(content.data).toHaveLength(7);
-      expect(content.research[2]).toContain("LawZero");
-      expect(content.research[2]).toContain("Yoshua Bengio");
       const strings = Object.values(content).flat(2);
       expect(strings.every((value) => typeof value === "string" && value.trim().length > 0)).toBe(true);
-      expect(strings.join(" ")).not.toMatch(/SOC\s*2|ISO\s*27001|HIPAA|GDPR|AES-256|TLS\s*1\.3|Scientist AI/i);
+      const joined = strings.join(" ");
+      expect(joined).not.toMatch(/LawZero|Yoshua\s+Bengio|Bengio/i);
+      expect(joined).not.toMatch(/SOC\s*2|ISO\s*27001|HIPAA|GDPR|AES-256|TLS\s*1\.3|Scientist AI/i);
       if (!["en", "en-GB"].includes(locale.code)) {
         expect(content.heading).not.toBe(TRUST_COPY.en.heading);
-        expect(content.research[2]).not.toBe(TRUST_COPY.en.research[2]);
       }
     }
   });
 
-  it.each(["en", "fr", "ar"] as const)("renders six trust cards and four principles in %s", async (locale) => {
+  it.each(["en", "fr", "ar"] as const)("renders six trust cards and four principles without LawZero or numeric badges in %s", async (locale) => {
     window.localStorage.setItem("avenqo-locale", locale);
     const content = TRUST_COPY[locale];
     const { container } = render(<LocaleProvider><TrustSections /></LocaleProvider>);
     expect(await screen.findByRole("heading", { name: content.heading })).toBeInTheDocument();
     expect(container.querySelectorAll(".trust-grid article")).toHaveLength(6);
     expect(container.querySelectorAll(".principle-grid article")).toHaveLength(4);
-    expect(screen.getByText(content.research[2])).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "LawZero" })).toHaveAttribute("href", "https://lawzero.org/");
+    expect(container.querySelectorAll(".principle-number")).toHaveLength(0);
+    expect(container.textContent).not.toMatch(/LawZero|Bengio/i);
     expect(screen.getByRole("link", { name: content.center })).toHaveAttribute("href", "/trust");
     expect(document.documentElement.dir).toBe(locale === "ar" ? "rtl" : "ltr");
   });
 
-  it("renders localized Privacy and Trust Center without obsolete guarantees", () => {
-    window.localStorage.setItem("avenqo-locale", "en");
+  it("renders international Trust Center with 8 plain-language categories and public-only links", () => {
+    window.localStorage.setItem("avenqo-locale", "fr");
     const { container } = render(<LocaleProvider><PrivacyContent /><TrustCenterContent /></LocaleProvider>);
-    expect(screen.getByRole("heading", { level: 1, name: "Privacy" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "Trust Center" })).toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/AES-256|TLS 1\.3|\bSOC\b|ISO 27001|30 days|6 years/i);
-    expect(screen.getAllByRole("link", { name: "Contact us" }).every((link) => link.getAttribute("href") === "/contact")).toBe(true);
+    expect(screen.getByRole("heading", { level: 1, name: "Confidentialité" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Centre de confiance" })).toBeInTheDocument();
+    expect(container.querySelectorAll("#categories article")).toHaveLength(8);
+    expect(container.textContent).not.toMatch(/LawZero|Bengio|AES-256|TLS 1\.3|\bSOC\s*2\b|ISO 27001|MUTUAL_NDA|SAAS_SUBSCRIPTION|DATA_PROCESSING_ADDENDUM|PRIVATE_LICENSE|\bOTP\b|\bRLS\b|\bRBAC\b|SHA-256/i);
+    const links = Array.from(container.querySelectorAll("#categories a"));
+    expect(links).toHaveLength(8);
+    for (const link of links) {
+      const href = link.getAttribute("href") || "";
+      expect(href).not.toMatch(/^\/(settings|security|data|login)/);
+      expect(href).toMatch(/^\/(privacy|terms|contact|trust)/);
+    }
   });
 });
 

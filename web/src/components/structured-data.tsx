@@ -1,13 +1,16 @@
+import { COMMERCIAL_PREVIEW } from "@/lib/commercial-preview";
+
 export function StructuredData() {
+  const { base, professional, enterprise } = COMMERCIAL_PREVIEW;
   const organizationSchema = {
     "@context": "https://schema.org",
     "@type": "Organization",
-    name: "PMC Solutions AI",
+    name: "PMC Solutions AI Inc.",
     alternateName: "Avenqo",
     url: "https://avenqo.ca",
     logo: "https://avenqo.ca/brand/avenqo-logo.png",
     description:
-      "Éditeur de la plateforme Avenqo — AI Business Operating System pour PME et entreprises.",
+      "Éditeur de la plateforme internationale Avenqo — système intelligent d'analyse et de gestion d'entreprise.",
     contactPoint: {
       "@type": "ContactPoint",
       contactType: "customer service",
@@ -25,10 +28,10 @@ export function StructuredData() {
     operatingSystem: "Web Browser",
     url: "https://avenqo.ca",
     description:
-      "Plateforme SaaS B2B modulaire combinant Retail Intelligence, intégrations directes (Shopify, WooCommerce), automatisations et décisions stratégiques unifiées.",
+      "Plateforme internationale modulaire d'analyse et de gestion d'entreprise combinant données, connecteurs, automatisations supervisées et assistants IA.",
     author: {
       "@type": "Organization",
-      name: "PMC Solutions AI",
+      name: "PMC Solutions AI Inc.",
       url: "https://avenqo.ca",
     },
     offers: {
@@ -38,27 +41,25 @@ export function StructuredData() {
         {
           "@type": "Offer",
           name: "Base",
-          price: "39.99",
+          price: base.monthly.toFixed(2),
           priceCurrency: "CAD",
-          description: "Offre Base : 39.99 CAD / mois avec exactement 2 modules IA au choix, 6 500 crédits IA inclus, IA Central inclus",
+          description: `Offre Base : ${base.monthly.toFixed(2)} CAD / mois (${base.annual.toFixed(2)} CAD / an) — ${base.modules} modules sur 11, ${base.monthlyCredits} crédits IA mensuels.`,
           url: "https://avenqo.ca/pricing",
         },
         {
           "@type": "Offer",
           name: "Professional",
-          price: "89.99",
+          price: professional.monthly.toFixed(2),
           priceCurrency: "CAD",
-          description:
-            "Offre Professional : 89.99 CAD / mois avec exactement 5 modules IA au choix, 25 000 crédits IA inclus, IA Central inclus",
+          description: `Offre Professional : ${professional.monthly.toFixed(2)} CAD / mois (${professional.annual.toFixed(2)} CAD / an) — ${professional.modules} modules sur 11, ${professional.monthlyCredits} crédits IA mensuels.`,
           url: "https://avenqo.ca/pricing",
         },
         {
           "@type": "Offer",
           name: "Enterprise",
-          price: "249.99",
+          price: enterprise.monthly.toFixed(2),
           priceCurrency: "CAD",
-          description:
-            "Offre Enterprise : à partir de 249,99 $ CAD / mois ou 2 499,99 $ CAD / an, configuration et devis personnalisés, jusqu'à 100 To selon contrat.",
+          description: `Offre Enterprise : ${enterprise.monthly.toFixed(2)} CAD / mois (${enterprise.annual.toFixed(2)} CAD / an) — ${enterprise.modules} modules sur 11, ${enterprise.monthlyCredits} crédits IA mensuels.`,
           url: "https://avenqo.ca/pricing",
         },
       ],
@@ -72,7 +73,7 @@ export function StructuredData() {
     url: "https://avenqo.ca",
     publisher: {
       "@type": "Organization",
-      name: "PMC Solutions AI",
+      name: "PMC Solutions AI Inc.",
     },
     inLanguage: "fr",
   };

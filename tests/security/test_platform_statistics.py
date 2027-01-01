@@ -344,8 +344,14 @@ def test_module_adoption_is_counted_per_view(stats):
     assert views["commercial"]["modules"]["usage_events"] == "not_granted"
 
 
-def test_infrastructure_costs_are_unavailable_until_finance_records_them(stats):
+def test_infrastructure_costs_are_unavailable_until_finance_records_them(stats, monkeypatch):
     db, ids = stats
+    _orig_overview = platform_admin.build_platform_overview
+    monkeypatch.setattr(
+        platform_admin,
+        "build_platform_overview",
+        lambda db, **kwargs: _orig_overview(db, now=NOW, **kwargs),
+    )
     assert build_platform_overview(db, now=NOW)["statistics"]["infrastructure_costs"]["status"] == "unavailable"
     client = _client(db, ids["support"])
     denied = client.post("/api/v1/platform/infrastructure-costs", json={

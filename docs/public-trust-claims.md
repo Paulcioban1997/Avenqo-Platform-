@@ -18,7 +18,7 @@ Scope: public landing sections, `/trust`, `/privacy`. This is a code-evidence re
 - `backend/app/core/security.py` uses password hashing; authentication validates sessions server-side.
 - `web/src/proxy.ts` uses HttpOnly production authentication cookies; access credentials are not placed in the new frontend copy.
 - `backend/app/core/exception_handlers.py` hides unexpected exception details in client responses; server logs exist. Copy does not claim all historical logs have been audited or are secret-free.
-- LawZero research context checked against `https://lawzero.org/`. Text names only; no third-party photos or logos, partnership, endorsement, certification, technology adoption or Scientist AI implementation claim.
+- Phase 0 (2027-01-01): External research disclosures removed from all 44 public locales at the founder's request.
 
 ## Unsupported Claim Groups Removed From Privacy
 

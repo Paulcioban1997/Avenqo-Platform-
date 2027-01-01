@@ -112,11 +112,9 @@ export function LandingPage() {
       <section className="hero" id="accueil">
         <div className="hero-grid page-shell">
           <motion.div className="hero-copy" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: "easeOut" }}>
-            <div className="eyebrow"><span /> {t.hero.eyebrow}</div>
             <h1>{t.hero.titleLine1}<br /><span>{t.hero.titleLine2}</span></h1>
             <p>{t.hero.subtitle}</p>
             <div className="hero-actions">
-              <Link className="button button-primary" href="/signup">{t.common.tryFree} <ArrowRight size={17} /></Link>
               <Link className="button button-secondary" href="#demonstration"><Play size={16} /> {t.common.watchDemo}</Link>
             </div>
             <div className="hero-proof"><span><Check size={14} /> {t.common.guidedSetup}</span><span><ShieldCheck size={14} /> {t.common.isolatedData}</span></div>
@@ -134,7 +132,7 @@ export function LandingPage() {
           <div className="feature-grid">
             <motion.article className="feature-large assistant-feature" id="assistant-demo" {...fadeUp}>
               <div className="feature-label"><Bot size={18} /> {t.features.assistantLabel}</div><h3>{t.features.assistantTitle}</h3><p>{t.features.assistantText}</p>
-              <div className="chat-demo"><div className="question">{t.features.demoQuestion}</div><div className="answer"><span><Sparkles size={15} /></span><p>{t.features.demoAnswer}</p></div><div className="chat-actions"><Link href="/signup">{t.features.demoAction1}</Link><Link href="#demonstration">{isEn ? "View the analysis" : "Voir l'analyse"}</Link></div></div>
+              <div className="chat-demo"><div className="question">{t.features.demoQuestion}</div><div className="answer"><span><Sparkles size={15} /></span><p>{t.features.demoAnswer}</p></div><div className="chat-actions"><Link href="#demonstration">{isEn ? "View the analysis" : "Voir l'analyse"}</Link></div></div>
             </motion.article>
             <motion.article className="feature-small dark-feature" {...fadeUp} whileHover={{ y: -4 }}><Zap size={24} /><h3>{t.features.actionsTitle}</h3><p>{t.features.actionsText}</p><div className="action-line"><span>{t.features.actionsPriority}</span><strong>{t.features.actionsLine}</strong><ArrowRight size={17} /></div></motion.article>
             <motion.article className="feature-small" id="securite" {...fadeUp} whileHover={{ y: -4 }}><ShieldCheck size={24} /><h3>{t.features.securityTitle}</h3><p>{t.features.securityText}</p><div className="security-list"><span><Check /> {t.features.securityItem1}</span><span><Check /> {t.features.securityItem2}</span><span><Check /> {t.features.securityItem3}</span></div></motion.article>
@@ -187,11 +185,10 @@ export function LandingPage() {
           <div className="steps-grid">
             {t.steps.items.map(({ number, title, text }, index) => (
               <motion.article key={number} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.5, delay: index * 0.08, ease: "easeOut" }}>
-                <span>{number}</span><h3>{title}</h3><p>{text}</p>
+                <h3>{title}</h3><p>{text}</p>
               </motion.article>
             ))}
           </div>
-          <div className="steps-cta"><span>{t.steps.ctaLabel}</span><Link href="/signup">{t.steps.ctaButton} <ArrowRight size={16} /></Link></div>
         </div>
       </section>
 
@@ -222,7 +219,7 @@ export function LandingPage() {
           <div className="why-grid">
             {t.why.items.map(({ number, title, text }, index) => (
               <motion.article key={number} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.5, delay: index * 0.08, ease: "easeOut" }}>
-                <span>{number}</span><h3>{title}</h3><p>{text}</p>
+                <h3>{title}</h3><p>{text}</p>
               </motion.article>
             ))}
           </div>
@@ -273,13 +270,6 @@ export function LandingPage() {
           <motion.div className="faq-list" {...fadeUp}>
             {t.faq.items.map(({ question, answer }) => <details key={question}><summary>{question}<span>+</span></summary><p>{answer}</p></details>)}
           </motion.div>
-        </div>
-      </section>
-
-      <section className="final-cta" id="contact">
-        <div className="page-shell final-cta-inner">
-          <div><span>{t.finalCta.label}</span><h2>{t.finalCta.title}</h2></div>
-          <div><Link className="button white-button" href="/signup">{t.finalCta.tryFree} <ArrowRight size={17} /></Link><Link className="text-link" href="/contact">{t.finalCta.scheduleDemo}</Link></div>
         </div>
       </section>
 
