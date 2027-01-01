@@ -507,8 +507,8 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                         {plans.map(plan => {
                           const annual = chosenInterval === "year";
                           const cadPrice = annual
-                            ? (plan.annual_price_cad ?? (plan.code === "base" ? 399.99 : plan.code === "professional" ? 899.99 : 2499.99))
-                            : (plan.monthly_price_cad ?? plan.monthly_price ?? 39.99);
+                            ? (plan.annual_price_cad ?? (plan.code === "base" ? 749.99 : plan.code === "professional" ? 2149.99 : 4799.99))
+                            : (plan.monthly_price_cad ?? plan.monthly_price ?? 69.99);
                           const isFr = locale.startsWith("fr");
                           const period = annual ? (isFr ? "année" : "year") : (isFr ? "mois" : "month");
                           const prefix = plan.requires_sales_contact ? (isFr ? "À partir de " : "From ") : "";

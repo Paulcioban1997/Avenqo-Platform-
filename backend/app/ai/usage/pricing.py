@@ -28,6 +28,8 @@ class ProviderPricingEntry:
     audio_input_cost_per_second_usd: Decimal = Decimal("0")
     audio_idle_cost_per_second_usd: Decimal = Decimal("0")
     tool_call_cost_usd: Decimal = Decimal("0")
+    long_context_threshold_tokens: int | None = None
+    long_context_multiplier: Decimal = Decimal("1")
     version: str = "default"
     effective_from: date = date.min
     effective_to: date | None = None
@@ -101,13 +103,26 @@ class ProviderPricingEntry:
             cache_write_premium = (
                 Decimal(writes - writes_1h) * Decimal("0.25") + Decimal(writes_1h)
             ) * self.input_cost_per_million_usd
+        # Providers whose output_tokens already include reasoning tokens must never double-count them.
+        reasoning_included_in_output = self.provider_id.casefold() in {"openai", "xai", "gemini", "vertex"}
+        billable_reasoning_tokens = 0 if reasoning_included_in_output else max(usage.reasoning_tokens, 0)
+        context_multiplier = Decimal("1")
+        if (
+            self.long_context_threshold_tokens is not None
+            and usage.input_tokens >= self.long_context_threshold_tokens
+            and self.long_context_multiplier > 1
+        ):
+            context_multiplier = self.long_context_multiplier
         return (
-            Decimal(uncached_input) * self.input_cost_per_million_usd
-            + cache_write_premium
-            + Decimal(cached_text_input) * self.cached_input_cost_per_million_usd
-            + Decimal(uncached_output) * self.output_cost_per_million_usd
-            + Decimal(cached_output) * self.cached_output_cost_per_million_usd
-            + Decimal(max(usage.reasoning_tokens, 0)) * self.reasoning_cost_per_million_usd
+            (
+                Decimal(uncached_input) * self.input_cost_per_million_usd
+                + cache_write_premium
+                + Decimal(cached_text_input) * self.cached_input_cost_per_million_usd
+                + Decimal(uncached_output) * self.output_cost_per_million_usd
+                + Decimal(cached_output) * self.cached_output_cost_per_million_usd
+                + Decimal(billable_reasoning_tokens) * self.reasoning_cost_per_million_usd
+            )
+            * context_multiplier
         ) / Decimal(1_000_000) + (
             audio_input * self.audio_input_cost_per_unit_usd
             + audio_output * self.audio_output_cost_per_unit_usd

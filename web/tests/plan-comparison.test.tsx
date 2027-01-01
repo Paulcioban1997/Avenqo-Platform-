@@ -37,9 +37,9 @@ describe("commercial comparison", () => {
     expect(c.maxFile).toBe("Taille maximale par document");
     expect(c.dataImportFile).toContain("Import de données");
     expect(c.custom).toBe("Sur devis personnalisé");
-    expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.base.storageQuotaBytes, "fr").replace(/\s/g, " ")).toBe("100 Go");
-    expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.professional.storageQuotaBytes, "fr").replace(/\s/g, " ")).toBe("300 Go");
-    expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.base.maxFileBytes, "fr").replace(/\s/g, " ")).toBe("250 Mo");
-    expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.professional.maxFileBytes, "fr").replace(/\s/g, " ")).toBe("1 Go");
+    expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.base.storageQuotaBytes, "fr").replace(/\s/g, " ")).toBe("250 Go");
+    expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.professional.storageQuotaBytes, "fr").replace(/\s/g, " ")).toBe("750 Go");
+    expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.base.maxFileBytes, "fr").replace(/\s/g, " ")).toBe("1 Go");
+    expect(formatCommercialCapacity(COMMERCIAL_PREVIEW.professional.maxFileBytes, "fr").replace(/\s/g, " ")).toBe("5 Go");
   });
 });

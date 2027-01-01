@@ -161,9 +161,9 @@ class AIUsageService:
 
     def alert_thresholds_for(self, company_id: UUID) -> list[int]:
         row = self._db.get(TenantAICreditAlertSettings, company_id)
-        raw = list(row.thresholds) if row is not None and row.thresholds else [50, 75, 90, 100]
+        raw = list(row.thresholds) if row is not None and row.thresholds else [70, 85, 95, 100]
         cleaned = sorted({int(value) for value in raw if 0 < int(value) <= 100})
-        return cleaned or [50, 75, 90, 100]
+        return cleaned or [70, 85, 95, 100]
 
     def _enforce_internal_limit(self, company_id: UUID, estimated_credits: int) -> None:
         bound = peek_tenant_execution()

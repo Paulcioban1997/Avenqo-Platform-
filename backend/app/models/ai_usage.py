@@ -156,7 +156,7 @@ class TenantAICreditAlertSettings(Base, TimestampMixin):
         ForeignKey("companies.id", ondelete="CASCADE"),
         primary_key=True,
     )
-    thresholds: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=lambda: [50, 75, 90, 100])
+    thresholds: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=lambda: [70, 85, 95, 100])
 
     company: Mapped["Company"] = relationship()
 

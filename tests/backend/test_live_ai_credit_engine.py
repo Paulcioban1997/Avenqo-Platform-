@@ -140,7 +140,7 @@ def test_successful_settlement_debits_once_and_updates_percentages(tmp_path) -> 
         assert balance["available_credits"] == 100 - settled.actual_credits
         assert balance["consumed_percent"] == round((settled.actual_credits / 100) * 100, 2)
         assert balance["remaining_percent"] != 100
-        assert balance["alert_thresholds"] == [50, 75, 90, 100]
+        assert balance["alert_thresholds"] == [70, 85, 95, 100]
     engine.dispose()
 
 
@@ -238,6 +238,6 @@ def test_custom_alert_thresholds_are_company_scoped(tmp_path) -> None:
         if balance["consumed_percent"] is not None and balance["consumed_percent"] >= 40:
             assert balance["alert_level"] in {40, 80}
         other_balance = service.get_credit_balance(other.id, "professional")
-        assert other_balance["alert_thresholds"] == [50, 75, 90, 100]
+        assert other_balance["alert_thresholds"] == [70, 85, 95, 100]
         assert other_balance["alert_level"] is None
     engine.dispose()

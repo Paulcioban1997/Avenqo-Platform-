@@ -704,6 +704,9 @@ export function BillingPanel({ data, locale, t, catalog }: { data: Overview; loc
 
 type ProfitabilityPayload = {
   revenue?: { mrr_status?: string };
+  pnl?: Record<string, { status?: string; note?: string }>;
+  cost_centers?: Array<{ product: string; status: string; note: string }>;
+  vendor_invoice_checklist?: Array<{ vendor: string; scope: string; status: string; label: string }>;
   infrastructure_costs?: { status?: string };
   ai?: { credits_used?: number | null; estimated_provider_cost_usd?: string; invoice_status?: string };
   gross_margin?: { status?: string };
@@ -711,15 +714,176 @@ type ProfitabilityPayload = {
   usage_alerts?: unknown[];
   deficit_companies?: { status?: string };
   candidate_policy?: { applied?: boolean };
-  storage?: { status?: string };
+  storage?: { status?: string; total_bytes_observed?: number };
   telephony?: { status?: string };
+  companies?: Array<{
+    company_id: string;
+    company_name: string;
+    plan: string;
+    ai_credits_used: number | null;
+    included_monthly_credits: number | null;
+    estimated_ai_provider_cost_usd: string | null;
+    storage_bytes: number | null;
+  }>;
 };
 
 function statusLabel(value: string | undefined, t: Translate) {
-  if (!value || value === "unavailable") return t("Indisponible", "Unavailable");
-  if (value === "stored") return t("Enregistré", "Stored");
+  if (!value || value === "unavailable" || value === "unavailable_invoice_required") return t("Indisponible / facture requise", "Unavailable / invoice required");
+  if (value === "stored" || value === "recorded") return t("Enregistré", "Stored");
+  if (value === "metadata_observed") return t("Métadonnées observées", "Metadata observed");
   if (value === "zero") return t("Zéro vérifié", "Verified zero");
+  if (value === "partial") return t("Partiel", "Partial");
   return value;
+}
+
+const SIM_PLANS = {
+  base: { label: "Base", monthlyCad: 69.99, annualCad: 749.99, credits: 15_000, storageTb: 0.25, defaultOther: 5 },
+  professional: { label: "Professional", monthlyCad: 199.99, annualCad: 2149.99, credits: 45_000, storageTb: 0.75, defaultOther: 15 },
+  enterprise: { label: "Enterprise", monthlyCad: 449.99, annualCad: 4799.99, credits: 100_000, storageTb: 2.0, defaultOther: 30 },
+} as const;
+
+const SIM_STORAGE_PROVIDERS = {
+  backblaze_b2: { label: "Backblaze B2 (6,95 USD/To)", usdPerTb: 6.95 },
+  cloudflare_r2: { label: "Cloudflare R2 (18,50 USD/To)", usdPerTb: 18.5 },
+  tigris: { label: "Tigris (20,00 USD/To)", usdPerTb: 20.0 },
+} as const;
+
+function EconomicSimulator2027({ locale, t }: { locale: string; t: Translate }) {
+  const [planKey, setPlanKey] = useState<keyof typeof SIM_PLANS>("professional");
+  const [interval, setInterval] = useState<"month" | "year">("year");
+  const [storageProvider, setStorageProvider] = useState<keyof typeof SIM_STORAGE_PROVIDERS>("backblaze_b2");
+  const [creditPct, setCreditPct] = useState(100);
+  const [storagePct, setStoragePct] = useState(100);
+  const [otherDirect, setOtherDirect] = useState<number>(SIM_PLANS.professional.defaultOther);
+  const [shockPct, setShockPct] = useState(0);
+
+  const plan = SIM_PLANS[planKey];
+  const provider = SIM_STORAGE_PROVIDERS[storageProvider];
+  const fxUsdCad = 1.4426;
+  const costPerCreditUsd = 0.0003;
+  const months = interval === "year" ? 12 : 1;
+  const priceCad = interval === "year" ? plan.annualCad : plan.monthlyCad;
+  const revEquiv = priceCad / months;
+  const mult = 1 + shockPct / 100;
+  const aiCad = plan.credits * (creditPct / 100) * costPerCreditUsd * fxUsdCad * mult;
+  const storageCad = plan.storageTb * (storagePct / 100) * provider.usdPerTb * fxUsdCad * mult;
+  const stripeEquivCad = (priceCad * 0.029 + 0.3) / months;
+  const totalDirectCad = aiCad + storageCad + otherDirect * mult + stripeEquivCad;
+  const marginCad = revEquiv - totalDirectCad;
+  const marginPct = revEquiv > 0 ? (marginCad / revEquiv) * 100 : 0;
+  const meets70 = marginPct >= 70;
+  const meets80 = marginPct >= 80;
+  const fmt = (n: number) =>
+    new Intl.NumberFormat(locale.startsWith("fr") ? "fr-CA" : "en-CA", {
+      style: "currency",
+      currency: "CAD",
+    }).format(n);
+
+  return (
+    <section
+      className="mt-6 rounded-2xl border border-cyan-500/25 bg-[#081221] p-5 text-white shadow-lg sm:p-6"
+      aria-label={t("Simulateur économique AVENQO 2027", "AVENQO 2027 Economic Simulator")}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-base font-bold tracking-tight">
+          {t("Simulateur économique AVENQO 2027", "AVENQO 2027 Economic Simulator")}
+        </h3>
+        <span className="rounded-full border border-amber-400/35 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
+          {t("Simulation — hors factures vérifiées", "Simulation — not verified invoices")}
+        </span>
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {(Object.keys(SIM_PLANS) as Array<keyof typeof SIM_PLANS>).map((k) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => {
+              setPlanKey(k);
+              setOtherDirect(SIM_PLANS[k].defaultOther);
+            }}
+            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+              planKey === k ? "bg-blue-600 text-white" : "border border-white/15 bg-white/5 text-slate-300"
+            }`}
+          >
+            {SIM_PLANS[k].label}
+          </button>
+        ))}
+        <div className="ml-auto flex gap-1 rounded-full border border-white/10 bg-white/5 p-0.5">
+          {(["month", "year"] as const).map((i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => setInterval(i)}
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${interval === i ? "bg-cyan-500/25 text-cyan-200" : "text-slate-400"}`}
+            >
+              {i === "month" ? t("Mensuel", "Monthly") : t("Annuel", "Annual")}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {(Object.keys(SIM_STORAGE_PROVIDERS) as Array<keyof typeof SIM_STORAGE_PROVIDERS>).map((sp) => (
+          <button
+            key={sp}
+            type="button"
+            onClick={() => setStorageProvider(sp)}
+            className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+              storageProvider === sp ? "border border-cyan-400/50 bg-cyan-500/20 text-cyan-100" : "border border-white/10 bg-white/[0.03] text-slate-300"
+            }`}
+          >
+            {SIM_STORAGE_PROVIDERS[sp].label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <label className="text-xs">
+          <div className="flex justify-between"><span>{t("Consommation des crédits IA", "AI credit utilization")}</span><span className="font-mono font-bold">{creditPct} %</span></div>
+          <input type="range" min={0} max={100} value={creditPct} onChange={(e) => setCreditPct(Number(e.target.value))} className="mt-1 w-full accent-cyan-400" />
+        </label>
+        <label className="text-xs">
+          <div className="flex justify-between"><span>{t("Utilisation du stockage", "Storage utilization")}</span><span className="font-mono font-bold">{storagePct} %</span></div>
+          <input type="range" min={0} max={100} value={storagePct} onChange={(e) => setStoragePct(Number(e.target.value))} className="mt-1 w-full accent-cyan-400" />
+        </label>
+        <label className="text-xs">
+          <div className="flex justify-between"><span>{t("Autres coûts directs par entreprise", "Other direct costs per company")}</span><span className="font-mono font-bold">{otherDirect} $/mois</span></div>
+          <input type="range" min={0} max={100} value={otherDirect} onChange={(e) => setOtherDirect(Number(e.target.value))} className="mt-1 w-full accent-cyan-400" />
+        </label>
+        <label className="text-xs">
+          <div className="flex justify-between"><span>{t("Augmentation des coûts fournisseurs", "Provider cost shock")}</span><span className="font-mono font-bold">+{shockPct} %</span></div>
+          <input type="range" min={0} max={50} value={shockPct} onChange={(e) => setShockPct(Number(e.target.value))} className="mt-1 w-full accent-cyan-400" />
+        </label>
+      </div>
+
+      <div className="mt-5 grid grid-cols-2 gap-4 border-t border-white/10 pt-4 sm:grid-cols-4">
+        <div><p className="text-[11px] text-slate-400">{t("Revenu mensuel équivalent", "Monthly equiv. revenue")}</p><p className="mt-1 text-lg font-bold tabular-nums">{fmt(revEquiv)}</p></div>
+        <div><p className="text-[11px] text-slate-400">{t("Coût direct total", "Total direct cost")}</p><p className="mt-1 text-lg font-bold tabular-nums text-amber-200">{fmt(totalDirectCad)}</p></div>
+        <div><p className="text-[11px] text-slate-400">{t("Marge brute ($)", "Gross margin ($)")}</p><p className={`mt-1 text-lg font-bold tabular-nums ${meets70 ? "text-emerald-300" : "text-rose-300"}`}>{fmt(marginCad)}</p></div>
+        <div><p className="text-[11px] text-slate-400">{t("Taux de marge brute", "Gross margin %")}</p><p className={`mt-1 text-lg font-bold tabular-nums ${meets70 ? "text-emerald-300" : "text-rose-300"}`}>{marginPct.toFixed(1)} %</p></div>
+      </div>
+
+      <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-white/15">
+        <div
+          className={`h-full transition-all ${meets80 ? "bg-emerald-400" : meets70 ? "bg-emerald-500" : "bg-rose-500"}`}
+          style={{ width: `${Math.max(0, Math.min(100, marginPct))}%` }}
+        />
+      </div>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <span className={`rounded-full px-2.5 py-0.5 font-semibold ${meets80 ? "bg-emerald-500/20 text-emerald-200" : meets70 ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/20 text-rose-200"}`}>
+          {meets80
+            ? t("Cible optimale 80–85 % atteinte dans cette simulation", "Optimal 80–85% target met in this simulation")
+            : meets70
+              ? t("Objectif minimal de 70 % atteint dans cette simulation", "Minimum 70% target met in this simulation")
+              : t("Sous le seuil minimal de 70 % dans cette simulation", "Below the 70% minimum threshold in this simulation")}
+        </span>
+        <span className="text-slate-400">
+          {t("Hypothèses : 0,00030 USD/crédit · 1,4426 CAD/USD · Stripe 2,9 % + 0,30 $. Pas des factures vérifiées.", "Assumptions: 0.00030 USD/credit · 1.4426 CAD/USD · Stripe 2.9% + $0.30. Not verified invoices.")}
+        </span>
+      </div>
+    </section>
+  );
 }
 
 function ProfitabilitySection({ locale, t }: { locale: string; t: Translate }) {
@@ -742,31 +906,45 @@ function ProfitabilitySection({ locale, t }: { locale: string; t: Translate }) {
 
   return (
     <section className={surface} aria-label={t("Rentabilité SaaS", "SaaS profitability")}>
-      <h2 className="font-semibold">{t("Rentabilité SaaS", "SaaS profitability")}</h2>
+      <h2 className="font-semibold">{t("Rentabilité SaaS & Intelligence Financière", "SaaS Profitability & Financial Intelligence")}</h2>
       <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
         {t("Agrégats plateforme uniquement. Aucun document, conversation ou donnée métier d’entreprise n’est lu. Un coût absent reste indisponible, jamais un zéro inventé.", "Platform aggregates only. No company document, conversation, or business record is read. A missing cost stays unavailable, never an invented zero.")}
       </p>
       {error && <p className="mt-3 text-sm text-amber-700 dark:text-amber-300">{error}</p>}
       {payload && (
-        <div className="mt-4 space-y-1">
-          <Row label={t("MRR Live", "Live MRR")} value={statusLabel(payload.revenue?.mrr_status, t)} />
-          <Row label={t("Coûts d’infrastructure saisis", "Recorded infrastructure costs")} value={statusLabel(payload.infrastructure_costs?.status, t)} />
-          <Row label={t("Crédits IA consommés", "AI credits used")} value={payload.ai?.credits_used == null ? t("Indisponible", "Unavailable") : String(payload.ai.credits_used)} />
-          <Row label={t("Coût IA estimé (conversion configurée)", "Estimated AI cost (configured conversion)")} value={payload.ai?.estimated_provider_cost_usd ?? t("Indisponible", "Unavailable")} />
-          <Row label={t("Facture fournisseur IA", "AI provider invoice")} value={statusLabel(payload.ai?.invoice_status, t)} />
-          <Row label={t("Stockage", "Storage")} value={statusLabel(payload.storage?.status, t)} />
-          <Row label={t("Téléphonie", "Telephony")} value={statusLabel(payload.telephony?.status, t)} />
-          <Row label={t("Marge brute", "Gross margin")} value={statusLabel(payload.gross_margin?.status, t)} />
-          <Row label={t("Seuil de rentabilité", "Break-even")} value={statusLabel(payload.break_even?.status, t)} />
-          <Row label={t("Entreprises déficitaires", "Deficit companies")} value={statusLabel(payload.deficit_companies?.status, t)} />
-          <Row label={t("Grille catalogue", "Catalog grid")} value={payload.candidate_policy?.applied ? t("Approuvée", "Approved") : t("Proposition non appliquée", "Proposal not applied")} />
-          <Row label={t("MRR des options", "Add-on MRR")} value={t("Indisponible", "Unavailable")} />
-          <Row label={t("Revenus des packs IA", "AI pack revenue")} value={t("Indisponible", "Unavailable")} />
-          <Row label={t("Revenus Voice", "Voice revenue")} value={t("Indisponible", "Unavailable")} />
-          <Row label={t("Frais Stripe", "Stripe fees")} value={t("Indisponible", "Unavailable")} />
-          <Row label={t("Alertes de consommation", "Usage alerts")} value={String(payload.usage_alerts?.length ?? 0)} />
-        </div>
+        <>
+          <div className="mt-4 space-y-1">
+            <Row label={t("MRR Live", "Live MRR")} value={statusLabel(payload.revenue?.mrr_status, t)} />
+            <Row label={t("Coûts directs (COGS)", "Direct COGS")} value={statusLabel(payload.pnl?.direct_cogs?.status, t)} />
+            <Row label={t("Marge brute", "Gross margin")} value={statusLabel(payload.pnl?.gross_margin?.status ?? payload.gross_margin?.status, t)} />
+            <Row label={t("Charges d’exploitation (OPEX)", "Operating expenses (OPEX)")} value={statusLabel(payload.pnl?.opex?.status, t)} />
+            <Row label={t("Résultat d’exploitation (EBIT)", "Operating income (EBIT)")} value={statusLabel(payload.pnl?.operating_income_ebit?.status, t)} />
+            <Row label={t("Résultat net", "Net income")} value={statusLabel(payload.pnl?.net_income?.status, t)} />
+            <Row label={t("Crédits IA consommés", "AI credits used")} value={payload.ai?.credits_used == null ? t("Indisponible", "Unavailable") : String(payload.ai.credits_used)} />
+            <Row label={t("Coût IA estimé (conversion configurée)", "Estimated AI cost (configured conversion)")} value={payload.ai?.estimated_provider_cost_usd ?? t("Indisponible", "Unavailable")} />
+            <Row label={t("Facture fournisseur IA", "AI provider invoice")} value={statusLabel(payload.ai?.invoice_status, t)} />
+            <Row label={t("Stockage observé (métadonnées)", "Observed storage (metadata)")} value={payload.storage?.total_bytes_observed ? formatStorageBytes(payload.storage.total_bytes_observed, locale) : statusLabel(payload.storage?.status, t)} />
+            <Row label={t("Téléphonie", "Telephony")} value={statusLabel(payload.telephony?.status, t)} />
+            <Row label={t("Seuil de rentabilité", "Break-even")} value={statusLabel(payload.break_even?.status, t)} />
+            <Row label={t("Alertes de consommation (≥ 70 %)", "Usage alerts (≥ 70%)")} value={String(payload.usage_alerts?.length ?? 0)} />
+          </div>
+
+          {payload.cost_centers && payload.cost_centers.length > 0 && (
+            <div className="mt-5 border-t border-slate-200 pt-4 dark:border-white/[0.06]">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("Centres de coûts par produit", "Product cost centers")}</h3>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {payload.cost_centers.map((cc) => (
+                  <div key={cc.product} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-white/10 dark:bg-white/[0.02]">
+                    <p className="font-bold">{cc.product}</p>
+                    <p className="mt-1 text-slate-500 dark:text-slate-400">{statusLabel(cc.status, t)}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
       )}
+      <EconomicSimulator2027 locale={locale} t={t} />
     </section>
   );
 }

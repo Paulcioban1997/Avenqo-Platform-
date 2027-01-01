@@ -79,7 +79,7 @@ async def test_native_voice_capability_context_uses_real_plan_and_authorized_age
     assert context.module_limit == expected_limit
     if master_catalog:
         assert context.ai_credit_balance["monthly_included"] == {
-            "base": 6500, "professional": 25000, "enterprise": 50000,
+            "base": 15000, "professional": 45000, "enterprise": 100000,
         }[plan]
     elif plan == "enterprise":
         assert context.ai_credit_balance["monthly_included"] is None

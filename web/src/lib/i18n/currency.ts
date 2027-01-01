@@ -14,8 +14,8 @@ import type { LocaleCode } from "./types";
  */
 
 export const CANONICAL_CAD_PRICES = {
-  base: 39.99,
-  professional: 89.99,
+  base: 69.99,
+  professional: 199.99,
 } as const;
 
 /**

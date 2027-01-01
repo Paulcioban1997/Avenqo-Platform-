@@ -57,21 +57,21 @@ export interface TrialLifecycleState {
 const PLAN_SUMMARY: Record<string, { label: string; price: string; detailFr: string; detailEn: string }> = {
   base: {
     label: "Base",
-    price: "39,99 $ CAD / mois",
-    detailFr: "2 modules · 6 500 crédits IA mensuels",
-    detailEn: "2 modules · 6,500 monthly AI credits",
+    price: "69,99 $ CAD / mois",
+    detailFr: "2 modules · 15 000 crédits IA mensuels",
+    detailEn: "2 modules · 15,000 monthly AI credits",
   },
   professional: {
     label: "Professional",
-    price: "89,99 $ CAD / mois",
-    detailFr: "5 modules · 25 000 crédits IA mensuels",
-    detailEn: "5 modules · 25,000 monthly AI credits",
+    price: "199,99 $ CAD / mois",
+    detailFr: "5 modules · 45 000 crédits IA mensuels",
+    detailEn: "5 modules · 45,000 monthly AI credits",
   },
   enterprise: {
     label: "Enterprise",
-    price: "À partir de 249,99 $ CAD / mois",
-    detailFr: "Modules et capacités selon contrat",
-    detailEn: "Custom modules and capacities per contract",
+    price: "449,99 $ CAD / mois",
+    detailFr: "11 modules · 100 000 crédits IA mensuels",
+    detailEn: "11 modules · 100,000 monthly AI credits",
   },
 };
 

@@ -15,14 +15,32 @@ from sqlalchemy.orm import Session
 from backend.app.config.settings import get_settings
 from backend.app.services.platform_overview_stats import build_platform_overview
 from payments.candidate_commercial_policy import candidate_policy_view
-from payments.plans import get_plan
+from payments.commercial_margin import simulate_2027_offer_matrix
+from payments.master_catalog import CATALOG_VERSION
+from payments.plans import get_plan, plan_for_account
 
+_TRACKED_VENDORS = (
+    ("Railway", "Backend, PostgreSQL, RAM, CPU"),
+    ("Render", "Frontend Sandbox"),
+    ("Vercel", "Frontend Production (plafond 25 USD/mois)"),
+    ("Backblaze B2 / Tigris", "Stockage objet documentaire & sauvegardes"),
+    ("OpenAI", "Tokens et outils IA (GPT)"),
+    ("Anthropic", "Tokens IA (Claude)"),
+    ("Google Gemini", "Tokens IA (Gemini)"),
+    ("xAI", "Tokens IA (Grok)"),
+    ("Stripe", "Frais de paiement et conversion"),
+    ("Resend", "Courriels transactionnels"),
+    ("Telnyx", "Téléphonie et SMS"),
+    ("Retell AI", "Agents vocaux"),
+    ("GitHub", "CI/CD et Actions"),
+)
 
-_PLAN_CREDITS = {
-    "base": 6_500,
-    "demo": 6_500,
-    "professional": 25_000,
-}
+_PRODUCT_COST_CENTERS = (
+    "AVENQO",
+    "FISQORA",
+    "JAVENO",
+    "PMC AI ENGINEERING",
+)
 
 
 def _money_minor(entries: list[dict[str, Any]]) -> dict[str, int]:
@@ -36,6 +54,17 @@ def _money_minor(entries: list[dict[str, Any]]) -> dict[str, int]:
     return totals
 
 
+def _included_credits_for_company(company: dict[str, Any]) -> int | None:
+    plan_code = str(company.get("plan") or "").strip().lower()
+    if not plan_code:
+        return None
+    schedule = company.get("price_schedule") or CATALOG_VERSION
+    try:
+        return plan_for_account(plan_code, schedule).monthly_ai_credits
+    except ValueError:
+        return None
+
+
 def build_platform_profitability(db: Session) -> dict[str, Any]:
     overview = build_platform_overview(db, company_scope="all")
     settings = get_settings()
@@ -44,11 +73,15 @@ def build_platform_profitability(db: Session) -> dict[str, Any]:
     usage_alerts = []
     estimated_ai_usd = Decimal("0")
     observed_credit_companies = 0
+    total_storage_bytes = 0
 
     for company in overview.get("companies") or []:
         plan_code = str(company.get("plan") or "")
         credits_used = company.get("ai_credits_used")
-        included = _PLAN_CREDITS.get(plan_code)
+        included = _included_credits_for_company(company)
+        storage_bytes = company.get("storage_bytes_used")
+        if isinstance(storage_bytes, int) and storage_bytes >= 0:
+            total_storage_bytes += storage_bytes
         estimated = None
         usage_ratio = None
         if isinstance(credits_used, int):
@@ -57,7 +90,7 @@ def build_platform_profitability(db: Session) -> dict[str, Any]:
             estimated_ai_usd += estimated
             if included:
                 usage_ratio = credits_used / included
-                if usage_ratio >= 0.75:
+                if usage_ratio >= 0.70:
                     usage_alerts.append({
                         "company_id": company.get("id"),
                         "company_name": company.get("name"),
@@ -65,6 +98,12 @@ def build_platform_profitability(db: Session) -> dict[str, Any]:
                         "ai_credits_used": credits_used,
                         "included_monthly_credits": included,
                         "usage_ratio": round(usage_ratio, 4),
+                        "alert_tier": (
+                            100 if usage_ratio >= 1.0
+                            else 95 if usage_ratio >= 0.95
+                            else 85 if usage_ratio >= 0.85
+                            else 70
+                        ),
                         "classification": company.get("classification"),
                     })
         companies.append({
@@ -76,7 +115,7 @@ def build_platform_profitability(db: Session) -> dict[str, Any]:
             "ai_credits_used": credits_used,
             "included_monthly_credits": included,
             "estimated_ai_provider_cost_usd": None if estimated is None else str(estimated),
-            "storage_bytes": None,
+            "storage_bytes": storage_bytes if isinstance(storage_bytes, int) else None,
             "telephony_cost": None,
             "gross_margin": None,
             "deficit": None,
@@ -85,6 +124,24 @@ def build_platform_profitability(db: Session) -> dict[str, Any]:
 
     infra_entries = overview.get("infrastructure_costs") or []
     infra_status = (overview.get("metric_availability") or {}).get("infrastructure_costs", "unavailable")
+    recorded_providers = {
+        str(entry.get("provider") or "").strip().lower()
+        for entry in infra_entries
+        if isinstance(entry, dict)
+    }
+    vendor_checklist = [
+        {
+            "vendor": name,
+            "scope": scope,
+            "status": (
+                "recorded"
+                if any(part.strip().lower() in recorded_providers for part in name.split("/"))
+                else "unavailable_invoice_required"
+            ),
+            "label": "Enregistré" if any(part.strip().lower() in recorded_providers for part in name.split("/")) else "unavailable / facture requise",
+        }
+        for name, scope in _TRACKED_VENDORS
+    ]
     mrr = overview.get("mrr") or []
     arr = overview.get("arr") or []
     collected = overview.get("avenqo_collected_revenue") or []
@@ -103,8 +160,9 @@ def build_platform_profitability(db: Session) -> dict[str, Any]:
         catalog_reference.append({
             "code": plan.code.value,
             "monthly_price_cad": plan.monthly_price_cad,
+            "annual_price_cad": plan.annual_price_cad,
             "included_monthly_credits": plan.monthly_ai_credits,
-            "source": "live_catalog",
+            "source": "master_2027_01",
         })
 
     return {
@@ -123,6 +181,23 @@ def build_platform_profitability(db: Session) -> dict[str, Any]:
             "mrr_status": (overview.get("metric_availability") or {}).get("mrr", "unavailable"),
             "note": "MRR and ARR come only from stored Live invoices. Catalog prices are not multiplied into revenue.",
         },
+        "pnl": {
+            "revenue": {"status": (overview.get("metric_availability") or {}).get("mrr", "unavailable"), "value": collected or None},
+            "direct_cogs": {"status": "partial" if infra_status == "stored" else "unavailable", "value": None, "note": "facture requise pour les fournisseurs manquants"},
+            "gross_margin": {"status": margin_status, "value": None},
+            "opex": {"status": "unavailable", "value": None, "note": "facture requise"},
+            "operating_income_ebit": {"status": "unavailable", "value": None, "note": "Requiert marge brute et OPEX vérifiés"},
+            "net_income": {"status": "unavailable", "value": None, "note": "Requiert EBIT, intérêts et impôts vérifiés"},
+        },
+        "cost_centers": [
+            {
+                "product": product,
+                "status": "partial" if (product == "AVENQO" and infra_status == "stored") else "unavailable",
+                "note": "facture requise" if product != "AVENQO" or infra_status != "stored" else "Saisies Finance AVENQO uniquement",
+            }
+            for product in _PRODUCT_COST_CENTERS
+        ],
+        "vendor_invoice_checklist": vendor_checklist,
         "catalog_reference": catalog_reference,
         "candidate_policy": candidate_policy_view(),
         "infrastructure_costs": {
@@ -159,8 +234,10 @@ def build_platform_profitability(db: Session) -> dict[str, Any]:
             ),
         },
         "storage": {
-            "status": "unavailable",
-            "note": "Per-company file bytes are not exposed here. Super Admin does not read tenant documents.",
+            "status": "metadata_observed" if total_storage_bytes > 0 else "unavailable",
+            "total_bytes_observed": total_storage_bytes,
+            "invoice_status": "unavailable",
+            "note": "Per-company storage byte metadata only (no tenant document content). Vendor S3 invoices remain required.",
         },
         "telephony": {
             "status": "unavailable",
@@ -184,7 +261,8 @@ def build_platform_profitability(db: Session) -> dict[str, Any]:
             "note": "A company is not marked deficit from catalog prices or hypothetical costs.",
         },
         "forecast": {
-            "status": "unavailable",
-            "note": "Cost forecasts require stored provider invoices. Simulations live in the commercial audit, not in this live view.",
+            "status": "simulation_only",
+            "note": "Projections are mathematical scenarios (not verified vendor invoices).",
+            "scenarios_2027_count": len(simulate_2027_offer_matrix()),
         },
     }
