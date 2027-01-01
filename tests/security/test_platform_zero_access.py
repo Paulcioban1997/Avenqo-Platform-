@@ -227,12 +227,12 @@ def test_platform_catalog_is_read_only_and_locks_canonical_figures(platform_clie
     assert plans["base"] == {
         **plans["base"],
         "monthly_price_cad": 69.99,
-        "included_monthly_credits": 6500,
+        "included_monthly_credits": 15000,
     }
     assert plans["professional"]["monthly_price_cad"] == 199.99
-    assert plans["professional"]["included_monthly_credits"] == 25000
+    assert plans["professional"]["included_monthly_credits"] == 45000
     assert plans["enterprise"]["monthly_price_cad"] == 449.99
-    assert plans["enterprise"]["included_monthly_credits"] == 50000
+    assert plans["enterprise"]["included_monthly_credits"] == 100000
     add_ons = {pack["code"]: pack for pack in body["credit_add_ons"]}
     assert add_ons["credits_25000"]["kind"] == "add_on"
     assert add_ons["credits_25000"]["credits"] == 25000

@@ -311,8 +311,8 @@ def test_stale_ai_balance_is_reported_separately_not_as_current_usage(stats):
     assert ero["ai_credits_used"] == 3250 and ero["purchased_credits_balance"] == 400
     commercial_ai = overview["statistics"]["views"]["commercial"]["ai_credits"]
     assert commercial_ai["used"] == 3250
-    assert commercial_ai["included_allowance_observed"] == 6500
-    assert commercial_ai["utilization_percent"] == 50.0
+    assert commercial_ai["included_allowance_observed"] == 15000
+    assert commercial_ai["utilization_percent"] == 21.7
     assert commercial_ai["purchased_balance_total"] == 400
     test_ai = overview["statistics"]["views"]["test"]["ai_credits"]
     assert test_ai["used"] is None and test_ai["status"] == "unavailable"

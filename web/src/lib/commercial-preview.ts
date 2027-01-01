@@ -27,8 +27,8 @@ export const COMMERCIAL_PREVIEW = {
     maxFileBytes: MASTER_CATALOG.base.maxFileBytes,
     logicalDatabaseBytes: MASTER_CATALOG.base.logicalDatabaseBytes,
     maxImportBytes: MASTER_CATALOG.base.maxImportBytes,
-    storageLabelFr: "100 Go · fichier max 250 Mo",
-    storageLabelEn: "100 GB · 250 MB max file",
+    storageLabelFr: "250 Go · fichier max 1 Go",
+    storageLabelEn: "250 GB · 1 GB max file",
   },
   professional: {
     monthly: MASTER_CATALOG.professional.monthlyCadCents / 100,
@@ -43,8 +43,8 @@ export const COMMERCIAL_PREVIEW = {
     maxFileBytes: MASTER_CATALOG.professional.maxFileBytes,
     logicalDatabaseBytes: MASTER_CATALOG.professional.logicalDatabaseBytes,
     maxImportBytes: MASTER_CATALOG.professional.maxImportBytes,
-    storageLabelFr: "300 Go · fichier max 1 Go",
-    storageLabelEn: "300 GB · 1 GB max file",
+    storageLabelFr: "750 Go · fichier max 5 Go",
+    storageLabelEn: "750 GB · 5 GB max file",
   },
   enterprise: {
     monthly: MASTER_CATALOG.enterprise.monthlyCadCents / 100,
@@ -59,8 +59,8 @@ export const COMMERCIAL_PREVIEW = {
     maxFileBytes: MASTER_CATALOG.enterprise.maxFileBytes,
     logicalDatabaseBytes: MASTER_CATALOG.enterprise.logicalDatabaseBytes,
     maxImportBytes: MASTER_CATALOG.enterprise.maxImportBytes,
-    storageLabelFr: "1 To · fichier max 2 Go",
-    storageLabelEn: "1 TB · 2 GB max file",
+    storageLabelFr: "2 To · fichier max 10 Go",
+    storageLabelEn: "2 TB · 10 GB max file",
   },
   creditPacks: [
     { code: "credits_6500", name: "Starter", credits: 6_500, priceCad: 19.99 },

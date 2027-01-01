@@ -125,11 +125,14 @@ HEAVY_PROFESSIONAL_MULTIPLIERS: dict[str, int] = {
 
 
 def _registry(settings: Settings) -> tuple[dict[str, LLMModelSpec], LLMRateCard]:
-    models = {
+    models: dict[str, str] = {
         "openai": settings.openai_model,
         "anthropic": settings.anthropic_model,
         "gemini": settings.gemini_model,
     }
+    xai_model = getattr(settings, "xai_model", None)
+    if xai_model:
+        models["xai"] = str(xai_model)
     specs = {
         provider: model_spec(provider, model_id, settings.ai_model_rate_card)
         for provider, model_id in models.items()
@@ -271,13 +274,13 @@ def simulate_scale_profitability(
         "enterprise": Decimal("0.10"),
     }
     plan_specs = {
-        "base": (Decimal("39.99"), Decimal("6500")),
-        "professional": (Decimal("89.99"), Decimal("25000")),
-        "enterprise": (Decimal("249.99"), Decimal("100000")),
+        "base": (Decimal("69.99"), Decimal("15000")),
+        "professional": (Decimal("199.99"), Decimal("45000")),
+        "enterprise": (Decimal("449.99"), Decimal("100000")),
     }
     usd_to_cad = Decimal("1") / cad_to_usd
     rows: list[dict[str, object]] = []
-    for n_companies in (10, 100, 1_000, 10_000):
+    for n_companies in (10, 100, 500, 1_000, 5_000, 10_000):
         revenue_cad = Decimal("0")
         total_credits = Decimal("0")
         for plan_key, share in mix.items():

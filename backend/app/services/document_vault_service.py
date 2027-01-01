@@ -135,16 +135,36 @@ class DocumentVaultService:
     def storage_quota(self, company_id: UUID) -> dict[str, Any]:
         from backend.app.models.workspace import TenantDocument
         from backend.app.models.billing import BillingAccount
-        from payments.master_catalog import CATALOG_VERSION, OFFERS_BY_CODE
+        from payments.master_catalog import (
+            CATALOG_VERSION,
+            OFFERS_BY_CODE,
+            PREVIOUS_MASTER_2026_12_OFFERS_BY_CODE,
+            PREVIOUS_MASTER_VERSION,
+        )
 
         company = self._db.get(Company, company_id)
         plan_code = (company.subscription_plan or "base").strip().lower() if company else "base"
+        offer_key = "base" if plan_code == "demo" else plan_code
         quota_bytes = PLAN_STORAGE_QUOTA_BYTES.get(plan_code, PLAN_STORAGE_QUOTA_BYTES["base"])
+        max_file_bytes = PLAN_MAX_FILE_BYTES.get(plan_code, PLAN_MAX_FILE_BYTES["base"])
+        schedule = self._db.scalar(select(BillingAccount.price_schedule).where(BillingAccount.company_id == company_id))
+        if schedule == PREVIOUS_MASTER_VERSION:
+            prev_offer = PREVIOUS_MASTER_2026_12_OFFERS_BY_CODE.get(offer_key)
+            if prev_offer is not None:
+                quota_bytes = prev_offer.document_storage_bytes
+                max_file_bytes = prev_offer.max_document_bytes
+        elif schedule == CATALOG_VERSION or schedule is None:
+            offer = OFFERS_BY_CODE.get(offer_key)
+            if offer is not None:
+                quota_bytes = offer.document_storage_bytes
+                max_file_bytes = offer.max_document_bytes
+
         vault_used = int(
             self._db.scalar(
                 select(func.coalesce(func.sum(CompanyVaultDocument.byte_size), 0)).where(
                     CompanyVaultDocument.company_id == company_id,
                     CompanyVaultDocument.deleted_at.is_(None),
+                    func.coalesce(CompanyVaultDocument.document_kind, "") != "multipart_pending",
                 )
             )
             or 0
@@ -154,9 +174,21 @@ class DocumentVaultService:
                 select(func.count(CompanyVaultDocument.id)).where(
                     CompanyVaultDocument.company_id == company_id,
                     CompanyVaultDocument.deleted_at.is_(None),
+                    func.coalesce(CompanyVaultDocument.document_kind, "") != "multipart_pending",
                 )
             )
             or 0
+        )
+        pending_rows = self._db.scalars(
+            select(CompanyVaultDocument).where(
+                CompanyVaultDocument.company_id == company_id,
+                CompanyVaultDocument.document_kind == "multipart_pending",
+            )
+        ).all()
+        reserved_bytes = sum(
+            max(0, int((row.metadata_json or {}).get("expected_bytes") or 0))
+            for row in pending_rows
+            if (row.metadata_json or {}).get("upload_status") == "pending"
         )
         tenant_used = int(
             self._db.scalar(
@@ -181,6 +213,7 @@ class DocumentVaultService:
                 select(func.count(CompanyVaultDocument.id)).where(
                     CompanyVaultDocument.company_id == company_id,
                     CompanyVaultDocument.deleted_at.is_not(None),
+                    func.coalesce(CompanyVaultDocument.document_kind, "") != "multipart_pending",
                 )
             )
             or 0
@@ -196,19 +229,14 @@ class DocumentVaultService:
         used_bytes = vault_used + tenant_used
         doc_count = vault_count + tenant_count
         s3_cfg = self._s3_config()
-        max_file_bytes = PLAN_MAX_FILE_BYTES.get(plan_code, PLAN_MAX_FILE_BYTES["base"])
-        schedule = self._db.scalar(select(BillingAccount.price_schedule).where(BillingAccount.company_id == company_id))
-        if schedule == CATALOG_VERSION:
-            offer = OFFERS_BY_CODE.get(plan_code)
-            if offer is not None:
-                quota_bytes = offer.document_storage_bytes
-                max_file_bytes = offer.max_document_bytes
         return {
             "plan_code": plan_code,
+            "price_schedule": schedule,
             "quota_bytes": quota_bytes,
             "max_file_bytes": max_file_bytes,
             "used_bytes": used_bytes,
-            "available_bytes": max(0, quota_bytes - used_bytes),
+            "reserved_bytes": reserved_bytes,
+            "available_bytes": max(0, quota_bytes - used_bytes - reserved_bytes),
             "used_percent": round((used_bytes / quota_bytes) * 100, 4) if quota_bytes > 0 else 0.0,
             "documents_count": doc_count,
             "vault_documents_count": vault_count,
@@ -217,6 +245,7 @@ class DocumentVaultService:
             "storage_backend": "s3" if s3_cfg else "local_volume",
             "environment_prefix": self._environment_prefix(),
             "ai_credits_consumed": 0,
+            "cumulative_permanent_quota": True,
         }
 
     def _s3_client(self, s3_cfg: dict[str, str]) -> Any:
@@ -519,7 +548,10 @@ class DocumentVaultService:
 
         cat = (category or "all").strip().lower()
         want_trash = cat == "trash"
-        stmt = select(CompanyVaultDocument).where(CompanyVaultDocument.company_id == user.company_id)
+        stmt = select(CompanyVaultDocument).where(
+            CompanyVaultDocument.company_id == user.company_id,
+            func.coalesce(CompanyVaultDocument.document_kind, "") != "multipart_pending",
+        )
 
         if cat == "invoice_receipt":
             stmt = stmt.where(CompanyVaultDocument.category.in_(["invoice", "receipt", "payment_slip"]))
@@ -708,6 +740,7 @@ class DocumentVaultService:
                 select(CompanyVaultDocument).where(
                     CompanyVaultDocument.id == doc_id,
                     CompanyVaultDocument.company_id == user.company_id,
+                    func.coalesce(CompanyVaultDocument.document_kind, "") != "multipart_pending",
                 )
             )
             if doc is not None and self._can_view(user, doc):
@@ -777,6 +810,291 @@ class DocumentVaultService:
             return True
         return user.role.value.lower() in allowed
 
+    def _assert_not_quarantined(self, doc: CompanyVaultDocument) -> None:
+        scan_status = str((doc.metadata_json or {}).get("scan_status") or "").strip().lower()
+        if scan_status in {"quarantined", "infected"}:
+            raise PermissionError("Ce document est placé en quarantaine pour vérification de sécurité.")
+
+    def init_multipart_upload(
+        self,
+        *,
+        company_id: UUID,
+        filename: str,
+        mime_type: str,
+        expected_bytes: int,
+        title: str = "",
+        category: str = "general",
+        source_module: str = "manual",
+        sha256_hex: str | None = None,
+        uploaded_by_user_id: UUID | None = None,
+    ) -> dict[str, Any]:
+        """Initialize a durable, tenant-isolated direct S3 multipart upload session.
+
+        Reserves company storage quota atomically before any bytes are written.
+        Consumes zero AI credits.
+        """
+        from uuid import uuid4
+
+        if expected_bytes <= 0:
+            raise ValueError("La taille attendue du fichier doit être positive.")
+        ext = Path(filename or "").suffix.lower()
+        if ext in BLOCKED_EXTENSIONS:
+            raise ValueError(f"Type de fichier refusé pour des raisons de sécurité ({ext}).")
+        mime_l = (mime_type or "").strip().lower()
+        if mime_l in {"text/html", "image/svg+xml", "application/javascript", "text/javascript"}:
+            raise ValueError(f"Type MIME refusé pour des raisons de sécurité ({mime_l}).")
+        if mime_l and not any(mime_l.startswith(p) for p in ALLOWED_MIME_PREFIXES):
+            raise ValueError(f"Type MIME non autorisé ({mime_l}).")
+
+        # Per-company SHA-256 deduplication (never cross-tenant)
+        norm_sha = (sha256_hex or "").strip().lower()
+        if norm_sha and len(norm_sha) == 64:
+            existing = self._db.scalar(
+                select(CompanyVaultDocument).where(
+                    CompanyVaultDocument.company_id == company_id,
+                    CompanyVaultDocument.sha256_hex == norm_sha,
+                    CompanyVaultDocument.deleted_at.is_(None),
+                    func.coalesce(CompanyVaultDocument.document_kind, "") != "multipart_pending",
+                )
+            )
+            if existing is not None:
+                return {
+                    "deduplicated": True,
+                    "session_id": str(existing.id),
+                    "document": self.serialize(existing),
+                    "ai_credits_consumed": 0,
+                }
+
+        # Atomic lock on company row in PostgreSQL before quota check
+        dialect = getattr(getattr(self._db.get_bind(), "dialect", None), "name", "")
+        if dialect == "postgresql":
+            self._db.execute(select(Company.id).where(Company.id == company_id).with_for_update()).scalar_one_or_none()
+
+        quota = self.storage_quota(company_id)
+        max_file_bytes = int(quota["max_file_bytes"])
+        available_bytes = int(quota["available_bytes"])
+        if expected_bytes > max_file_bytes:
+            raise StorageLimitExceededError(
+                f"Fichier trop volumineux pour votre forfait ({max_file_bytes // (10**6)} Mo max)."
+            )
+        if expected_bytes > available_bytes:
+            raise StorageLimitExceededError("Quota de stockage de votre abonnement dépassé.")
+
+        safe_name = _safe_filename(filename)[:64]
+        token = uuid4().hex
+        key = f"{self._environment_prefix()}/{company_id}/vault/{token}/{safe_name}"
+        s3_cfg = self._s3_config()
+        if s3_cfg:
+            client = self._s3_client(s3_cfg)
+            resp = client.create_multipart_upload(
+                Bucket=s3_cfg["bucket"],
+                Key=key,
+                ContentType=mime_type or "application/octet-stream",
+            )
+            s3_upload_id = str(resp["UploadId"])
+            backend = "s3"
+        else:
+            s3_upload_id = f"local-{token}"
+            backend = "local_volume"
+
+        now = datetime.now(timezone.utc)
+        pending_doc = CompanyVaultDocument(
+            company_id=company_id,
+            source_module=source_module,
+            category=category,
+            document_kind="multipart_pending",
+            title=(title.strip() or filename or "Document")[:255],
+            filename=_safe_filename(filename),
+            mime_type=mime_type or "application/octet-stream",
+            byte_size=0,
+            sha256_hex=norm_sha if len(norm_sha) == 64 else "",
+            storage_backend=backend,
+            storage_key=key,
+            version_number=1,
+            is_original=True,
+            visibility_roles_json=[],
+            metadata_json={
+                "upload_status": "pending",
+                "s3_upload_id": s3_upload_id,
+                "expected_bytes": int(expected_bytes),
+                "reserved": True,
+                "scan_status": "pending",
+                "multipart_direct": True,
+                "initiated_at": now.isoformat(),
+            },
+            uploaded_by_user_id=uploaded_by_user_id,
+            deleted_at=now,
+        )
+        self._db.add(pending_doc)
+        self._db.commit()
+        self._db.refresh(pending_doc)
+        return {
+            "deduplicated": False,
+            "session_id": str(pending_doc.id),
+            "upload_id": s3_upload_id,
+            "storage_backend": backend,
+            "part_size_bytes": MULTIPART_CHUNK_BYTES,
+            "expected_bytes": int(expected_bytes),
+            "object_key": key,
+            "ai_credits_consumed": 0,
+        }
+
+    def _get_pending_multipart(self, company_id: UUID, session_id: UUID) -> CompanyVaultDocument:
+        doc = self._db.scalar(
+            select(CompanyVaultDocument).where(
+                CompanyVaultDocument.id == session_id,
+                CompanyVaultDocument.company_id == company_id,
+                CompanyVaultDocument.document_kind == "multipart_pending",
+            )
+        )
+        if doc is None or (doc.metadata_json or {}).get("upload_status") != "pending":
+            raise FileNotFoundError("Session de téléversement introuvable ou expirée.")
+        return doc
+
+    def presign_multipart_part(
+        self,
+        *,
+        company_id: UUID,
+        session_id: UUID,
+        part_number: int,
+        expires_in_seconds: int = 900,
+    ) -> dict[str, Any]:
+        if part_number < 1 or part_number > 10_000:
+            raise ValueError("Numéro de bloc invalide (1 à 10 000).")
+        doc = self._get_pending_multipart(company_id, session_id)
+        meta = dict(doc.metadata_json or {})
+        upload_id = str(meta["s3_upload_id"])
+        ttl = min(max(int(expires_in_seconds), 60), 3600)
+        s3_cfg = self._s3_config()
+        if doc.storage_backend == "s3" and s3_cfg:
+            client = self._s3_client(s3_cfg)
+            url = client.generate_presigned_url(
+                "upload_part",
+                Params={
+                    "Bucket": s3_cfg["bucket"],
+                    "Key": doc.storage_key,
+                    "UploadId": upload_id,
+                    "PartNumber": part_number,
+                },
+                ExpiresIn=ttl,
+            )
+        else:
+            url = f"/api/v1/documents-vault/multipart/local-part/{session_id}/{part_number}"
+        return {
+            "session_id": str(doc.id),
+            "part_number": part_number,
+            "url": url,
+            "expires_in_seconds": ttl,
+            "ai_credits_consumed": 0,
+        }
+
+    def complete_multipart_upload(
+        self,
+        *,
+        company_id: UUID,
+        session_id: UUID,
+        parts: list[dict[str, Any]],
+        sha256_hex: str | None = None,
+        actual_bytes_override: int | None = None,
+        scan_status: str = "clean",
+    ) -> dict[str, Any]:
+        """Complete multipart upload, verify actual HeadObject size, apply dedup & scan status."""
+        from sqlalchemy.orm.attributes import flag_modified
+
+        doc = self._get_pending_multipart(company_id, session_id)
+        meta = dict(doc.metadata_json or {})
+        upload_id = str(meta["s3_upload_id"])
+        expected_bytes = int(meta.get("expected_bytes") or 0)
+        s3_cfg = self._s3_config()
+        actual_size = int(actual_bytes_override) if actual_bytes_override is not None else expected_bytes
+
+        if doc.storage_backend == "s3" and s3_cfg:
+            client = self._s3_client(s3_cfg)
+            formatted_parts = sorted(
+                [{"ETag": str(p["etag"]), "PartNumber": int(p["part_number"])} for p in parts],
+                key=lambda x: x["PartNumber"],
+            )
+            client.complete_multipart_upload(
+                Bucket=s3_cfg["bucket"],
+                Key=doc.storage_key,
+                UploadId=upload_id,
+                MultipartUpload={"Parts": formatted_parts},
+            )
+            head = client.head_object(Bucket=s3_cfg["bucket"], Key=doc.storage_key)
+            actual_size = int(head.get("ContentLength") or 0)
+
+            quota = self.storage_quota(company_id)
+            max_file_bytes = int(quota["max_file_bytes"])
+            # Quota already reserved expected_bytes, so allow actual <= available + expected
+            if actual_size > max_file_bytes or actual_size > int(quota["available_bytes"]) + expected_bytes:
+                try:
+                    client.delete_object(Bucket=s3_cfg["bucket"], Key=doc.storage_key)
+                except Exception:
+                    pass
+                self._db.delete(doc)
+                self._db.commit()
+                raise StorageLimitExceededError("La taille réelle du fichier dépasse votre quota autorisé.")
+        else:
+            quota = self.storage_quota(company_id)
+            if actual_size > int(quota["max_file_bytes"]) or actual_size > int(quota["available_bytes"]) + expected_bytes:
+                self._db.delete(doc)
+                self._db.commit()
+                raise StorageLimitExceededError("La taille réelle du fichier dépasse votre quota autorisé.")
+
+        norm_sha = (sha256_hex or doc.sha256_hex or "").strip().lower()
+        if norm_sha and len(norm_sha) == 64:
+            existing = self._db.scalar(
+                select(CompanyVaultDocument).where(
+                    CompanyVaultDocument.company_id == company_id,
+                    CompanyVaultDocument.sha256_hex == norm_sha,
+                    CompanyVaultDocument.id != doc.id,
+                    CompanyVaultDocument.deleted_at.is_(None),
+                    func.coalesce(CompanyVaultDocument.document_kind, "") != "multipart_pending",
+                )
+            )
+            if existing is not None:
+                if doc.storage_backend == "s3" and s3_cfg:
+                    try:
+                        self._s3_client(s3_cfg).delete_object(Bucket=s3_cfg["bucket"], Key=doc.storage_key)
+                    except Exception:
+                        pass
+                self._db.delete(doc)
+                self._db.commit()
+                return {"deduplicated": True, "document": self.serialize(existing), "ai_credits_consumed": 0}
+
+        safe_scan = scan_status.strip().lower() if scan_status.strip().lower() in {"clean", "quarantined", "infected", "pending"} else "clean"
+        doc.document_kind = "upload"
+        doc.byte_size = actual_size
+        if norm_sha and len(norm_sha) == 64:
+            doc.sha256_hex = norm_sha
+        doc.deleted_at = None
+        meta["upload_status"] = "completed"
+        meta["reserved"] = False
+        meta["scan_status"] = safe_scan
+        meta["completed_at"] = datetime.now(timezone.utc).isoformat()
+        doc.metadata_json = meta
+        flag_modified(doc, "metadata_json")
+        self._db.commit()
+        self._db.refresh(doc)
+        return {"deduplicated": False, "document": self.serialize(doc), "ai_credits_consumed": 0}
+
+    def abort_multipart_upload(self, *, company_id: UUID, session_id: UUID) -> dict[str, Any]:
+        doc = self._get_pending_multipart(company_id, session_id)
+        meta = dict(doc.metadata_json or {})
+        s3_cfg = self._s3_config()
+        if doc.storage_backend == "s3" and s3_cfg:
+            try:
+                self._s3_client(s3_cfg).abort_multipart_upload(
+                    Bucket=s3_cfg["bucket"],
+                    Key=doc.storage_key,
+                    UploadId=str(meta["s3_upload_id"]),
+                )
+            except Exception:
+                pass
+        self._db.delete(doc)
+        self._db.commit()
+        return {"aborted": True, "session_id": str(session_id), "ai_credits_consumed": 0}
+
     def get_document_bytes(self, user: User, document_id: UUID) -> tuple[CompanyVaultDocument, bytes]:
         doc = self._db.scalar(
             select(CompanyVaultDocument).where(
@@ -786,6 +1104,7 @@ class DocumentVaultService:
         )
         if doc is None or not self._can_view(user, doc):
             raise FileNotFoundError("Document introuvable ou accès refusé.")
+        self._assert_not_quarantined(doc)
         return doc, self._read_bytes(doc)
 
     def build_zip(self, user: User, document_ids: list[UUID]) -> bytes:
@@ -838,6 +1157,7 @@ class DocumentVaultService:
         )
         if doc is None:
             raise FileNotFoundError("Document introuvable.")
+        self._assert_not_quarantined(doc)
         return doc, self._read_bytes(doc)
 
     @staticmethod

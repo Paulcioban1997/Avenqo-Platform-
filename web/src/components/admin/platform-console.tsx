@@ -1463,8 +1463,8 @@ function CommercialCatalogPanel({
           </div>
           <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">
             {t(
-              "Le pack de 25 000 crédits (credits_25000 et professional_25000) est un complément. Il ne remplace pas les 25 000 crédits inclus chaque mois dans Professional.",
-              "The 25,000-credit pack (credits_25000 and professional_25000) is an add-on. It does not replace the 25,000 credits included each month in Professional.",
+              "Le pack de 25 000 crédits (credits_25000 et professional_25000) est un complément. Il ne remplace pas les crédits mensuels inclus dans chaque forfait (Base 15 000, Professional 45 000, Enterprise 100 000).",
+              "The 25,000-credit pack (credits_25000 and professional_25000) is an add-on. It does not replace the monthly credits included in each plan (Base 15,000, Professional 45,000, Enterprise 100,000).",
             )}
           </p>
           {catalog.credit_add_on_aliases.map((alias) => (

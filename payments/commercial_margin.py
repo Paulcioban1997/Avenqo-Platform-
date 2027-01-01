@@ -33,11 +33,25 @@ def voice_pack_cost_cad(minutes: int) -> Decimal:
 # certification. These are deliberately not runtime entitlements or Stripe
 # prices. Document storage is separate from the dataset import limits.
 CAPACITY_TARGETS = {
-    "base": (None, 6_500, 500, 1),
-    "professional": (None, 25_000, 2_048, 3),
-    "enterprise": (None, 50_000, 3_072, 10),
+    "base": (None, 15_000, 250, 1),
+    "professional": (None, 45_000, 750, 3),
+    "enterprise": (None, 100_000, 2_000, 10),
 }
 MINIMUM_TARGET_MARGIN = Decimal("0.70")
+OPTIMAL_TARGET_MARGIN_LOW = Decimal("0.80")
+OPTIMAL_TARGET_MARGIN_HIGH = Decimal("0.85")
+
+STORAGE_PROVIDER_RATES_USD_PER_TB: dict[str, Decimal] = {
+    "backblaze_b2": Decimal("6.95"),
+    "cloudflare_r2": Decimal("18.50"),
+    "tigris": Decimal("20.00"),
+}
+
+DEFAULT_OTHER_DIRECT_CAD_PER_MONTH: dict[str, Decimal] = {
+    "base": Decimal("5.00"),
+    "professional": Decimal("15.00"),
+    "enterprise": Decimal("30.00"),
+}
 
 
 def capacity_target_margin(
@@ -57,3 +71,57 @@ def capacity_target_margin(
         + Decimal(document_storage_gib) * OBJECT_STORAGE_USD_PER_GIB * FX_USD_CAD * provider_multiplier
     )
     return gross_margin(price_cad, monthly_direct * months)
+
+
+def simulate_2027_offer_matrix(
+    *,
+    utilization_levels: tuple[Decimal, ...] = (Decimal("0.30"), Decimal("0.60"), Decimal("1.00")),
+    storage_providers: tuple[str, ...] = ("backblaze_b2", "cloudflare_r2", "tigris"),
+    fx_usd_cad: Decimal = FX_USD_CAD,
+    include_cost_shock: bool = True,
+) -> list[dict[str, object]]:
+    """Simulate all 6 canonical 2027 offers (Base/Pro/Ent x Month/Year).
+
+    Clearly marked scenario_only — not verified vendor invoices.
+    """
+    from payments.master_catalog import OFFERS, TB
+
+    multipliers = (Decimal("1.00"), Decimal("1.20")) if include_cost_shock else (Decimal("1.00"),)
+    rows: list[dict[str, object]] = []
+    for provider in storage_providers:
+        storage_usd_per_tb = STORAGE_PROVIDER_RATES_USD_PER_TB[provider]
+        for offer in OFFERS:
+            storage_tb = Decimal(offer.document_storage_bytes) / Decimal(TB)
+            other_direct = DEFAULT_OTHER_DIRECT_CAD_PER_MONTH[offer.code]
+            for interval in ("month", "year"):
+                months = Decimal(12 if interval == "year" else 1)
+                price_cad = Decimal(offer.annual_cad_cents if interval == "year" else offer.monthly_cad_cents) / 100
+                fee_cad = stripe_fee(price_cad)
+                monthly_revenue_equiv = price_cad / months
+                for util in utilization_levels:
+                    for mult in multipliers:
+                        ai_cad = Decimal(offer.monthly_ai_credits) * util * CREDIT_COST_USD * fx_usd_cad * mult
+                        storage_cad = storage_tb * util * storage_usd_per_tb * fx_usd_cad * mult
+                        direct_monthly_cad = ai_cad + storage_cad + (other_direct * mult)
+                        total_cost_cad = direct_monthly_cad * months + fee_cad
+                        margin = ((price_cad - total_cost_cad) / price_cad).quantize(Decimal("0.0001"))
+                        rows.append({
+                            "offer": offer.code,
+                            "interval": interval,
+                            "storage_provider": provider,
+                            "storage_usd_per_tb": float(storage_usd_per_tb),
+                            "utilization_pct": int(util * 100),
+                            "cost_shock_pct": int((mult - 1) * 100),
+                            "monthly_revenue_equiv_cad": float(monthly_revenue_equiv.quantize(Decimal("0.01"))),
+                            "monthly_ai_cost_cad": float(ai_cad.quantize(Decimal("0.01"))),
+                            "monthly_storage_cost_cad": float(storage_cad.quantize(Decimal("0.01"))),
+                            "monthly_other_direct_cad": float((other_direct * mult).quantize(Decimal("0.01"))),
+                            "monthly_stripe_fee_equiv_cad": float((fee_cad / months).quantize(Decimal("0.01"))),
+                            "monthly_total_cost_cad": float((total_cost_cad / months).quantize(Decimal("0.01"))),
+                            "gross_margin": float(margin),
+                            "gross_margin_pct": float((margin * 100).quantize(Decimal("0.1"))),
+                            "target_70_met": margin >= MINIMUM_TARGET_MARGIN,
+                            "optimal_80_met": margin >= OPTIMAL_TARGET_MARGIN_LOW,
+                            "evidence_status": "scenario_only",
+                        })
+    return rows

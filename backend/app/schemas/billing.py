@@ -98,7 +98,7 @@ class AICreditBalanceResponse(BaseModel):
     consumed_percent: float | None = None
     remaining_percent: float | None = None
     alert_level: int | None = None
-    alert_thresholds: list[int] = [50, 75, 90, 100]
+    alert_thresholds: list[int] = [70, 85, 95, 100]
 
 
 class PaymentMethodSummary(BaseModel):

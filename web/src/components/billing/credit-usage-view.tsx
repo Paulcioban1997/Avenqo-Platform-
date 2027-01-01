@@ -78,7 +78,7 @@ export function CreditUsageView() {
   const [usage, setUsage] = useState<UsagePayload | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [limits, setLimits] = useState<InternalLimit[]>([]);
-  const [thresholds, setThresholds] = useState<number[]>([50, 75, 90, 100]);
+  const [thresholds, setThresholds] = useState<number[]>([70, 85, 95, 100]);
   const [scopeType, setScopeType] = useState("employee");
   const [scopeKey, setScopeKey] = useState("");
   const [monthlyCap, setMonthlyCap] = useState("");
@@ -103,7 +103,7 @@ export function CreditUsageView() {
         if (cancelled) return;
         setUsage(usagePayload);
         setHistory(Array.isArray(historyPayload?.items) ? historyPayload.items : []);
-        setThresholds(Array.isArray(alertPayload?.thresholds) ? alertPayload.thresholds : [50, 75, 90, 100]);
+        setThresholds(Array.isArray(alertPayload?.thresholds) ? alertPayload.thresholds : [70, 85, 95, 100]);
         setLimits(Array.isArray(limitPayload) ? limitPayload : []);
         setError(null);
       })

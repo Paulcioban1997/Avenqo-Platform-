@@ -6,7 +6,12 @@ from enum import StrEnum
 from typing import Any
 
 from modules.registry import BUSINESS_MODULE_REGISTRY
-from payments.master_catalog import CATALOG_VERSION, OFFERS_BY_CODE
+from payments.master_catalog import (
+    CATALOG_VERSION,
+    OFFERS_BY_CODE,
+    PREVIOUS_MASTER_2026_12_OFFERS_BY_CODE,
+    PREVIOUS_MASTER_VERSION,
+)
 
 
 class PlanCode(StrEnum):
@@ -137,11 +142,25 @@ PLANS_BY_CODE = {plan.code: plan for plan in INTERNAL_COMPATIBILITY_PLANS}
 
 
 def plan_for_account(code: PlanCode | str, price_schedule: str | None) -> SubscriptionPlan:
-    """Keep the pre-Master terms for existing accounts, including negotiated Enterprise."""
+    """Keep prior Master and pre-Master terms for existing accounts, including negotiated Enterprise."""
     plan = get_plan(code)
     if price_schedule == CATALOG_VERSION:
         return plan
-    previous = PRE_MASTER_PLANS_BY_CODE.get(PlanCode.BASE if plan.code == PlanCode.DEMO else plan.code)
+    base_key = PlanCode.BASE if plan.code == PlanCode.DEMO else plan.code
+    if price_schedule == PREVIOUS_MASTER_VERSION:
+        prev_offer = PREVIOUS_MASTER_2026_12_OFFERS_BY_CODE.get(base_key.value)
+        if prev_offer is not None:
+            return replace(
+                plan,
+                max_selectable_modules=prev_offer.modules,
+                max_sites=prev_offer.locations,
+                monthly_price_cad=prev_offer.monthly_cad_cents / 100,
+                monthly_price_usd=None,
+                annual_price_cad=prev_offer.annual_cad_cents / 100,
+                monthly_ai_credits=prev_offer.monthly_ai_credits,
+                requires_sales_contact=False,
+            )
+    previous = PRE_MASTER_PLANS_BY_CODE.get(base_key)
     return replace(previous, code=plan.code) if previous is not None else plan
 
 

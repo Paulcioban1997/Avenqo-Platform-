@@ -1462,7 +1462,7 @@ export function BillingView() {
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-white/[0.02] border border-slate-200/60 dark:border-white/[0.06] space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-slate-500 font-medium">{locale.startsWith("fr") ? "Prix de référence CAD" : "CAD reference price"}:</span>
-                <span className="text-base font-extrabold text-slate-900 dark:text-white">{new Intl.NumberFormat(locale, { style: "currency", currency: "CAD" }).format(89.99)} / mois</span>
+                <span className="text-base font-extrabold text-slate-900 dark:text-white">{new Intl.NumberFormat(locale, { style: "currency", currency: "CAD" }).format(199.99)} / mois</span>
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-500 font-medium">{billingTranslations.billingPeriod}:</span>

@@ -281,7 +281,7 @@ it("shows the canonical catalog as read-only and labels the 25000 pack as an add
   expect(legacyPack).toHaveTextContent("Complément");
   expect(normalizeSpaces(currentPack.textContent)).toContain("69,99 CAD");
   expect(normalizeSpaces(legacyPack.textContent)).toContain("25,00 CAD");
-  expect(catalog).toHaveTextContent("ne remplace pas les 25 000");
+  expect(catalog).toHaveTextContent("ne remplace pas les crédits mensuels inclus");
   expect(within(catalog).queryByRole("button")).not.toBeInTheDocument();
   expect(within(catalog).queryByRole("textbox")).not.toBeInTheDocument();
   expect(within(catalog).queryByRole("combobox")).not.toBeInTheDocument();

@@ -9,7 +9,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from decimal import Decimal
 
-CATALOG_VERSION = "master_2026_12_28"
+CATALOG_VERSION = "master_2027_01"
+PREVIOUS_MASTER_VERSION = "master_2026_12_28"
 CAPACITY_CERTIFIED = False
 TRIAL_DAYS = 7
 GB = 10**9
@@ -34,12 +35,40 @@ class MasterOffer:
     self_service: bool = True
 
 
-OFFERS = (
+# Grandfathered snapshot of the 2026-12-28 Master catalog (preserved for existing accounts).
+PREVIOUS_MASTER_2026_12_OFFERS = (
     MasterOffer("base", 6999, 74999, 2, 6500, 100 * GB, 250 * MB, 2 * GB, 100 * MB, 1),
     MasterOffer("professional", 19999, 214999, 5, 25000, 300 * GB, GB, 4 * GB, 250 * MB, 3),
     MasterOffer("enterprise", 44999, 479999, 11, 50000, TB, 2 * GB, 10 * GB, 500 * MB, 10),
 )
+PREVIOUS_MASTER_2026_12_OFFERS_BY_CODE = {offer.code: offer for offer in PREVIOUS_MASTER_2026_12_OFFERS}
+
+# Canonical AVENQO 2027 target catalog. Remains CAPACITY_CERTIFIED = False until
+# real vendor invoices and object storage provider choice (Backblaze B2 vs Tigris)
+# are validated by PMC Solutions AI Inc.
+OFFERS = (
+    MasterOffer("base", 6999, 74999, 2, 15000, 250 * GB, GB, 5 * GB, GB, 1),
+    MasterOffer("professional", 19999, 214999, 5, 45000, 750 * GB, 5 * GB, 15 * GB, 2 * GB, 3),
+    MasterOffer("enterprise", 44999, 479999, 11, 100000, 2 * TB, 10 * GB, 50 * GB, 5 * GB, 10),
+)
 OFFERS_BY_CODE = {offer.code: offer for offer in OFFERS}
+
+
+@dataclass(frozen=True, slots=True)
+class EnterpriseStorageExtension:
+    code: str
+    capacity_bytes: int
+    label_fr: str
+    label_en: str
+    quote_only: bool = True
+    purchase_enabled: bool = False
+
+
+ENTERPRISE_STORAGE_EXTENSIONS = (
+    EnterpriseStorageExtension("enterprise_storage_5tb", 5 * TB, "5 To sur devis", "5 TB on quote"),
+    EnterpriseStorageExtension("enterprise_storage_10tb", 10 * TB, "10 To sur devis", "10 TB on quote"),
+    EnterpriseStorageExtension("enterprise_storage_25tb_plus", 25 * TB, "25 To+ sur devis", "25 TB+ on quote"),
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,13 +91,21 @@ EXTENSIONS = (
     MasterExtension("location", 2499, "month", 1),
 )
 WARNING_PERCENTAGES = (70, 85, 95)
-GROWTH_COMPANIES = (100, 500, 1000, 5000, 10000)
+GROWTH_COMPANIES = (10, 100, 500, 1000, 5000, 10000)
+
+# Reference object-storage rates verified 2027-01-01 (kept outside master_catalog_view()).
+OBJECT_STORAGE_RATES_USD_PER_TB: dict[str, Decimal] = {
+    "backblaze_b2": Decimal("6.95"),
+    "cloudflare_r2": Decimal("18.50"),
+    "tigris": Decimal("20.00"),
+}
 
 
 def master_catalog_view() -> dict[str, object]:
     """A separate, non-saleable version of the catalog, not an enforcement API."""
     return {
         "version": CATALOG_VERSION,
+        "previous_version": PREVIOUS_MASTER_VERSION,
         "currency": "CAD",
         "tax_included": False,
         "approved_by_owner": True,
@@ -78,9 +115,10 @@ def master_catalog_view() -> dict[str, object]:
         "storage_unit": "decimal_bytes",
         "warning_percentages": list(WARNING_PERCENTAGES),
         "historical_entitlements_unchanged": True,
-        "enterprise_500mb_import_requires_load_test": True,
+        "enterprise_5gb_import_requires_load_test": True,
         "offers": [asdict(offer) for offer in OFFERS],
         "proposed_extensions": [asdict(extension) for extension in EXTENSIONS],
+        "enterprise_storage_extensions": [asdict(ext) for ext in ENTERPRISE_STORAGE_EXTENSIONS],
         "voice": "separate_explicit_consent",
     }
 

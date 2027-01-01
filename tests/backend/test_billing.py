@@ -571,7 +571,7 @@ def test_checkout_et_cycle_abonnement(billing_environment, monkeypatch) -> None:
     assert [plan["monthly_price_cad"] for plan in catalog] == [69.99, 199.99, 449.99]
     assert [plan["monthly_price_usd"] for plan in catalog] == [None, None, None]
     assert [plan["requires_sales_contact"] for plan in catalog] == [False, False, False]
-    assert [plan["monthly_ai_credits"] for plan in catalog] == [6500, 25000, 50000]
+    assert [plan["monthly_ai_credits"] for plan in catalog] == [15000, 45000, 100000]
     assert [plan["max_sites"] for plan in catalog] == [1, 3, 10]
 
     # Un nouveau tenant peut ouvrir le portail : le Customer Stripe est créé à la demande.

@@ -59,6 +59,8 @@ class LLMModelSpec:
     pricing_version: str = "default"
     pricing_source: str = "configuration"
     pricing_effective_from: str = ""
+    long_context_threshold_tokens: int | None = None
+    long_context_multiplier: Decimal = Decimal("1")
 
     def cost_for(self, usage: LLMUsage) -> Decimal:
         cached_tokens = min(usage.cached_input_tokens, usage.input_tokens)
@@ -66,12 +68,22 @@ class LLMModelSpec:
         writes = min(max(usage.cache_creation_input_tokens, 0), uncached_tokens)
         writes_1h = min(max(usage.cache_creation_1h_input_tokens, 0), writes)
         uncached_tokens -= writes
+        mult = (
+            self.long_context_multiplier
+            if self.long_context_threshold_tokens is not None
+            and usage.input_tokens >= self.long_context_threshold_tokens
+            and self.long_context_multiplier > 1
+            else Decimal("1")
+        )
         token_cost = (
-            Decimal(uncached_tokens) * self.input_cost_per_million_usd
-            + Decimal(writes - writes_1h) * self.input_cost_per_million_usd * Decimal("1.25")
-            + Decimal(writes_1h) * self.input_cost_per_million_usd * Decimal("2")
-            + Decimal(cached_tokens) * self.cached_input_cost_per_million_usd
-            + Decimal(usage.output_tokens) * self.output_cost_per_million_usd
+            (
+                Decimal(uncached_tokens) * self.input_cost_per_million_usd
+                + Decimal(writes - writes_1h) * self.input_cost_per_million_usd * Decimal("1.25")
+                + Decimal(writes_1h) * self.input_cost_per_million_usd * Decimal("2")
+                + Decimal(cached_tokens) * self.cached_input_cost_per_million_usd
+                + Decimal(usage.output_tokens) * self.output_cost_per_million_usd
+            )
+            * mult
         ) / Decimal(1_000_000)
         return token_cost + Decimal(usage.tool_calls) * self.tool_call_cost_usd
 
@@ -175,13 +187,13 @@ _DEFAULT_RATES: dict[tuple[str, str], dict[str, str]] = {
     },
     ("anthropic", "claude-haiku-5-5"): {
         "input_cost_per_million_usd": "0.10",
-        "cached_input_cost_per_million_usd": "0.025",
+        "cached_input_cost_per_million_usd": "0.01",
         "output_cost_per_million_usd": "0.50",
         "tool_call_cost_usd": "0",
     },
     ("anthropic", "claude-5-5-haiku"): {
         "input_cost_per_million_usd": "0.10",
-        "cached_input_cost_per_million_usd": "0.025",
+        "cached_input_cost_per_million_usd": "0.01",
         "output_cost_per_million_usd": "0.50",
         "tool_call_cost_usd": "0",
     },
@@ -222,14 +234,14 @@ _DEFAULT_RATES: dict[tuple[str, str], dict[str, str]] = {
         "tool_call_cost_usd": "0",
     },
     ("anthropic", "claude-opus-5-6"): {
-        "input_cost_per_million_usd": "10.00",
-        "cached_input_cost_per_million_usd": "1.00",
-        "output_cost_per_million_usd": "50.00",
+        "input_cost_per_million_usd": "4.00",
+        "cached_input_cost_per_million_usd": "0.20",
+        "output_cost_per_million_usd": "20.00",
         "tool_call_cost_usd": "0",
     },
     ("xai", "grok-4.7"): {
         "input_cost_per_million_usd": "2.00",
-        "cached_input_cost_per_million_usd": "0.55",
+        "cached_input_cost_per_million_usd": "0.50",
         "output_cost_per_million_usd": "6.00",
         "tool_call_cost_usd": "0",
     },
@@ -240,14 +252,14 @@ _DEFAULT_RATES: dict[tuple[str, str], dict[str, str]] = {
         "tool_call_cost_usd": "0",
     },
     ("xai", "grok-4.5"): {
-        "input_cost_per_million_usd": "1.75",
-        "cached_input_cost_per_million_usd": "0.40",
-        "output_cost_per_million_usd": "5.00",
+        "input_cost_per_million_usd": "2.00",
+        "cached_input_cost_per_million_usd": "0.30",
+        "output_cost_per_million_usd": "6.00",
         "tool_call_cost_usd": "0",
     },
     ("xai", "grok-4.3"): {
         "input_cost_per_million_usd": "1.25",
-        "cached_input_cost_per_million_usd": "0.25",
+        "cached_input_cost_per_million_usd": "0.20",
         "output_cost_per_million_usd": "2.50",
         "tool_call_cost_usd": "0",
     },
@@ -546,8 +558,8 @@ _KNOWN_MODEL_PROFILES: dict[tuple[str, str], dict[str, object]] = {
         "speed_tier": 2,
         "task_suitability": ["business_reasoning", "tool_orchestration"],
         "pricing_source": "https://platform.claude.com/docs/en/about-claude/pricing",
-        "pricing_version": "claude-opus-5-6-standard-2026-12",
-        "pricing_effective_from": "2026-12-01",
+        "pricing_version": "claude-opus-5-6-standard-2027-01-01",
+        "pricing_effective_from": "2027-01-01",
     },
     ("xai", "grok-4.7"): {
         "capabilities": ["text", "tool_calling", "structured_output", "reasoning", "long_context"],
@@ -557,8 +569,10 @@ _KNOWN_MODEL_PROFILES: dict[tuple[str, str], dict[str, object]] = {
         "speed_tier": 2,
         "task_suitability": ["business_question", "business_reasoning", "tool_orchestration"],
         "pricing_source": "https://docs.x.ai/docs/models",
-        "pricing_version": "grok-4.7-standard-2026-12",
-        "pricing_effective_from": "2026-12-01",
+        "pricing_version": "grok-4.7-standard-2027-01-01",
+        "pricing_effective_from": "2027-01-01",
+        "long_context_threshold_tokens": 200_000,
+        "long_context_multiplier": "2",
     },
     ("xai", "grok-4.6"): {
         "capabilities": ["text", "tool_calling", "structured_output", "reasoning", "long_context"],
@@ -579,8 +593,8 @@ _KNOWN_MODEL_PROFILES: dict[tuple[str, str], dict[str, object]] = {
         "speed_tier": 2,
         "task_suitability": ["business_question", "business_reasoning", "tool_orchestration"],
         "pricing_source": "https://docs.x.ai/docs/models",
-        "pricing_version": "grok-4.5-standard-2026-12",
-        "pricing_effective_from": "2026-12-01",
+        "pricing_version": "grok-4.5-standard-2027-01-01",
+        "pricing_effective_from": "2027-01-01",
     },
     ("xai", "grok-4.3"): {
         "capabilities": ["text", "tool_calling", "structured_output", "fast_response", "low_cost", "long_context"],
@@ -590,8 +604,8 @@ _KNOWN_MODEL_PROFILES: dict[tuple[str, str], dict[str, object]] = {
         "speed_tier": 1,
         "task_suitability": ["classification", "extraction", "business_question", "tool_orchestration"],
         "pricing_source": "https://docs.x.ai/docs/models",
-        "pricing_version": "grok-4.3-standard-2026-12",
-        "pricing_effective_from": "2026-12-01",
+        "pricing_version": "grok-4.3-standard-2027-01-01",
+        "pricing_effective_from": "2027-01-01",
     },
     ("xai", "grok-4.20-0309-non-reasoning"): {
         "capabilities": ["text", "tool_calling", "structured_output", "fast_response", "low_cost", "long_context"],
@@ -756,6 +770,21 @@ def model_spec(
         if isinstance(raw_suitability, (list, tuple, set, frozenset))
         else ()
     )
+    # Fail closed on paid providers for known catalog models or explicit non-positive pricing overrides.
+    explicit_price_keys = {"input_cost_per_million_usd", "output_cost_per_million_usd"}
+    has_explicit_price = bool(
+        (provider, model_id) in _KNOWN_MODEL_PROFILES
+        or (explicit_price_keys & set(configured.keys()))
+        or (metadata and (explicit_price_keys & set(metadata.keys())))
+    )
+    if provider in {"openai", "anthropic", "gemini", "xai", "vertex"} and has_explicit_price:
+        if rate_kwargs["input_cost_per_million_usd"] <= 0 or rate_kwargs["output_cost_per_million_usd"] <= 0:
+            raise ValueError(
+                f"Paid provider model '{provider}:{model_id}' requires positive input and output pricing."
+            )
+    raw_lc_threshold = configured.get("long_context_threshold_tokens", profile.get("long_context_threshold_tokens"))
+    lc_threshold = int(str(raw_lc_threshold)) if raw_lc_threshold is not None else None
+    lc_mult = Decimal(str(configured.get("long_context_multiplier", profile.get("long_context_multiplier", "1"))))
     return LLMModelSpec(
         provider=provider,
         model_id=model_id,
@@ -781,6 +810,8 @@ def model_spec(
         pricing_version=str(profile.get("pricing_version", "default")),
         pricing_source=str(profile.get("pricing_source", "configuration")),
         pricing_effective_from=str(profile.get("pricing_effective_from", "")),
+        long_context_threshold_tokens=lc_threshold,
+        long_context_multiplier=lc_mult,
         **rate_kwargs,
     )
 
@@ -837,6 +868,8 @@ class LLMRateCard:
                 cached_output_cost_per_million_usd=spec.cached_output_cost_per_million_usd,
                 reasoning_cost_per_million_usd=spec.reasoning_cost_per_million_usd,
                 tool_call_cost_usd=spec.tool_call_cost_usd,
+                long_context_threshold_tokens=spec.long_context_threshold_tokens,
+                long_context_multiplier=spec.long_context_multiplier,
                 version=spec.pricing_version,
                 effective_from=(
                     date.fromisoformat(spec.pricing_effective_from)

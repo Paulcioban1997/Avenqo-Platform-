@@ -34,6 +34,126 @@ class DocumentArchiveRequest(BaseModel):
     archived: bool = True
 
 
+class MultipartInitRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    mime_type: str = Field(default="application/octet-stream", max_length=120)
+    expected_bytes: int = Field(gt=0)
+    title: str = Field(default="", max_length=255)
+    category: str = Field(default="general", max_length=64)
+    source_module: str = Field(default="manual", max_length=64)
+    sha256_hex: str | None = Field(default=None, max_length=64)
+
+
+class MultipartPartUrlRequest(BaseModel):
+    session_id: UUID
+    part_number: int = Field(ge=1, le=10_000)
+
+
+class MultipartPartEntry(BaseModel):
+    part_number: int = Field(ge=1, le=10_000)
+    etag: str = Field(min_length=1, max_length=255)
+
+
+class MultipartCompleteRequest(BaseModel):
+    session_id: UUID
+    parts: list[MultipartPartEntry] = Field(min_length=1, max_length=10_000)
+    sha256_hex: str | None = Field(default=None, max_length=64)
+
+
+class MultipartAbortRequest(BaseModel):
+    session_id: UUID
+
+
+@router.post("/multipart/init", status_code=status.HTTP_201_CREATED)
+def init_multipart_upload(
+    payload: MultipartInitRequest,
+    response: Response,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    apply_tenant_rls(db, identity.user.company_id)
+    response.headers["X-AI-Credits-Consumed"] = "0"
+    try:
+        return DocumentVaultService(db).init_multipart_upload(
+            company_id=identity.user.company_id,
+            filename=payload.filename,
+            mime_type=payload.mime_type,
+            expected_bytes=payload.expected_bytes,
+            title=payload.title,
+            category=payload.category,
+            source_module=payload.source_module,
+            sha256_hex=payload.sha256_hex,
+            uploaded_by_user_id=identity.user.id,
+        )
+    except StorageLimitExceededError as exc:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post("/multipart/part-url")
+def get_multipart_part_url(
+    payload: MultipartPartUrlRequest,
+    response: Response,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    apply_tenant_rls(db, identity.user.company_id)
+    response.headers["X-AI-Credits-Consumed"] = "0"
+    try:
+        return DocumentVaultService(db).presign_multipart_part(
+            company_id=identity.user.company_id,
+            session_id=payload.session_id,
+            part_number=payload.part_number,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post("/multipart/complete")
+def complete_multipart_upload(
+    payload: MultipartCompleteRequest,
+    response: Response,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    apply_tenant_rls(db, identity.user.company_id)
+    response.headers["X-AI-Credits-Consumed"] = "0"
+    try:
+        return DocumentVaultService(db).complete_multipart_upload(
+            company_id=identity.user.company_id,
+            session_id=payload.session_id,
+            parts=[{"part_number": p.part_number, "etag": p.etag} for p in payload.parts],
+            sha256_hex=payload.sha256_hex,
+        )
+    except StorageLimitExceededError as exc:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post("/multipart/abort")
+def abort_multipart_upload(
+    payload: MultipartAbortRequest,
+    response: Response,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    apply_tenant_rls(db, identity.user.company_id)
+    response.headers["X-AI-Credits-Consumed"] = "0"
+    try:
+        return DocumentVaultService(db).abort_multipart_upload(
+            company_id=identity.user.company_id,
+            session_id=payload.session_id,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
 @router.get("")
 def list_vault_documents(
     search: str | None = Query(default=None),
@@ -108,6 +228,8 @@ def download_vault_document(
     apply_tenant_rls(db, identity.user.company_id)
     try:
         doc, raw = DocumentVaultService(db).get_document_bytes(identity.user, document_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return Response(
@@ -128,9 +250,11 @@ def create_signed_url(
 ) -> dict[str, str]:
     apply_tenant_rls(db, identity.user.company_id)
     svc = DocumentVaultService(db)
-    # Verify tenant access before signing
+    # Verify tenant access & quarantine status before signing
     try:
         svc.get_document_bytes(identity.user, document_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     token = svc.create_signed_download_token(identity.user, document_id, ttl_seconds=300)
