@@ -376,8 +376,14 @@ def test_ai_credit_snapshot_is_aggregate_per_provenance(metrics_db):
     assert len(db.scalars(select(PlatformAICreditSnapshot)).all()) == 2
 
 
-def test_stats_endpoint_separates_views_and_exposes_no_private_data(metrics_db):
+def test_stats_endpoint_separates_views_and_exposes_no_private_data(metrics_db, monkeypatch):
     db, c, operator, _tenant = metrics_db
+    _orig_build_metrics_stats = platform_metrics.build_metrics_stats
+    monkeypatch.setattr(
+        platform_metrics,
+        "build_metrics_stats",
+        lambda db, *, view="commercial": _orig_build_metrics_stats(db, view=view, now=NOW),
+    )
     record_mrr_snapshots(db, now=NOW)
     client = _client(db, operator)
     commercial = client.get("/api/v1/platform/metrics/stats?view=commercial")
