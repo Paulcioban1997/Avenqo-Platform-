@@ -21,14 +21,14 @@ describe("commercial comparison", () => {
     expect(within(table).queryByRole("rowheader", { name: c.users })).not.toBeInTheDocument();
     expect(row(c.monthlyCredits)[2]).toBe(new Intl.NumberFormat(locale).format(enterprise.monthlyCredits));
     expect(row(c.sites)[2]).toBe(new Intl.NumberFormat(locale).format(enterprise.sites));
-    expect(screen.getByRole("link", { name: commercialBillingCopy(locale).trial })).toHaveAttribute("href", `/signup?plan=enterprise&interval=year&lang=${encodeURIComponent(locale)}&country=CA&currency=CAD`);
+    expect(screen.queryByRole("link", { name: commercialBillingCopy(locale).trial })).not.toBeInTheDocument();
     expect(container.querySelectorAll(".comparison-mobile .comparison-row")).toHaveLength(11);
   });
-  it("preserves country and actual currency while removing unusable checkout links", () => {
-    const { rerender } = render(<PlanComparison locale="fr-FR" interval="month" country="FR" currency="EUR" />);
-    expect(screen.getByRole("link", { name: commercialBillingCopy("fr-FR").trial })).toHaveAttribute("href", "/signup?plan=enterprise&interval=month&lang=fr-FR&country=FR&currency=EUR");
+  it("omits redundant signup CTA below the comparison table regardless of canSignup", () => {
+    const { rerender, container } = render(<PlanComparison locale="fr-FR" interval="month" country="FR" currency="EUR" />);
+    expect(container.querySelectorAll('a[href*="/signup"]')).toHaveLength(0);
     rerender(<PlanComparison locale="fr-FR" interval="month" country="FR" currency="EUR" canSignup={false} />);
-    expect(screen.queryByRole("link", { name: commercialBillingCopy("fr-FR").trial })).not.toBeInTheDocument();
+    expect(container.querySelectorAll('a[href*="/signup"]')).toHaveLength(0);
     expect(screen.getByRole("table")).toBeInTheDocument();
   });
   it("clear French copy and units correspond to the existing server quotas", () => {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Header } from "@/components/header";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
+import { responseCommitmentForLocale } from "@/lib/i18n/trust-center-copy";
 import { COMMERCIAL_PREVIEW, formatBillingCad } from "@/lib/commercial-preview";
 import { SiteFooter } from "@/components/site-footer";
 import { Mail, Phone, MapPin, CheckCircle2, AlertCircle, ArrowRight, LoaderCircle, Sparkles, Clock, ShieldCheck } from "lucide-react";
@@ -131,7 +132,7 @@ export default function ContactPage() {
                       {isEn ? "Response commitment" : "Engagement de réponse"}
                     </span>
                     <span style={{ fontWeight: 600 }}>
-                      {isEn ? "Our team will review your request" : "Notre équipe examinera votre demande"}
+                      {responseCommitmentForLocale(locale)}
                     </span>
                   </div>
                 </div>

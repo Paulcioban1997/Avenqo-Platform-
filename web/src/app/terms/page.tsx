@@ -2,94 +2,162 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Header } from "@/components/header";
 import { SiteFooter } from "@/components/site-footer";
+import { COMMERCIAL_PREVIEW } from "@/lib/commercial-preview";
 
 export const metadata: Metadata = {
   title: "Conditions d'utilisation",
-  description: "Conditions d'utilisation et de prestation de services de la plateforme Avenqo par PMC Solutions AI Inc. Référence contractuelle pour les abonnements d'entreprise.",
-  alternates: {
-    canonical: "/terms",
-  },
+  description:
+    "Conditions générales d'utilisation de la plateforme internationale Avenqo éditée par PMC Solutions AI Inc.",
+  alternates: { canonical: "/terms" },
   openGraph: {
     title: "Conditions d'utilisation | Avenqo",
-    description: "Conditions générales d'utilisation de la plateforme Avenqo par PMC Solutions AI Inc.",
+    description: "Conditions d'utilisation et cadre des abonnements Avenqo par PMC Solutions AI Inc.",
     url: "https://avenqo.ca/terms",
     images: ["/brand/avenqo-card.png"],
   },
 };
 
 export default function TermsPage() {
+  const { base, professional, enterprise } = COMMERCIAL_PREVIEW;
+  const fmtCad = (n: number) =>
+    new Intl.NumberFormat("fr-CA", { style: "currency", currency: "CAD" }).format(n);
+  const fmtInt = (n: number) => new Intl.NumberFormat("fr-CA").format(n);
+
   return (
     <main className="min-h-screen flex flex-col bg-background text-foreground">
       <Header />
       <section className="section" style={{ paddingTop: 140, paddingBottom: 80 }}>
-        <div className="page-shell" style={{ maxWidth: 840, margin: "0 auto" }}>
-          <span className="section-kicker">Cadre contractuel & Abonnements</span>
+        <div className="page-shell" style={{ maxWidth: 860, margin: "0 auto" }}>
+          <span className="section-kicker">Cadre contractuel &amp; Abonnements</span>
           <h1 style={{ margin: "12px 0 10px", fontSize: "clamp(32px, 4vw, 44px)", fontWeight: 800 }}>
             Conditions d&apos;utilisation
           </h1>
-          <p style={{ color: "var(--muted)", fontSize: 14, marginBottom: 36 }}>
-            Dernière mise à jour : 19 septembre 2026 • Droit applicable : Québec et Canada
+          <p style={{ color: "var(--muted)", fontSize: 14, marginBottom: 32 }}>
+            Dernière mise à jour : 1er janvier 2027 • Éditeur : PMC Solutions AI Inc. (Canada)
           </p>
 
-          <div style={{ color: "var(--foreground)", opacity: 0.9, fontSize: 15, lineHeight: 1.8, display: "flex", flexDirection: "column", gap: 24 }}>
+          <div
+            role="note"
+            style={{
+              padding: "14px 18px",
+              borderRadius: 12,
+              border: "1px solid var(--border)",
+              background: "rgba(56, 189, 248, 0.08)",
+              fontSize: 13.5,
+              lineHeight: 1.6,
+              marginBottom: 28,
+            }}
+          >
+            <strong>Transparence contractuelle :</strong> Ce document résume le fonctionnement commercial
+            actuel d&apos;AVENQO. Le texte final des contrats commerciaux fait l&apos;objet d&apos;une
+            validation juridique professionnelle avant activation commerciale définitive.
+          </div>
+
+          <div style={{ color: "var(--foreground)", opacity: 0.92, fontSize: 15, lineHeight: 1.8, display: "flex", flexDirection: "column", gap: 24 }}>
             <p>
-              Les présentes Conditions Générales d&apos;Utilisation (ci-après « Conditions ») régissent l&apos;accès et l&apos;utilisation de la plateforme logicielle Avenqo, éditée et exploitée par <strong>PMC Solutions AI Inc.</strong> (« Avenqo », « nous »), société constituée en vertu des lois de la province de Québec, Canada.
+              Les présentes Conditions d&apos;utilisation régissent l&apos;accès et l&apos;utilisation de
+              la plateforme logicielle <strong>Avenqo</strong>, développée et exploitée par{" "}
+              <strong>PMC Solutions AI Inc.</strong>, destinée aux entreprises internationales.
             </p>
 
             <div>
-              <h2 style={{ fontSize: "1.25rem", fontWeight: 700, marginBottom: 8 }}>1. Objet du service SaaS</h2>
+              <h2 style={{ fontSize: "1.25rem", fontWeight: 700, marginBottom: 8 }}>1. Objet du service</h2>
               <p>
-                Avenqo est une plateforme modulaire d&apos;intelligence d&apos;affaires (AI Business Operating System) conçue pour unifier les décisions, prévisions et automatisations d&apos;entreprises (commerce omnicanal, relation client, préparation comptable, OCR de documents, agents vocaux). Chaque organisation dispose d&apos;un espace locataire (tenant) strictement cloisonné.
+                Avenqo est une plateforme modulaire d&apos;analyse et de gestion d&apos;entreprise réunissant
+                onze modules métiers sélectionnables selon le forfait souscrit, des connecteurs autorisés,
+                la gestion documentaire et des assistants IA encadrés. Chaque entreprise dispose d&apos;un
+                espace strictement séparé des autres clients.
               </p>
             </div>
 
             <div>
-              <h2 style={{ fontSize: "1.25rem", fontWeight: 700, marginBottom: 8 }}>2. Inscription, vérification et sécurité des accès</h2>
+              <h2 style={{ fontSize: "1.25rem", fontWeight: 700, marginBottom: 8 }}>2. Comptes, accès et sécurité</h2>
               <p>
-                L&apos;accès au service requiert la création d&apos;un compte professionnel et la validation obligatoire de l&apos;adresse courriel d&apos;entreprise via un jeton d&apos;activation cryptographique valide 24 heures. Le client est seul responsable du maintien de la confidentialité de ses identifiants et de toutes les activités réalisées sous ses comptes utilisateurs.
+                L&apos;ouverture d&apos;un espace professionnel nécessite une adresse courriel vérifiée et
+                un représentant autorisé. Les accès employés sont configurables par l&apos;entreprise et
+                sans plafond commercial artificiel. Chaque organisation demeure responsable de la gestion
+                de ses utilisateurs et de la confidentialité de ses identifiants.
               </p>
             </div>
 
             <div>
-              <h2 style={{ fontSize: "1.25rem", fontWeight: 700, marginBottom: 8 }}>3. Forfaits, période d&apos;essai et facturation</h2>
-              <ul style={{ listStyleType: "disc", paddingLeft: 24, marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
-                <li><strong>Abonnement :</strong> Les fonctionnalités et crédits IA disponibles dépendent de l&apos;offre sélectionnée et de la configuration de facturation applicable.</li>
-                <li><strong>Tarification des abonnements :</strong> Les nouveaux abonnements sont facturés en CAD avant taxes : Base à 39,99 $ CA/mois ou 399,99 $ CA/année pour exactement 2 modules, utilisateurs illimités, 1 site et 6 500 crédits IA ; Professional à 89,99 $ CA/mois ou 899,99 $ CA/année pour exactement 5 modules, utilisateurs illimités, 3 sites et 25 000 crédits IA. Les abonnements déjà liés à Stripe conservent leur tarif acquis et les crédits déjà acquis. Les conversions bancaires vers d&apos;autres devises sont gérées automatiquement par l&apos;institution financière de l&apos;acheteur.</li>
-                <li><strong>Formule Entreprise :</strong> Les déploiements Enterprise font l&apos;objet d&apos;un bon de commande dédié précisant le périmètre des modules, les quotas de crédits IA et les niveaux de service personnalisés.</li>
-                <li><strong>Recharges de crédits IA :</strong> L&apos;utilisation des agents IA est régie par un solde de crédits. Des recharges peuvent être ajoutées au forfait en cours de cycle.</li>
+              <h2 style={{ fontSize: "1.25rem", fontWeight: 700, marginBottom: 8 }}>3. Essai gratuit de 7 jours et abonnements</h2>
+              <ul style={{ listStyleType: "disc", paddingLeft: 24, marginTop: 8, display: "flex", flexDirection: "column", gap: 8 }}>
+                <li>
+                  <strong>Essai gratuit sans prélèvement automatique :</strong> Un moyen de paiement est
+                  enregistré de façon sécurisée via Stripe à l&apos;inscription, sans aucun encaissement
+                  immédiat. À la fin des 7 jours, aucun prélèvement n&apos;est déclenché sans la
+                  confirmation explicite de l&apos;entreprise.
+                </li>
+                <li>
+                  <strong>Base :</strong> {fmtCad(base.monthly)} / mois ou {fmtCad(base.annual)} / an avant
+                  taxes ({base.modules} modules sur 11, {fmtInt(base.monthlyCredits)} crédits IA mensuels).
+                </li>
+                <li>
+                  <strong>Professional :</strong> {fmtCad(professional.monthly)} / mois ou{" "}
+                  {fmtCad(professional.annual)} / an avant taxes ({professional.modules} modules sur 11,{" "}
+                  {fmtInt(professional.monthlyCredits)} crédits IA mensuels).
+                </li>
+                <li>
+                  <strong>Enterprise :</strong> {fmtCad(enterprise.monthly)} / mois ou{" "}
+                  {fmtCad(enterprise.annual)} / an avant taxes ({enterprise.modules} modules sur 11,{" "}
+                  {fmtInt(enterprise.monthlyCredits)} crédits IA mensuels). Extensions de capacité
+                  personnalisées disponibles sur devis.
+                </li>
+                <li>
+                  <strong>Crédits mensuels et abonnements annuels :</strong> Les crédits IA inclus sont
+                  distribués chaque mois, y compris pour les abonnements annuels, et mutualisés au sein
+                  de l&apos;entreprise. Les opérations courantes sans IA facturable ne consomment pas de
+                  crédits IA.
+                </li>
+                <li>
+                  <strong>Droits acquis des clients existants :</strong> Les entreprises déjà abonnées
+                  conservent intégralement leur tarif contractuel, leurs crédits prépayés et leurs droits
+                  acquis.
+                </li>
               </ul>
             </div>
 
             <div>
-              <h2 style={{ fontSize: "1.25rem", fontWeight: 700, marginBottom: 8 }}>4. Propriété intellectuelle et intégrité des données</h2>
+              <h2 style={{ fontSize: "1.25rem", fontWeight: 700, marginBottom: 8 }}>4. Propriété et exportation des données</h2>
               <p>
-                Le client conserve la propriété pleine et entière de toutes les données, transactions, documents et fichiers téléversés ou synchronisés dans son espace Avenqo. PMC Solutions AI Inc. s&apos;interdit formellement d&apos;exploiter les données du client à des fins d&apos;entraînement de modèles d&apos;intelligence artificielle publics ou mutualisés.
+                Chaque client conserve la pleine propriété de ses données, documents et enregistrements.
+                Les fonctions d&apos;exportation restent disponibles avant toute résiliation ou fermeture
+                de compte. PMC Solutions AI Inc. n&apos;utilise pas les données métier des clients pour
+                entraîner des modèles d&apos;IA publics.
               </p>
             </div>
 
             <div>
-              <h2 style={{ fontSize: "1.25rem", fontWeight: 700, marginBottom: 8 }}>5. Résiliation et exportabilité</h2>
+              <h2 style={{ fontSize: "1.25rem", fontWeight: 700, marginBottom: 8 }}>5. Résiliation et réactivation</h2>
               <p>
-                Le client peut résilier son abonnement mensuel à tout moment depuis son tableau de bord de facturation avec prise d&apos;effet à la fin de la période en cours. Avant la fermeture définitive de son compte, le client peut exporter l&apos;intégralité de ses jeux de données préparés au format CSV ou JSON standard.
+                Le renouvellement automatique peut être désactivé à tout moment depuis les paramètres de
+                facturation. L&apos;accès reste maintenu jusqu&apos;à la fin de la période payée, avec
+                possibilité de réactivation avant expiration. Les paiements déjà encaissés sont traités
+                selon les conditions applicables et les lois de protection locales.
               </p>
             </div>
 
             <div>
-              <h2 style={{ fontSize: "1.25rem", fontWeight: 700, marginBottom: 8 }}>6. Loi applicable et tribunal compétent</h2>
+              <h2 style={{ fontSize: "1.25rem", fontWeight: 700, marginBottom: 8 }}>6. Droit applicable et juridiction</h2>
               <p>
-                Les présentes Conditions sont régies et interprétées selon les lois de la province de Québec et les lois fédérales du Canada qui s&apos;y appliquent. Tout litige relatif à leur validité, interprétation ou exécution relèvera de la compétence exclusive des tribunaux du district judiciaire de Montréal, Québec.
+                Sous réserve des dispositions impératives applicables dans le pays d&apos;établissement du
+                client, les présentes conditions sont régies par les lois de la province de Québec et les
+                lois fédérales du Canada. Pour toute question contractuelle :{" "}
+                <a href="mailto:info@avenqo.ca" style={{ color: "var(--blue)", textDecoration: "underline" }}>
+                  info@avenqo.ca
+                </a>.
               </p>
             </div>
 
-            <div style={{ paddingTop: 16 }}>
-              <Link href="/" className="button button-secondary" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                ← Retour à l&apos;accueil
-              </Link>
+            <div style={{ paddingTop: 16, display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <Link href="/trust" className="button button-secondary">Centre de confiance</Link>
+              <Link href="/privacy" className="button button-secondary">Confidentialité</Link>
+              <Link href="/contact" className="button button-secondary">Nous contacter</Link>
             </div>
           </div>
         </div>
       </section>
-
       <SiteFooter />
     </main>
   );

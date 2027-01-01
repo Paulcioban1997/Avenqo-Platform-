@@ -24,13 +24,13 @@ try {
           const response = await page.goto(`${baseUrl}${route}?lang=${locale}`, { waitUntil: "networkidle" });
           await page.waitForFunction((locale) => document.documentElement.lang === locale, locale);
           await page.evaluate((theme) => document.documentElement.classList.toggle("dark", theme === "dark"), theme);
-          const animated = await page.locator(".trust-card, .research-note").all();
+          const animated = await page.locator(".trust-card").all();
           for (const element of animated) {
             await element.scrollIntoViewIfNeeded();
             await element.evaluate((node) => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
           }
           const geometry = await page.evaluate(() => {
-            const nodes = [...document.querySelectorAll(".trust-card, .research-note, .privacy-sections article")];
+            const nodes = [...document.querySelectorAll(".trust-card, .privacy-sections article")];
             return {
               dir: document.documentElement.dir,
               newContentOverflow: nodes.some((node) => node.scrollWidth > node.clientWidth + 2),
@@ -42,18 +42,17 @@ try {
               trustCards: document.querySelectorAll(".trust-grid article").length,
               principles: document.querySelectorAll(".principle-grid article").length,
               privacyTopics: document.querySelectorAll(".privacy-shell .privacy-sections article").length,
+              hasLawZero: /lawzero|bengio/i.test(document.body.textContent || ""),
             };
           });
-          const links = await page.locator('a[href="https://lawzero.org/"]').count();
           const passed = response?.status() === 200 && errors.length === 0
             && geometry.dir === (locale === "ar" ? "rtl" : "ltr")
-            && !geometry.newContentOverflow && !geometry.clippedText && !geometry.outsideViewport
-            && (route === "/privacy" ? geometry.privacyTopics === 7 : geometry.trustCards === 6 && geometry.principles === 4 && links === 1);
+            && !geometry.newContentOverflow && !geometry.clippedText && !geometry.outsideViewport && !geometry.hasLawZero
+            && (route === "/privacy" ? geometry.privacyTopics === 9 : route === "/trust" ? geometry.trustCards === 14 && geometry.principles === 4 : geometry.trustCards === 6 && geometry.principles === 4);
           results.push({ route, locale, size, theme, passed, ...geometry, errors: [...errors] });
           if (route === "/" && size !== "tablet") {
             const screenshotStyle = ".site-header { visibility: hidden !important; }";
             await page.locator(".trust-section").screenshot({ path: join(output, `${locale}-${size}-${theme}-trust.png`), style: screenshotStyle });
-            await page.locator(".research-note").screenshot({ path: join(output, `${locale}-${size}-${theme}-research.png`), style: screenshotStyle });
           }
         }
         await context.close();

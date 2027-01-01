@@ -1,11 +1,10 @@
-import Link from "next/link";
 import { COMMERCIAL_PREVIEW, formatCommercialCapacity, type BillingInterval } from "@/lib/commercial-preview";
 import { commercialModuleCount } from "@/lib/commercial-plan-copy";
 import { commercialBillingCopy } from "@/lib/i18n/commercial-billing-copy.generated";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 
-export function PlanComparison({ locale, interval, country = "CA", currency = "CAD", canSignup = true }: { locale: string; interval: BillingInterval; country?: string; currency?: string; canSignup?: boolean }) {
-  const { comparison: c, trial } = commercialBillingCopy(locale);
+export function PlanComparison({ locale }: { locale: string; interval: BillingInterval; country?: string; currency?: string; canSignup?: boolean }) {
+  const { comparison: c } = commercialBillingCopy(locale);
   const { base, professional, enterprise } = COMMERCIAL_PREVIEW;
   const num = (value: number) => new Intl.NumberFormat(locale).format(value);
   const size = (value: number) => formatCommercialCapacity(value, locale);
@@ -25,7 +24,6 @@ export function PlanComparison({ locale, interval, country = "CA", currency = "C
     [c.reports, c.selected, c.selected, c.selected],
   ];
 
-  const signup = `/signup?${new URLSearchParams({ plan: "enterprise", interval, lang: locale, country, currency }).toString()}`;
   return (
     <section className="commercial-comparison" style={{ marginTop: 40 }}>
       <h3 style={{ fontSize: 24, marginBottom: 16 }}>{c.heading}</h3>
@@ -43,9 +41,6 @@ export function PlanComparison({ locale, interval, country = "CA", currency = "C
           </section>
         ))}
       </div>
-      {canSignup && <div style={{ marginTop: 16, padding: 16, border: "1px solid var(--border)", borderRadius: 12 }}>
-        <Link href={signup} style={{ fontWeight: 700, color: "var(--blue)", textDecoration: "underline" }}>{trial}</Link>
-      </div>}
       <style>{`
         .commercial-comparison .comparison-mobile { display: none; }
         @media (max-width: 760px) {

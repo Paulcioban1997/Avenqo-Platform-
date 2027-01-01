@@ -2,15 +2,13 @@
 
 import React, { useState, useEffect, useRef, useId } from "react";
 import Link from "next/link";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   Play,
   Pause,
   RotateCcw,
   ChevronRight,
   ChevronLeft,
-  Volume2,
-  VolumeX,
   Sparkles,
   CheckCircle2,
   ArrowRight,
@@ -63,7 +61,6 @@ const MODULE_BADGES: Record<string, { labelFr: string; labelEn: string; color: s
   accounting: { labelFr: "Comptabilité IA", labelEn: "Accounting AI", color: "from-emerald-500 to-teal-600" },
   marketing: { labelFr: "Marketing IA", labelEn: "Marketing AI", color: "from-amber-500 to-orange-600" },
   ocr: { labelFr: "OCR IA", labelEn: "OCR AI", color: "from-rose-500 to-red-600" },
-  central_ai: { labelFr: "IA Central", labelEn: "IA Central", color: "from-[#0076FF] to-[#7B2CBF]" },
 };
 
 export function AvenqoLiveExperience() {
@@ -73,9 +70,7 @@ export function AvenqoLiveExperience() {
   const [selectedSectorId, setSelectedSectorId] = useState<string>("retail_ecommerce");
   const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [isMuted, setIsMuted] = useState<boolean>(true);
-  const [showSubtitles, setShowSubtitles] = useState<boolean>(true);
-  const [reducedMotion, setReducedMotion] = useState<boolean>(false);
+  const reducedMotion = Boolean(useReducedMotion());
   const [selectedFilterModule, setSelectedFilterModule] = useState<string | "all">("all");
   const [customSectorText, setCustomSectorText] = useState<string>("");
 
@@ -136,7 +131,10 @@ export function AvenqoLiveExperience() {
   };
 
   const SectorIcon = ICON_MAP[activeSector.iconName] || Sparkles;
-  const currentBadge = currentStep ? MODULE_BADGES[currentStep.activeModule] : undefined;
+  const currentBadge =
+    currentStep && String(currentStep.activeModule) !== "central_ai"
+      ? MODULE_BADGES[currentStep.activeModule]
+      : undefined;
 
   // Filtered sectors list if module filter is active
   const displayedSectors = SECTOR_PROFILES.filter((s) => {
@@ -161,56 +159,16 @@ export function AvenqoLiveExperience() {
         <div className="pointer-events-none absolute -left-40 -top-40 h-96 w-96 rounded-full bg-[#0076FF]/15 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-40 -right-40 h-96 w-96 rounded-full bg-[#7B2CBF]/15 blur-3xl" />
 
-        {/* Top Bar: Disclaimer & Universal Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#0B132B]/70 px-6 py-3.5 backdrop-blur-md">
-          <div className="flex items-center gap-2">
-            <span className="flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+        {/* Top Bar: Simulation disclaimer only (accessible captions + system reduced motion remain active). */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#0B132B]/70 px-6 py-3 backdrop-blur-md">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="flex h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
             <span className="text-xs font-semibold tracking-wide text-cyan-300">
               AVENQO LIVE EXPERIENCE
             </span>
             <span className="rounded bg-white/10 px-2 py-0.5 text-[11px] font-medium text-slate-300">
-              {isEn ? "Interactive Demo — Synthetic Data" : "Démonstration interactive — données fictives"}
+              {isEn ? "Interactive Simulation — Illustrative Data" : "Simulation interactive — données d'exemple"}
             </span>
-          </div>
-
-          <div className="flex items-center gap-3 text-xs">
-            {/* Audio Toggle */}
-            <button
-              type="button"
-              onClick={() => setIsMuted(!isMuted)}
-              aria-label={isMuted ? "Activer le son" : "Couper le son"}
-              className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-slate-300 transition hover:bg-white/10 hover:text-white"
-            >
-              {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} className="text-cyan-400" />}
-              <span>{isMuted ? (isEn ? "Sound Off" : "Son coupé") : (isEn ? "Sound On" : "Son actif")}</span>
-            </button>
-
-            {/* Subtitles Toggle */}
-            <button
-              type="button"
-              onClick={() => setShowSubtitles(!showSubtitles)}
-              aria-label="Sous-titres"
-              className={`rounded-lg border px-2.5 py-1 transition ${
-                showSubtitles
-                  ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-300"
-                  : "border-white/10 bg-white/5 text-slate-400 hover:text-white"
-              }`}
-            >
-              CC {showSubtitles ? "✓" : ""}
-            </button>
-
-            {/* Reduced Motion Toggle */}
-            <button
-              type="button"
-              onClick={() => setReducedMotion(!reducedMotion)}
-              className={`rounded-lg border px-2 py-1 text-[11px] transition ${
-                reducedMotion
-                  ? "border-purple-500/40 bg-purple-500/10 text-purple-300"
-                  : "border-white/10 bg-white/5 text-slate-400 hover:text-white"
-              }`}
-            >
-              {isEn ? "Reduced Motion" : "Mouvement réduit"}
-            </button>
           </div>
         </div>
 
@@ -316,7 +274,9 @@ export function AvenqoLiveExperience() {
                 {isEn ? "Recommended Modules for this Sector" : "Modules recommandés pour ce secteur"}
               </span>
               <div className="flex flex-wrap gap-1.5">
-                {activeSector.recommendedModules.map((mKey) => {
+                {activeSector.recommendedModules
+                  .filter((mKey) => String(mKey) !== "central_ai")
+                  .map((mKey) => {
                   const b = MODULE_BADGES[mKey];
                   const isCurrentActive = currentStep?.activeModule === mKey;
                   return (
@@ -423,7 +383,7 @@ export function AvenqoLiveExperience() {
                         {/* Output Box */}
                         <div className="space-y-1 rounded-xl border border-cyan-500/20 bg-cyan-950/20 p-3 text-xs">
                           <span className="text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
-                            {isEn ? "Verified AI Outcome" : "Résultat IA vérifié"}
+                            {isEn ? "Illustrative AI Example" : "Exemple de résultat IA (simulation)"}
                           </span>
                           <p className="font-medium text-cyan-100 text-xs break-words">
                             {currentStep.simulatedOutput}
@@ -434,7 +394,7 @@ export function AvenqoLiveExperience() {
                       {/* KPI Metric Pill */}
                       <div className="mt-3.5 flex items-center justify-between rounded-xl border border-emerald-500/20 bg-emerald-950/20 px-3.5 py-2">
                         <span className="text-xs text-emerald-300 font-medium">
-                          {isEn ? "Impact & Performance Indicator" : "Indicateur d'impact vérifié"}
+                          {isEn ? "Illustrative Simulation Indicator" : "Simulation illustrative"}
                         </span>
                         <span className="font-mono text-xs font-bold text-emerald-400">
                           {currentStep.visualMetric}
@@ -442,12 +402,10 @@ export function AvenqoLiveExperience() {
                       </div>
                     </div>
 
-                    {/* Subtitle / Narration bar */}
-                    {showSubtitles && (
-                      <div className="rounded-xl border border-white/5 bg-white/[0.02] px-3.5 py-2 text-xs italic text-slate-400">
-                        💬 &laquo; {isEn ? currentStep.descriptionEn : currentStep.descriptionFr} &raquo;
-                      </div>
-                    )}
+                    {/* Accessible caption / narration bar */}
+                    <div aria-live="polite" className="rounded-xl border border-white/5 bg-white/[0.02] px-3.5 py-2 text-xs italic text-slate-400">
+                      &laquo; {isEn ? currentStep.descriptionEn : currentStep.descriptionFr} &raquo;
+                    </div>
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -523,46 +481,6 @@ export function AvenqoLiveExperience() {
                   </button>
                 </div>
               </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Phase 5 Conversion Bar: Post-Demo Actions */}
-        <div className="border-t border-white/10 bg-[#0B132B]/80 px-6 py-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div className="space-y-0.5">
-              <span className="text-xs font-semibold text-white">
-                {isEn ? "Ready to launch your intelligent workspace?" : "Convaincu par la démonstration ?"}
-              </span>
-
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                href="/#modules"
-                className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/10"
-              >
-                {isEn ? "Explore Modules" : "Découvrir les modules"}
-              </Link>
-              <Link
-                href="/#tarifs"
-                className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/10"
-              >
-                {isEn ? "View Plans" : "Voir les forfaits"}
-              </Link>
-              <Link
-                href="/contact"
-                className="rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-xs font-medium text-cyan-300 transition hover:bg-cyan-500/20"
-              >
-                {isEn ? "Request Custom Demo" : "Démonstration sur mesure"}
-              </Link>
-              <Link
-                href="/signup"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#0076FF] to-[#0052CC] px-4 py-2 text-xs font-bold text-white shadow-md transition hover:brightness-110"
-              >
-                <span>{isEn ? "Create Workspace" : "Créer votre espace"}</span>
-                <ArrowRight size={13} />
-              </Link>
             </div>
           </div>
         </div>
