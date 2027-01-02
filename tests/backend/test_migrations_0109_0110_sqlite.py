@@ -29,9 +29,10 @@ def test_0109_and_0110_extend_the_single_linear_chain():
     config = Config(str(ROOT / "alembic.ini"))
     config.set_main_option("script_location", str(ROOT / "alembic"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["0139_super_admin_notifications_and_esignature"]
+    assert script.get_heads() == ["0140_vendor_invoice_provenance"]
     chain = [r.revision for r in script.walk_revisions(base="0108_platform_statistics_provenance", head="heads")]
     assert chain == [
+        "0140_vendor_invoice_provenance",
         "0139_super_admin_notifications_and_esignature",
         "0138_platform_contract_review_and_academy",
         "0137_platform_company_metrics_and_grants",
@@ -93,7 +94,7 @@ def test_downgrade_is_non_destructive_and_reupgrade_is_idempotent(sqlite_config)
     with engine.connect() as connection:
         assert connection.execute(text("SELECT count(*) FROM platform_health_probes")).scalar_one() == 1
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == (
-            "0139_super_admin_notifications_and_esignature"
+            "0140_vendor_invoice_provenance"
         )
 
 
@@ -106,3 +107,4 @@ def test_status_checks_reject_invalid_values(sqlite_config):
                 "INSERT INTO platform_health_probes (id, component, status, source, probed_at) "
                 "VALUES ('00000000-0000-0000-0000-000000000002', 'api', 'fine', 'external_cron', CURRENT_TIMESTAMP)"
             ))
+

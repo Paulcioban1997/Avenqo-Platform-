@@ -592,28 +592,26 @@ def build_platform_overview(
 
     infra_granted = platform_can_read_table(db, "platform_infrastructure_costs")
     infra_entries: list[dict[str, Any]] | None = None
+    infra_reconciliation: dict[str, Any] | None = None
     if infra_granted:
-        # Append-only ledger: the latest entry per period/provider/category/currency
-        # supersedes earlier ones, so a correction never double counts.
-        latest_entries: dict[tuple[str, str, str, str], dict[str, Any]] = {}
-        for entry in db.execute(
+        from backend.app.services.vendor_invoice_ledger import project_avenqo_operating_costs
+
+        rows = db.execute(
             select(
                 PlatformInfrastructureCost.period,
                 PlatformInfrastructureCost.provider,
                 PlatformInfrastructureCost.category,
                 PlatformInfrastructureCost.currency,
                 PlatformInfrastructureCost.amount_minor,
+                PlatformInfrastructureCost.note,
+                PlatformInfrastructureCost.product_center,
+                PlatformInfrastructureCost.cost_basis,
+                PlatformInfrastructureCost.import_key,
             ).order_by(PlatformInfrastructureCost.created_at, PlatformInfrastructureCost.id)
-        ).all():
-            key = (entry.period, entry.provider.lower(), entry.category.lower(), entry.currency.upper())
-            latest_entries[key] = {
-                "period": entry.period,
-                "provider": entry.provider,
-                "category": entry.category,
-                "currency": entry.currency,
-                "amount_minor": entry.amount_minor,
-            }
-        infra_entries = list(latest_entries.values())
+        ).all()
+        infra_entries, infra_reconciliation = project_avenqo_operating_costs(
+            list(rows), current.strftime("%Y-%m")
+        )
     statistics = build_statistics(
         current=current,
         ai_period=period,
@@ -751,6 +749,7 @@ def build_platform_overview(
         "mrr": recurring["mrr"] if mrr_marker in ("stored", "zero") else [],
         "arr": recurring["arr"] if mrr_marker in ("stored", "zero") else [],
         "infrastructure_costs": infra.get("current_month", []) if infra_connected else [],
+        "infrastructure_cost_reconciliation": infra_reconciliation,
         "ai_model_costs": ai_model_costs_rows,
         "ai_model_costs_usd_30d": ai_model_cost_usd_total,
         "ai_model_costs_credits_30d": ai_model_cost_credits_30d,
@@ -793,3 +792,4 @@ def build_platform_overview(
         "business_access": False,
         "impersonation": False,
     }
+

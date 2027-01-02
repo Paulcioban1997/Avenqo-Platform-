@@ -144,6 +144,22 @@ jobs:
           ENVIRONMENT: test
           DATABASE_URL: "sqlite:///:memory:"
 
+      - name: Run Finance Master monetary and invoice provenance regression suite
+        timeout-minutes: 5
+        run: >-
+          python -m pytest
+          tests/backend/test_statement_money.py
+          tests/backend/test_openai_snapshot_pricing.py
+          tests/backend/test_vendor_invoice_ledger.py
+          tests/backend/test_vendor_invoice_migration.py
+          tests/backend/test_currency_estimate_boundaries.py
+          -q
+        env:
+          PYTHONPATH: .
+          ENVIRONMENT: test
+          DATABASE_URL: "sqlite:///:memory:"
+          AUTH_JWT_SECRET: "ci-secret-test-key-32-chars-long-minimum"
+
       - name: Run Marketing dataset and quota regression suite
         timeout-minutes: 5
         run: python -m pytest tests/backend/test_marketing_grounding.py tests/backend/test_workspace_os.py tests/backend/test_tenant_business_pages.py tests/backend/test_import_quota_units.py tests/backend/test_storage_quotas_bytes_enforcement.py tests/backend/test_commerce_and_premium_p0_fixes.py tests/backend/test_multi_backend_storage_quotas.py tests/payments/test_candidate_commercial_policy.py -q
@@ -386,4 +402,5 @@ jobs:
           DATABASE_URL: 'sqlite:///:memory:'
           AUTH_JWT_SECRET: 'ci-test-only-fictional-auth-secret-long-enough'
           AVENQO_ROTATION_TEST_ADMIN_URL: 'postgresql+psycopg2://postgres:test-only-password@localhost:5432/rotation_test_ci'
+
 

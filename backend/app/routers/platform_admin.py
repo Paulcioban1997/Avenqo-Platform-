@@ -29,6 +29,13 @@ from backend.app.services.platform_overview_stats import (
 )
 from backend.app.services.platform_profitability import build_platform_profitability
 from backend.app.services.platform_reports import ReportKind, export_csv
+from backend.app.services.vendor_invoice_ledger import (
+    CostBasis,
+    ProductCenter,
+    VendorInvoiceConflict,
+    VendorInvoiceLine,
+    append_invoice_line,
+)
 from payments.plans import platform_catalog_view
 
 router = APIRouter(prefix="/platform", tags=["platform-administration"])
@@ -370,8 +377,10 @@ _ALLOWED_COST_CENTERS = ("AVENQO", "FISQORA", "JAVENO", "PMC AI ENGINEERING")
 
 
 class InfrastructureCostImportItem(InfrastructureCostEntry):
-    product_center: Literal["AVENQO", "FISQORA", "JAVENO", "PMC AI ENGINEERING"] = "AVENQO"
-    invoice_reference: str | None = Field(default=None, max_length=80)
+    product_center: ProductCenter = "AVENQO"
+    invoice_reference: str = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$")
+    invoice_line_reference: str = Field(default="whole", max_length=80, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$")
+    cost_basis: CostBasis = "unallocated"
 
 
 class InfrastructureCostBulkImport(BaseModel):
@@ -385,38 +394,29 @@ def import_infrastructure_costs(
     identity: CurrentIdentity = Depends(require_platform_role("PLATFORM_FINANCE")),
     db: Session = Depends(get_db),
 ) -> dict[str, object]:
-    """Bulk-import verified vendor invoices for the 13 tracked vendors (tagged by product cost center)."""
+    """Import immutable verified invoice lines; an identical replay creates nothing."""
 
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Platform-Data-Scope"] = "saas-metadata-only"
-    now = datetime.now(timezone.utc)
-    created_ids: list[str] = []
-    for item in payload.entries:
-        parts = [f"[{item.product_center}]"]
-        if item.invoice_reference:
-            ref_clean = "".join(ch for ch in item.invoice_reference if ord(ch) >= 32).strip()
-            if ref_clean:
-                parts.append(f"ref:{ref_clean}")
-        if item.note:
-            parts.append(item.note.strip())
-        combined_note = " ".join(parts)[:240]
-        record = PlatformInfrastructureCost(
-            id=uuid4(),
-            period=item.period,
-            provider=item.provider.strip(),
-            category=item.category.strip(),
-            currency=item.currency.upper(),
-            amount_minor=item.amount_minor,
-            note=combined_note,
-            recorded_by=identity.user.id,
-            created_at=now,
-        )
-        db.add(record)
-        created_ids.append(str(record.id))
-    db.commit()
+    lines = [VendorInvoiceLine(**item.model_dump()) for item in payload.entries]
+    results = {}
+    try:
+        # Stable lock order prevents cross-invoice deadlocks in overlapping batches.
+        for index, line in sorted(enumerate(lines), key=lambda item: item[1].group_key):
+            results[index] = append_invoice_line(db, line, identity.user.id)
+        db.commit()
+    except VendorInvoiceConflict as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail={"code": str(exc)}) from exc
+    ordered = [results[i] for i in range(len(lines))]
+    created_ids = [str(result.id) for result in ordered if result.created]
+    replayed_ids = [str(result.id) for result in ordered if not result.created]
     return {
         "imported_count": len(created_ids),
-        "ids": created_ids,
+        "replayed_count": len(replayed_ids),
+        "ids": [str(result.id) for result in ordered],
+        "created_ids": created_ids,
+        "replayed_ids": replayed_ids,
         "source": "bulk_finance_invoice_import",
         "cost_centers": list(_ALLOWED_COST_CENTERS),
     }
@@ -569,3 +569,4 @@ def download_company_contract_pdf_platform(
             "X-Platform-Data-Scope": "saas-metadata-only",
         },
     )
+

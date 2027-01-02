@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 R0110 = "0110_platform_health_probes"
 R0111 = "0111_platform_notifications_rls"
 R0112 = "0112_crm_reservation_tables"
-R_HEAD = "0139_super_admin_notifications_and_esignature"
+R_HEAD = "0140_vendor_invoice_provenance"
 CRM_TABLES = ("crm_leads", "crm_contacts", "crm_opportunities", "crm_activities", "product_reservations")
 DENIED = (ProgrammingError, DBAPIError)
 
@@ -348,3 +348,4 @@ def test_0112_secures_tables_that_historic_create_all_already_made():
                 ).scalar_one() is True, table
     finally:
         database.close()
+
