@@ -34,6 +34,7 @@ from backend.app.models.contract_signing_challenge import ContractSigningChallen
 from backend.app.models.company_legal_profile import CompanyLegalProfile
 from backend.app.models.account_token import AccountToken
 from backend.app.models.accounting import AccountingInvoice, AccountingTransaction
+from backend.app.models.finance_journal import FinanceBankReview, FinanceJournalAccount, FinanceJournalEntry, FinanceJournalLine, FinanceJournalPeriod
 from backend.app.models.live_intelligence import (
     CompanySectorEvidence,
     LiveAlertRule,
@@ -165,6 +166,10 @@ __all__ = [
     "SecureDownloadNonce",
     "VoiceCallerCredential",
     "VoiceAuthSession",
+    "FinanceJournalAccount",
+    "FinanceJournalEntry",
+    "FinanceJournalLine",
+    "FinanceJournalPeriod",
     "AccountingInvoice",
     "AccountingTransaction",
     "LiveAlertRule",
