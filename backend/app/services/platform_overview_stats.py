@@ -135,7 +135,7 @@ def build_platform_overview(
     trial_ends_granted = platform_can_read_column(db, "billing_accounts", "trial_ends_at")
     trial_ends_col = BillingAccount.trial_ends_at if trial_ends_granted else literal(None)
 
-    rows = db.execute(
+    company_rows = db.execute(
         select(
             Company.id,
             Company.name,
@@ -304,7 +304,7 @@ def build_platform_overview(
     scoped_companies = 0
     companies = []
 
-    for row in rows:
+    for row in company_rows:
         company_class = row.classification if row.classification in _CLASSIFICATIONS else "to_verify"
         classification_counts[company_class] += 1
         billing_status = row.billing_status or "none"
@@ -596,7 +596,7 @@ def build_platform_overview(
     if infra_granted:
         from backend.app.services.vendor_invoice_ledger import project_avenqo_operating_costs
 
-        rows = db.execute(
+        cost_rows = db.execute(
             select(
                 PlatformInfrastructureCost.period,
                 PlatformInfrastructureCost.provider,
@@ -610,7 +610,7 @@ def build_platform_overview(
             ).order_by(PlatformInfrastructureCost.created_at, PlatformInfrastructureCost.id)
         ).all()
         infra_entries, infra_reconciliation = project_avenqo_operating_costs(
-            list(rows), current.strftime("%Y-%m")
+            list(cost_rows), current.strftime("%Y-%m")
         )
     statistics = build_statistics(
         current=current,
@@ -692,7 +692,7 @@ def build_platform_overview(
         "company_scope": company_scope,
         "generated_at": current,
         "last_reconciliation_at": last_reconciliation_at,
-        "companies_count": len(rows),
+        "companies_count": len(company_rows),
         "scoped_companies_count": scoped_companies,
         "company_classifications": dict(classification_counts),
         "active_subscriptions": active_subscriptions,
