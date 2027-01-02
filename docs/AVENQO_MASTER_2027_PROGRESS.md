@@ -4,48 +4,57 @@
 | Indicateur | Etat verifie |
 |---|---|
 | Mission | AVENQO MASTER 2027 — P0 + Finance Intelligence & Autonomous Accounting |
-| Observation | 2027-01-02T01:08:03.103-05:00 |
-| Etape active | 🔵 EXÉCUTION EN COURS — Prepare successor Finance lot publication based on a713eef while post-merge CI executes |
-| Dernier commit publie | [`a713eef96b8302abdcaab9156477847d850fd24f`](https://github.com/Paulcioban1997/Avenqo-Platform-/commit/a713eef96b8302abdcaab9156477847d850fd24f) |
-| PR active / derniere fusion | [#358](https://github.com/Paulcioban1997/Avenqo-Platform-/pull/358) - merged |
-| CI | 🟡 ATTENTE CI OU DÉPLOIEMENT — [53257748404](https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/53257748404) : Post-merge CI and security in progress; pre-merge both PASS |
+| Observation | 2027-01-02T12:47:01-05:00 |
+| Etape active | 🔵 EXÉCUTION EN COURS — Consolidate substantive review corrections before #359 merge |
+| Dernier commit publie | [`7d0b0e0c46a901ae2177037f2d10e0ada3568b3a`](https://github.com/Paulcioban1997/Avenqo-Platform-/commit/7d0b0e0c46a901ae2177037f2d10e0ada3568b3a) |
+| PR active / derniere fusion | [#359](https://github.com/Paulcioban1997/Avenqo-Platform-/pull/359) - open |
+| CI | 🟡 ATTENTE CI OU DÉPLOIEMENT — [53319748715](https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/53319748715) : 5/5 jobs PASS on 7d0b0e0; security 3/3 PASS (Falcon conditional); merge held for substantive review, not yet deployed |
 | Tests du prochain lot | 🟠 PARTIELLEMENT VALIDÉ — 30 PASS / 0 FAIL en local; pas une certification Sandbox |
-| Politique CPA separee | 🟠 PARTIELLEMENT VALIDÉ — 26 tests locaux; pas de mandat ni de portail operationnel |
-| Securite | Pre-merge 3/3 success, post-merge in progress; Falcon not activated |
+| Politique CPA separee | 🟠 PARTIELLEMENT VALIDÉ — 35 tests locaux; pas de mandat ni de portail operationnel |
+| Inscription RO/TR | RO/TR visible copy 6/6 Vitest local; initial wrong-region CAD flash fix staged, test authored but not executed; not deployed |
+| Securite | Security workflow 53319748766 PASS 3/3; backend security suite PASS; PostgreSQL rehearsal pending; Falcon not activated |
 | Railway Sandbox | 🟢 TERMINÉ ET VÉRIFIÉ pour SHA a713eef - SUCCESS `765a1656-026b-4df3-9e2d-99bae05d0814` |
 | Render Sandbox | 🟢 TERMINÉ ET VÉRIFIÉ pour SHA a713eef - live `dep-dcs96m0473hc73fmesag` |
 | Migration PostgreSQL | API /ready migrations=ok on a713eef; isolated rehearsal 0141/0142 PASS; hosted head not independently queried |
-| Derniere etape terminee | PR #358 merged and both exact SHA Sandbox deployments verified; hosted API healthy/ready, Romanian pricing smoke |
+| Derniere etape terminee | CI #359 head 7d0b0e0 all 5 jobs PASS; security 3/3 PASS conditional; local review regressions 39 PASS; CPA 35 PASS local; hosted Sandbox still a713eef |
 | Rentabilite | 🔒 VALIDATION EXTERNE REQUISE — preuves fournisseurs incompletes; marge reelle inconnue |
 | Certifications fonctionnelles | 0/7 completes dans les preuves consolidees; preuves partielles conservees |
 | Production | NO-GO |
-| Prochaine action | Publish 15 tested Finance files and 3 progress docs on new successor branch; do not merge until all required checks successful |
+| Prochaine action | Publish exact review-corrected commit on #359 with compare-and-swap; verify new full CI, then merge to Sandbox only if green and review resolved; continue CPA and i18n. |
 
 ### Developpements non publies — lot Finance
-- `backend/app/services/finance_legacy_projection.py`
-- `backend/app/services/accounting_intelligence_service.py`
-- `backend/app/services/accounting_dynamic_engine.py`
-- `backend/app/ai/tools/business/accounting_tools.py`
-- `backend/app/ai/tools/business/finance_journal_tools.py`
-- `backend/app/ai/tools/business/registry_factory.py`
-- `tests/backend/test_finance_legacy_projection.py`
-- `tests/backend/test_finance_journal_ai_scope.py`
-- `web/src/components/accounting/accounting-view.tsx`
-- `backend/app/services/finance_cash_query.py`
-- `backend/app/routers/finance_journal.py`
-- `tests/backend/test_finance_cash_query.py`
-- `.github/workflows/ci.yml`
-- `backend/app/routers/accounting.py`
-- `tests/backend/test_accounting_ai.py`
+- `pending_pr359_review/.github/workflows/ci.yml`
+- `pending_pr359_review/backend/app/ai/central/universal_planner.py`
+- `pending_pr359_review/backend/app/services/accounting_intelligence_service.py`
+- `pending_pr359_review/backend/app/services/cross_agent_intelligence_service.py`
+- `pending_pr359_review/backend/app/services/finance_cash_query.py`
+- `pending_pr359_review/backend/app/services/finance_forecast_evidence.py`
+- `pending_pr359_review/backend/app/services/finance_legacy_projection.py`
+- `pending_pr359_review/frontend/lib/pages/command_center_page.dart`
+- `pending_pr359_review/tests/backend/test_finance_cash_query.py`
+- `pending_pr359_review/tests/backend/test_finance_forecast_evidence.py`
+- `pending_pr359_review/tests/backend/test_finance_legacy_projection.py`
+- `pending_pr359_review/tests/backend/test_finance_projection_consumers.py`
+- `pending_pr359_review/web/src/components/accounting/accounting-view.tsx`
 
 ### Lot CPA non publié (distinct)
-- `work/finance2027/pending_cpa_lot/backend/app/services/finance_cpa_policy.py`
-- `work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_policy.py`
-- `work/finance2027/pending_cpa_lot/backend/app/models/finance_accountant_mandate.py`
-- `work/finance2027/pending_cpa_lot/backend/app/services/finance_cpa_mandate.py`
-- `work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_mandate.py`
 - `work/finance2027/pending_cpa_lot/alembic/versions/0143_finance_cpa_mandates.py`
+- `work/finance2027/pending_cpa_lot/backend/app/models/company_membership.py`
+- `work/finance2027/pending_cpa_lot/backend/app/models/finance_accountant_mandate.py`
+- `work/finance2027/pending_cpa_lot/backend/app/routers/auth.py`
+- `work/finance2027/pending_cpa_lot/backend/app/routers/finance_cpa.py`
+- `work/finance2027/pending_cpa_lot/backend/app/services/auth_service.py`
+- `work/finance2027/pending_cpa_lot/backend/app/services/finance_cpa_mandate.py`
+- `work/finance2027/pending_cpa_lot/backend/app/services/finance_cpa_policy.py`
+- `work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_mandate.py`
 - `work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_mandate_migration.py`
+- `work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_policy.py`
+- `work/finance2027/pending_cpa_lot/tests/security/test_platform_metrics_postgres.py`
+
+### Lot inscription non publie
+- `work/finance2027/pending_signup_i18n/web/src/components/onboarding/cosmic-signup-wizard.tsx`
+- `work/finance2027/pending_signup_i18n/web/src/lib/i18n/signup-visible-copy.ts`
+- `work/finance2027/pending_signup_i18n/web/tests/signup-visible-copy.test.ts`
 
 ### Certifications restantes
 - ⚪ EN ATTENTE — Onboarding 10 steps and workspace

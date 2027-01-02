@@ -583,8 +583,15 @@ class AccountingIntelligenceService:
         include_payroll: bool = False,
     ) -> dict[str, Any]:
         """Project documented cash movements, never an asserted bank balance."""
+        now = datetime.now(timezone.utc)
         txs = list(self._session.scalars(select(AccountingTransaction).where(
             AccountingTransaction.company_id == company_id,
+            AccountingTransaction.entry_kind.in_(("payment_collected", "payment_disbursed", "refund")),
+            AccountingTransaction.is_confirmed.is_(True),
+            AccountingTransaction.status.in_(("confirmed", "reconciled")),
+            AccountingTransaction.verification_status.in_(("confirmed", "approved", "verified_connector")),
+            AccountingTransaction.accounting_status.in_(("posted", "reconciled")),
+            AccountingTransaction.transaction_date <= now,
             apply_dataset_scope(AccountingTransaction, dataset_ids),
         ).limit(100_001)).all())
         invoices = list(self._session.scalars(select(AccountingInvoice).where(
@@ -592,13 +599,13 @@ class AccountingIntelligenceService:
             apply_dataset_scope(AccountingInvoice, dataset_ids),
         ).limit(100_001)).all())
         if max(len(txs), len(invoices)) > 100_000:
-            result = documented_cash_projection([], [], datetime.now(timezone.utc), horizon_days)
+            result = documented_cash_projection([], [], now, horizon_days)
             result["forecast_status"] = "forecast_batch_too_large"
             result["unconfirmed_proposals_excluded_count"] = None
             return result
         if not include_payroll:
             txs = [t for t in txs if (t.category or "").strip().lower() not in PAYROLL_CATEGORIES]
-        return documented_cash_projection(txs, invoices, datetime.now(timezone.utc), horizon_days)
+        return documented_cash_projection(txs, invoices, now, horizon_days)
 
     def reconcile_sales_with_accounting(self, company_id: UUID, dataset_ids: AccountingSourceFilter = None) -> dict[str, Any]:
         """Compare les ventes e-commerce, paiements, taxes et remboursements avec les écritures confirmées."""

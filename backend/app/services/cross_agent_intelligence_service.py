@@ -123,7 +123,9 @@ class CrossAgentIntelligenceService:
                 total_risk_exposure_amount += inv["remaining_amount"]
 
         # 4b. Santé Runway & Couverture Commerciale
-        projected_balance = cash_flow_forecast.get("projected_final_balance", 0.0)
+        projected_flow = cash_flow_forecast.get("projected_net_cash_flow")
+        forecast_currency = cash_flow_forecast.get("currency")
+        forecast_status = cash_flow_forecast.get("forecast_status")
         weighted_pipeline = crm_summary.get("weighted_pipeline_value", 0.0)
         confirmed_burn = accounting_overview.get("total_expenses", 0.0)
 
@@ -171,7 +173,10 @@ class CrossAgentIntelligenceService:
                         "data_type": "forecast",
                         "is_projection": True,
                         "confidence": cash_flow_forecast.get("confidence"),
-                        "projected_final_balance": projected_balance,
+                        "projected_final_balance": None,
+                        "projected_net_cash_flow": projected_flow,
+                        "currency": forecast_currency,
+                        "forecast_status": forecast_status,
                         "disclaimer": cash_flow_forecast.get("disclaimer"),
                     },
                 },
@@ -185,7 +190,9 @@ class CrossAgentIntelligenceService:
                 "strategic_balance": {
                     "net_confirmed_income": accounting_overview.get("net_income", 0.0),
                     "pipeline_potential_revenue": crm_summary.get("total_pipeline_value", 0.0),
-                    "projected_cash_flow_30d": projected_balance,
+                    "projected_cash_flow_30d": projected_flow,
+                    "projected_cash_flow_currency": forecast_currency,
+                    "projected_cash_flow_status": forecast_status,
                     "overall_business_health": "strong" if (accounting_overview.get("net_income", 0.0) > 0 and weighted_pipeline > 15000) else "monitoring_required",
                 },
             },

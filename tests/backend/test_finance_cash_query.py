@@ -101,3 +101,17 @@ def test_cash_query_refuses_unsupported_currency_before_database_access(currency
     db.scalar.assert_not_called()
     db.execute.assert_not_called()
     assert {"CAD", "USD", "JPY", "TRY", "RON", "EUR"} <= query.ACCOUNTING_CURRENCIES
+
+def test_explicit_unavailable_invoice_source_does_not_assert_unchanged_balance():
+    db=MagicMock()
+    tenant=SimpleNamespace(company_id=uuid4())
+    account=uuid4()
+    db.scalar.return_value=SimpleNamespace(id=account)
+    db.execute.return_value.one.return_value=(1,12345,0)
+    with patch.object(query,"resolve_accounting_dataset_scope",return_value=(frozenset(),{"state":"NO_SELECTION"})):
+        result=query.cash_scenario_for_account(db,tenant,account,"CAD",30)
+    assert result["status"]=="invoice_source_unavailable"
+    assert result["opening_minor"]=="12345"
+    assert result["ending_minor"] is None and result["minimum_minor"] is None
+    assert result["projection"]==[] and result["source_invoice_count"] is None
+    db.scalars.assert_not_called()

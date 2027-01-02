@@ -176,7 +176,9 @@ class _CommandCenterPageState extends State<CommandCenterPage> {
     final businessHealth = strategicBalance['overall_business_health']?.toString() ?? 'strong';
     final netConfirmed = (strategicBalance['net_confirmed_income'] as num?)?.toDouble() ?? (acctActuals['net_income'] as num?)?.toDouble() ?? 0.0;
     final pipelineValue = (strategicBalance['pipeline_potential_revenue'] as num?)?.toDouble() ?? (crmPillar['pipeline_value'] as num?)?.toDouble() ?? 0.0;
-    final projectedCash = (strategicBalance['projected_cash_flow_30d'] as num?)?.toDouble() ?? 0.0;
+    final projectedCash = (strategicBalance['projected_cash_flow_30d'] as num?)?.toDouble();
+    final projectedCurrency = strategicBalance['projected_cash_flow_currency'] as String?;
+    final projectedStatus = strategicBalance['projected_cash_flow_status'] as String?;
 
     return RefreshIndicator(
       onRefresh: () async => _reload(),
@@ -261,7 +263,7 @@ class _CommandCenterPageState extends State<CommandCenterPage> {
           const SizedBox(height: 24),
 
           // Business Health Banner
-          _buildHealthBanner(context, colors, businessHealth, netConfirmed, pipelineValue, projectedCash),
+          _buildHealthBanner(context, colors, businessHealth, netConfirmed, pipelineValue, projectedCash, projectedCurrency, projectedStatus),
           const SizedBox(height: 24),
 
           // Section 1: "Ce qui demande votre attention"
@@ -387,7 +389,9 @@ class _CommandCenterPageState extends State<CommandCenterPage> {
     String health,
     double netIncome,
     double pipeline,
-    double cashFlow30d,
+    double? cashFlow30d,
+    String? cashCurrency,
+    String? cashStatus,
   ) {
     final isStrong = health == 'strong';
     final badgeColor = isStrong ? _Brand.emerald : _Brand.amber;
@@ -449,7 +453,7 @@ class _CommandCenterPageState extends State<CommandCenterPage> {
               final kpis = [
                 _buildHealthMetric('Résultat Net Confirmé', _formatMoney(context, netIncome, 'CAD'), isPositive: netIncome >= 0),
                 _buildHealthMetric('Pipeline Commercial', _formatMoney(context, pipeline, 'CAD')),
-                _buildHealthMetric('Trésorerie Projetée (30j)', _formatMoney(context, cashFlow30d, 'CAD'), isProjection: true),
+                _buildHealthMetric((cashStatus?.startsWith('partial_') == true ? 'Flux net partiel (30j)' : 'Flux net (30j)'), cashFlow30d == null || cashCurrency == null ? '—' : '${_formatMoney(context, cashFlow30d, cashCurrency)}', isProjection: true),
               ];
               if (!wide) {
                 return Column(

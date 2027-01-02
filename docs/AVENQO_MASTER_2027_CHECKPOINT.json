@@ -1,26 +1,25 @@
 {
   "schema_version": 1,
-  "observed_at": "2027-01-02T10:35:21.698-05:00",
+  "observed_at": "2027-01-02T12:47:01-05:00",
   "mission": "AVENQO MASTER 2027 — P0 + Finance Intelligence & Autonomous Accounting",
-  "last_completed_step": "PR #358 merged, both Sandbox deployments and post-merge CI/security verified",
-  "active_step": "Publish successor Finance lot, 15 files and 3 progress docs, with exact Git object verification",
-  "next_operation": "Open successor PR, verify CI, continue independent CPA and functional certification",
+  "last_completed_step": "CI #359 head 7d0b0e0 all 5 jobs PASS; security 3/3 PASS conditional; local review regressions 39 PASS; CPA 35 PASS local; hosted Sandbox still a713eef",
+  "active_step": "Consolidate substantive review corrections before #359 merge",
+  "next_operation": "Publish exact review-corrected commit on #359 with compare-and-swap; verify new full CI, then merge to Sandbox only if green and review resolved; continue CPA and i18n.",
   "github": {
     "repository": "Paulcioban1997/Avenqo-Platform-",
     "sandbox_branch": "integration/avenqo-sandbox-latest-20261113",
     "sandbox_sha": "a713eef96b8302abdcaab9156477847d850fd24f",
     "merged_pr": 358,
     "post_merge_ci": 53257748404,
-    "active_pr": 358,
-    "active_sha": "a713eef96b8302abdcaab9156477847d850fd24f",
-    "ci": 53257748404,
-    "security_ci": 53257748562,
-    "ci_result": "Post-merge CI 53257748404 and security 53257748562 completed SUCCESS",
-    "backend_job": 164919085497,
+    "active_pr": 359,
+    "active_sha": "7d0b0e0c46a901ae2177037f2d10e0ada3568b3a",
+    "ci": 53319748715,
+    "security_ci": 53319748766,
+    "ci_result": "5/5 jobs PASS on 7d0b0e0; security 3/3 PASS (Falcon conditional); merge held for substantive review, not yet deployed",
     "pre_merge_ci": 53254482672,
     "pre_merge_security_ci": 53254482639,
     "pre_merge_head_sha": "100faf97ac37a4dd3310ec917acd9226dc6701ad",
-    "pr_state": "merged"
+    "pr_state": "open"
   },
   "deployments": {
     "railway": {
@@ -62,7 +61,48 @@
       "local_http": "ConnectionError 0 HTTP observations, browser fallback succeeded",
       "migrations": "ok",
       "stripe_configured": true,
-      "artifact_storage": "ok"
+      "artifact_storage": "ok",
+      "signup_RO": {
+        "url": "https://sandbox.avenqo.ca/signup?plan=enterprise&interval=month&lang=ro&country=RO&currency=RON",
+        "result": "FAIL translation: mixed Romanian/English; 9 steps on public signup; screenshot taken; no submission, no contract accepted",
+        "sha": "a713eef96b8302abdcaab9156477847d850fd24f"
+      },
+      "pricing_TR": {
+        "monthly": [
+          "2517.63 TRY",
+          "7193.89 TRY",
+          "16186.70 TRY"
+        ],
+        "annual": [
+          "26978.06 TRY",
+          "77337.77 TRY",
+          "172661.52 TRY"
+        ],
+        "scope": "browser after hydration; annual/monthly links preserve locale and country; no checkout; initial flash CAD/FR reproduced"
+      }
+    },
+    "capacity_baseline": {
+      "railway": {
+        "window_utc": [
+          "2027-01-02T15:00:00Z",
+          "2027-01-02T16:00:00Z"
+        ],
+        "scope": "actual ambient Sandbox backend traffic through edge, not authenticated load test",
+        "2xx_requests": 36,
+        "p95_ms": 184.98314329306197,
+        "peak_memory_bytes": 617172992,
+        "memory_limit_bytes": 8000000000,
+        "mean_cpu_cores": 0.0062853575
+      },
+      "render": {
+        "window_utc": [
+          "2027-01-02T15:00:00Z",
+          "2027-01-02T15:57:00Z"
+        ],
+        "status": "six metrics returned empty series; unknown not zero"
+      },
+      "railway_deploy_still_success": true,
+      "render_deploy_still_live": true
     }
   },
   "tests": {
@@ -135,24 +175,53 @@
       "note": "Cumulative executions across overlapping suites, not unique tests; complete CI 5/5 and security 3/3",
       "pyright_errors": 0,
       "skipped": 104
+    },
+    "pr359_ci_failure": {
+      "run_id": 53318526162,
+      "backend_job": 165121584031,
+      "pyright_errors": 2,
+      "postgres_passed": 107,
+      "postgres_failed": 1,
+      "backend_suites_skipped": 9,
+      "root_causes": [
+        "invoice_components initialized within try block, possibly unbound",
+        "positive agent fixture claimed context AI rights absent from persisted owner grants"
+      ],
+      "local_fix_tests": {
+        "passed": 29,
+        "failed": 0,
+        "scope": "local overlay; Python compile PASS; initial collection failed because stale local payment catalog, resolved via exact candidate catalog; PostgreSQL/Pyright not executable locally (Docker daemon unavailable, Pyright not installed)"
+      }
+    },
+    "pr359_successor": {
+      "sha": "7d0b0e0c46a901ae2177037f2d10e0ada3568b3a",
+      "passed": 30,
+      "failed": 0,
+      "scope": "local dependency overlay; successor exact code + extra invalid settlement test; not CI or hosted certification",
+      "ci_job_passed": 4,
+      "ci_job_total": 5
+    },
+    "review_359": {
+      "local_passed": 39,
+      "local_failed": 0,
+      "previous_ci_5_of_5": true,
+      "scope": "targeted candidate overlay; React TS syntax, Dart parser parsed but telemetry permission error thereafter; no hosted certification"
     }
   },
   "unpublished": [
-    "backend/app/services/finance_legacy_projection.py",
-    "backend/app/services/accounting_intelligence_service.py",
-    "backend/app/services/accounting_dynamic_engine.py",
-    "backend/app/ai/tools/business/accounting_tools.py",
-    "backend/app/ai/tools/business/finance_journal_tools.py",
-    "backend/app/ai/tools/business/registry_factory.py",
-    "tests/backend/test_finance_legacy_projection.py",
-    "tests/backend/test_finance_journal_ai_scope.py",
-    "web/src/components/accounting/accounting-view.tsx",
-    "backend/app/services/finance_cash_query.py",
-    "backend/app/routers/finance_journal.py",
-    "tests/backend/test_finance_cash_query.py",
-    ".github/workflows/ci.yml",
-    "backend/app/routers/accounting.py",
-    "tests/backend/test_accounting_ai.py"
+    "pending_pr359_review/.github/workflows/ci.yml",
+    "pending_pr359_review/backend/app/ai/central/universal_planner.py",
+    "pending_pr359_review/backend/app/services/accounting_intelligence_service.py",
+    "pending_pr359_review/backend/app/services/cross_agent_intelligence_service.py",
+    "pending_pr359_review/backend/app/services/finance_cash_query.py",
+    "pending_pr359_review/backend/app/services/finance_forecast_evidence.py",
+    "pending_pr359_review/backend/app/services/finance_legacy_projection.py",
+    "pending_pr359_review/frontend/lib/pages/command_center_page.dart",
+    "pending_pr359_review/tests/backend/test_finance_cash_query.py",
+    "pending_pr359_review/tests/backend/test_finance_forecast_evidence.py",
+    "pending_pr359_review/tests/backend/test_finance_legacy_projection.py",
+    "pending_pr359_review/tests/backend/test_finance_projection_consumers.py",
+    "pending_pr359_review/web/src/components/accounting/accounting-view.tsx"
   ],
   "blockers": [
     {
@@ -195,7 +264,7 @@
     },
     "security": {
       "last_security_scan_jobs_passed": 3,
-      "current_ci_status": "Post-merge security workflow success; Falcon not activated",
+      "current_ci_status": "Security workflow 53319748766 PASS 3/3; backend security suite PASS; PostgreSQL rehearsal pending; Falcon not activated",
       "falcon": "not activated"
     },
     "commercial_readiness": {
@@ -208,8 +277,8 @@
     },
     "integration": {
       "merged_pr": 358,
-      "status": "PR 358 merged, deployed on both Sandbox services",
-      "active_pr": 358
+      "status": "successor PR published; Sandbox still verified on #358",
+      "active_pr": 359
     },
     "automation": {
       "next_lot_local_tests_passed": 30,
@@ -226,20 +295,26 @@
     "finding": "accounting:cpa_workspace UI check exists but permission absent from backend role registry of #358; explicit mandate lifecycle not implemented"
   },
   "staged_cpa_lot": {
-    "status": "Local mandate policy, SQLite lifecycle and staged request read guard; no access configured, no API/auth integration or deployed migration",
+    "status": "Local mandate invitation/acceptance/list/report/revoke, audit events, ordinary session denial, unmounted HTTP router and staged PG scenario; no actual external account granted or remote migration",
     "files": [
-      "work/finance2027/pending_cpa_lot/backend/app/services/finance_cpa_policy.py",
-      "work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_policy.py",
-      "work/finance2027/pending_cpa_lot/backend/app/models/finance_accountant_mandate.py",
-      "work/finance2027/pending_cpa_lot/backend/app/services/finance_cpa_mandate.py",
-      "work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_mandate.py",
       "work/finance2027/pending_cpa_lot/alembic/versions/0143_finance_cpa_mandates.py",
-      "work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_mandate_migration.py"
+      "work/finance2027/pending_cpa_lot/backend/app/models/company_membership.py",
+      "work/finance2027/pending_cpa_lot/backend/app/models/finance_accountant_mandate.py",
+      "work/finance2027/pending_cpa_lot/backend/app/routers/auth.py",
+      "work/finance2027/pending_cpa_lot/backend/app/routers/finance_cpa.py",
+      "work/finance2027/pending_cpa_lot/backend/app/services/auth_service.py",
+      "work/finance2027/pending_cpa_lot/backend/app/services/finance_cpa_mandate.py",
+      "work/finance2027/pending_cpa_lot/backend/app/services/finance_cpa_policy.py",
+      "work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_mandate.py",
+      "work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_mandate_migration.py",
+      "work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_policy.py",
+      "work/finance2027/pending_cpa_lot/tests/security/test_platform_metrics_postgres.py"
     ],
     "provisional_design": "explicit accepted, revocable, time-limited read-only mandate, max 365 days; no posting or payment",
     "tests_failed": 0,
-    "remaining": "Real PostgreSQL RLS/migration tests, explicit membership purpose, owner invitation and acceptance flow, central auth and switch checks, session revocation, audit, portal and hosted verification",
-    "tests_passed": 26
+    "remaining": "PostgreSQL scenario prepared but not executed (Docker unavailable); exact full CI, API mount after RLS tests, actual session/consent delivery, portal UI and hosted certification",
+    "tests_passed": 35,
+    "recent_fix": "Portal listing prioritizes current live mandate over future grant; future is scheduled, not active; SQLite regression PASS."
   },
   "resolved_blockers": [
     {
@@ -251,5 +326,79 @@
     "path": "work/finance2027/verification/verify_finance_sandbox.py",
     "status": "Syntax, help and 5 unit safety tests PASS; no hosted mutation; strict verified email, completed onboarding, two real disposable owner sessions and exact SHA required",
     "local_tests_passed": 5
+  },
+  "published_finance_lot": {
+    "published_docs": [
+      "docs/AVENQO_MASTER_2027_PROGRESS.md",
+      "docs/AVENQO_MASTER_2027_EXECUTION_LOG.md",
+      "docs/AVENQO_MASTER_2027_CHECKPOINT.json"
+    ],
+    "sha": "4bfdcbb6b801bd89cfa9b1fd5684bb2d199bd24d",
+    "tests_locally_failed": 0,
+    "tests_locally_passed": 30,
+    "pr": 359,
+    "files": [
+      "backend/app/services/finance_legacy_projection.py",
+      "backend/app/services/accounting_intelligence_service.py",
+      "backend/app/services/accounting_dynamic_engine.py",
+      "backend/app/ai/tools/business/accounting_tools.py",
+      "backend/app/ai/tools/business/finance_journal_tools.py",
+      "backend/app/ai/tools/business/registry_factory.py",
+      "tests/backend/test_finance_legacy_projection.py",
+      "tests/backend/test_finance_journal_ai_scope.py",
+      "web/src/components/accounting/accounting-view.tsx",
+      "backend/app/services/finance_cash_query.py",
+      "backend/app/routers/finance_journal.py",
+      "tests/backend/test_finance_cash_query.py",
+      ".github/workflows/ci.yml",
+      "backend/app/routers/accounting.py",
+      "tests/backend/test_accounting_ai.py"
+    ],
+    "successor_sha": "7d0b0e0c46a901ae2177037f2d10e0ada3568b3a",
+    "successor_files": [
+      "backend/app/services/finance_legacy_projection.py",
+      "tests/backend/test_finance_legacy_projection.py",
+      "tests/security/test_platform_metrics_postgres.py"
+    ]
+  },
+  "rejected_ref_update": {
+    "unreferenced_commit": "4f71299abc8e13ad6171d01909e6067399c55e6e",
+    "reason": "PR head already changed to 7d0b0e0, lease rejected; no overwrite or extra branch; equivalent fix + extra regression verified",
+    "local_docs": "Current snapshot preserved locally; will be consolidated with next legitimate commit, not trigger duplicate CI"
+  },
+  "staged_signup_i18n": {
+    "files": [
+      "work/finance2027/pending_signup_i18n/web/src/components/onboarding/cosmic-signup-wizard.tsx",
+      "work/finance2027/pending_signup_i18n/web/src/lib/i18n/signup-visible-copy.ts",
+      "work/finance2027/pending_signup_i18n/web/tests/signup-visible-copy.test.ts"
+    ],
+    "status": "RO/TR visible copy 6/6 Vitest local; initial wrong-region CAD flash fix staged, test authored but not executed; not deployed",
+    "scope": "Romanian/Turkish visible step 1 and navigation; language-neutral numeric progress other locales; remaining 42 locales and steps unverified"
+  },
+  "provider_cost_query": {
+    "scope": "Railway project exact 062bbe91-68e7-4e79-8de7-cffeb8a5f5cd, before credits, not settled invoice",
+    "schema": "INVALID_ARGUMENT",
+    "query": "INVALID_ARGUMENT",
+    "result": "No figures retrieved; no inference, no charge."
+  },
+  "staged_pr359_review": {
+    "base_sha": "7d0b0e0c46a901ae2177037f2d10e0ada3568b3a",
+    "status": "13 files staged, 39 tests PASS (local). Pending publication/new CI.",
+    "review_url": "https://github.com/Paulcioban1997/Avenqo-Platform-/pull/359",
+    "files": [
+      "pending_pr359_review/.github/workflows/ci.yml",
+      "pending_pr359_review/backend/app/ai/central/universal_planner.py",
+      "pending_pr359_review/backend/app/services/accounting_intelligence_service.py",
+      "pending_pr359_review/backend/app/services/cross_agent_intelligence_service.py",
+      "pending_pr359_review/backend/app/services/finance_cash_query.py",
+      "pending_pr359_review/backend/app/services/finance_forecast_evidence.py",
+      "pending_pr359_review/backend/app/services/finance_legacy_projection.py",
+      "pending_pr359_review/frontend/lib/pages/command_center_page.dart",
+      "pending_pr359_review/tests/backend/test_finance_cash_query.py",
+      "pending_pr359_review/tests/backend/test_finance_forecast_evidence.py",
+      "pending_pr359_review/tests/backend/test_finance_legacy_projection.py",
+      "pending_pr359_review/tests/backend/test_finance_projection_consumers.py",
+      "pending_pr359_review/web/src/components/accounting/accounting-view.tsx"
+    ]
   }
 }

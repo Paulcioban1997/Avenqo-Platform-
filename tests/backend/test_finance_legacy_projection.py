@@ -133,3 +133,23 @@ def test_invalid_settlement_discards_other_evidence():
     assert r["currencies"] == []
     assert r["amounts_minor"] is None
     assert r["projected_net_cash_flow"] is None
+
+def test_pending_settlement_is_not_a_cash_movement():
+    r=documented_cash_projection([tx(100,status="pending"),tx(5)],[],NOW,30)
+    assert r["documented_net_movements"]==5
+
+def test_verified_credit_note_without_cash_proof_marks_net_partial():
+    r=documented_cash_projection([tx(100),tx(80,kind="refund",verification_status="verified_connector",
+        extra_data={"gross_refund_amount":100,"direction":"revenue_reversal"})],[],NOW,30)
+    assert r["refund_review_excluded"]==1
+    assert r["forecast_status"]=="partial_refund_or_invoice_review"
+
+def test_rejected_duplicate_does_not_hide_valid_invoice():
+    r=documented_cash_projection([], [invoice(25,duplicate_fingerprint="same"),
+        invoice(25,status="rejected",duplicate_fingerprint="same")],NOW,30)
+    assert r["expected_incoming_receivables"]==25
+
+def test_unclassified_confirmed_invoice_is_reported_as_review_needed():
+    r=documented_cash_projection([tx(100)],[invoice(document_nature="invoice")],NOW,30)
+    assert r["unclassified_open_invoice_count"]==1
+    assert r["forecast_status"]=="partial_refund_or_invoice_review"

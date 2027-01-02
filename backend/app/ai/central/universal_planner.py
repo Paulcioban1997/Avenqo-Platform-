@@ -48,7 +48,7 @@ MODULE_TOPIC_KEYWORDS: dict[str, frozenset[str]] = {
         "facture", "factures", "invoice", "invoices", "impaye", "impayee", "impayes", "impayees",
         "unpaid", "depense", "depenses", "expense", "expenses", "marge", "marges", "margin",
         "margins", "tresorerie", "cashflow", "cash", "comptabilite", "accounting", "bilan",
-        "creance", "creances",
+        "creance", "creances", "journal", "ledger", "actif", "actifs", "asset", "assets", "tresorerie",
     }),
     "marketing": frozenset({
         "marketing", "campagne", "campagnes", "campaign", "campaigns", "email", "emails",
@@ -87,6 +87,10 @@ TOOL_INTENT_AFFINITIES: dict[str, frozenset[str]] = {
     "get_unpaid_invoices": frozenset({"impaye", "impayee", "impayes", "impayees", "retard", "attente"}),
     "search_invoices": frozenset({"facture", "factures", "invoice", "invoices"}),
     "get_financial_overview": frozenset({"tresorerie", "cashflow", "bilan", "comptabilite"}),
+    "list_finance_journal_periods": frozenset({"journal", "ledger", "periode", "periodes", "period", "periods", "cloture", "closing"}),
+    "list_finance_asset_accounts": frozenset({"actif", "actifs", "asset", "assets", "compte", "comptes", "account", "accounts"}),
+    "get_finance_cash_scenario": frozenset({"scenario", "scenarios", "projection", "prevision", "forecast", "tresorerie", "cashflow", "cash"}),
+    "get_posted_journal_movements": frozenset({"ecriture", "ecritures", "entries", "posting", "movements", "mouvements", "ledger", "journal"}),
     # Marketing
     "draft_marketing_campaign": frozenset({"campagne", "campagnes", "marketing", "relance", "newsletter"}),
     # OCR / Documents

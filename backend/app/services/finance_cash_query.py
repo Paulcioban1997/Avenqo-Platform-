@@ -54,7 +54,15 @@ def cash_scenario_for_account(
     if incompatible:
         raise JournalError("currency_unit_basis_mismatch")
     opening = OpeningBalance(tenant.company_id, account_id, currency, now.date(), int(amount)) if count and amount is not None else None
-    source_scope, _ = resolve_accounting_dataset_scope(db, tenant)
+    source_scope, source_context = resolve_accounting_dataset_scope(db, tenant)
+    if isinstance(source_scope, frozenset) and not source_scope:
+        result = invoice_cash_scenario(company_id=tenant.company_id, opening=opening,
+                                       invoices=[], horizon_days=horizon_days)
+        return {**result, "status": "invoice_source_unavailable", "projection": [],
+                "ending_minor": None, "minimum_minor": None, "source_invoice_count": None,
+                "included_count": None, "invoice_basis": "source_unavailable",
+                "source_state": source_context.get("state"), "minor_unit": exponent,
+                "currency_unit_snapshot": CURRENCY_UNIT_SNAPSHOT}
     invoices = db.scalars(select(AccountingInvoice).where(
         AccountingInvoice.company_id == tenant.company_id,
         AccountingInvoice.issue_date <= now,

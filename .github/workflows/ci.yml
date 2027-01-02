@@ -155,8 +155,10 @@ jobs:
           tests/backend/test_currency_estimate_boundaries.py
           tests/backend/test_finance_journal.py
           tests/backend/test_finance_legacy_projection.py
+          tests/backend/test_finance_projection_consumers.py
           tests/backend/test_finance_cash_query.py
           tests/backend/test_finance_journal_ai_scope.py
+          tests/backend/test_accounting_ai.py
           tests/backend/test_finance_journal_migration.py
           tests/backend/test_finance_invoice_preview.py
           tests/backend/test_finance_bank_matching.py

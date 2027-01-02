@@ -30,7 +30,7 @@ def documented_cash_projection(
     # The ledger and open-invoice scopes are separate evidence sets. Repeated
     # invoice fingerprints or unresolved document classification must not
     # inflate the projected movement.
-    fingerprints = Counter(i.duplicate_fingerprint for i in invoices if i.duplicate_fingerprint)
+    fingerprints = Counter(i.duplicate_fingerprint for i in invoices if i.duplicate_fingerprint and i.status != "rejected")
     open_invoices = [
         i for i in invoices
         if i.is_confirmed and i.status in {"unpaid", "overdue", "partial"}
@@ -46,13 +46,29 @@ def documented_cash_projection(
         and i.due_date is not None and _aware(i.due_date) <= horizon
         and i.issue_date is not None and _aware(i.issue_date) <= now
     ]
+    classified_ids = {id(i) for i in open_invoices}
+    unclassified_open = sum(
+        1 for i in invoices
+        if id(i) not in classified_ids and i.is_confirmed
+        and i.invoice_type in {"receivable", "payable"}
+        and i.status in {"unpaid", "overdue", "partial"}
+        and i.verification_status in {"confirmed", "approved", "verified_connector"}
+        and i.accounting_status in {"posted", "reconciled"}
+        and i.due_date is not None and _aware(i.due_date) <= horizon
+        and i.issue_date is not None and _aware(i.issue_date) <= now
+        and (i.document_nature not in {"customer_invoice", "supplier_invoice"}
+             or i.company_role in {"unknown", "ambiguous", "internal_transfer"}
+             or (i.invoice_type == "receivable" and (i.document_nature != "customer_invoice" or i.direction not in {None, "revenue"}))
+             or (i.invoice_type == "payable" and (i.document_nature != "supplier_invoice" or i.direction not in {None, "expense"})))
+    )
+    refunds_review = 0
     movements: list[tuple[str, Decimal]] = []
     due: list[tuple[str, str, Decimal]] = []
     invoice_components: list[Decimal] = []
     overdue: list[tuple[str, str, Decimal]] = []
     try:
         for t in transactions:
-            if (not t.is_confirmed or t.status in {"draft", "proposed", "rejected", "voided"}
+            if (not t.is_confirmed or t.status not in {"confirmed", "reconciled"}
                     or t.verification_status not in {"confirmed", "approved", "verified_connector"}
                     or t.accounting_status not in {"posted", "reconciled"}
                     or _aware(t.transaction_date) > now):
@@ -67,6 +83,12 @@ def documented_cash_projection(
                 sign = 1
             elif kind == "payment_disbursed":
                 sign = -1
+            elif kind == "refund":
+                # Connector credit notes alone do not prove a cash settlement.
+                # Where no explicit disbursement evidence exists, mark the
+                # aggregate incomplete rather than silently overstate it.
+                refunds_review += 1
+                continue
             else:
                 continue
             amount = Decimal(str(t.amount))
@@ -98,6 +120,8 @@ def documented_cash_projection(
         "calculation_method": "deterministic_documented_cash_movements", "is_prediction": False,
         "amounts_minor": None, "minor_unit": None,
         "overdue_or_due_now_excluded": len(overdue),
+        "refund_review_excluded": refunds_review,
+        "unclassified_open_invoice_count": unclassified_open,
         "disclaimer": "Documented movements and scheduled invoices only; no verified opening or bank balance.",
         "horizon_days": horizon_days, "forecast_status": status,
         "currency": None, "currencies": currencies,
@@ -151,7 +175,7 @@ def documented_cash_projection(
 
     result.update(
         currency=currency, minor_unit=exponent,
-        forecast_status="partial_overdue_review" if overdue else status,
+        forecast_status="partial_refund_or_invoice_review" if refunds_review or unclassified_open else "partial_overdue_review" if overdue else status,
         amounts_minor={
             "documented_net_movements": str(int(net.scaleb(exponent))) if movements else None,
             "projected_documented_net_movements": str(int((net + incoming - outgoing).scaleb(exponent))) if movements else None,
