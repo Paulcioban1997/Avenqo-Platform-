@@ -1,6 +1,6 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CosmicSignupWizard } from "@/components/onboarding/cosmic-signup-wizard";
 import { formatLocalPrice } from "@/lib/master-local-prices";
 
@@ -67,7 +67,8 @@ const MOCK_PLANS = [
   },
 ];
 
-describe("CosmicSignupWizard (9 steps)", () => {
+describe("CosmicSignupWizard (10 steps)", () => {
+  afterEach(cleanup);
   beforeEach(() => {
     vi.clearAllMocks();
     window.sessionStorage.clear();
@@ -82,9 +83,9 @@ describe("CosmicSignupWizard (9 steps)", () => {
     );
   });
 
-  it("navigates all 9 steps, preserves state, removes team size, configures company, and allows optional subsector", async () => {
+  it("navigates all 10 steps, preserves state, removes team size, configures company, and allows optional subsector", async () => {
     render(<CosmicSignupWizard />);
-    expect(await screen.findByText(/Étape 1 sur 9/)).toBeInTheDocument();
+    expect(await screen.findByText(/Étape 1 sur 10/)).toBeInTheDocument();
 
     // No manual team size field anywhere
     expect(screen.queryByText(/Taille de l'équipe/i)).not.toBeInTheDocument();
@@ -100,29 +101,29 @@ describe("CosmicSignupWizard (9 steps)", () => {
     fireEvent.click(screen.getByTestId("signup-next-btn"));
 
     // Step 2: Identity
-    expect(await screen.findByText(/Étape 2 sur 9/)).toBeInTheDocument();
+    expect(await screen.findByText(/Étape 2 sur 10/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Dénomination légale"), { target: { value: "Transport Nord Inc." } });
     fireEvent.click(screen.getByTestId("signup-next-btn"));
 
     // Step 3: Location (no ISO input)
-    expect(await screen.findByText(/Étape 3 sur 9/)).toBeInTheDocument();
+    expect(await screen.findByText(/Étape 3 sur 10/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Ville"), { target: { value: "Montréal" } });
     fireEvent.click(screen.getByTestId("signup-next-btn"));
 
     // Step 4: Sector required, Subsector optional ("Non précisé")
-    expect(await screen.findByText(/Étape 4 sur 9/)).toBeInTheDocument();
+    expect(await screen.findByText(/Étape 4 sur 10/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Secteur d'activité"), { target: { value: "transport" } });
     expect(await screen.findByText("Non précisé")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("signup-next-btn"));
 
     // Step 5: Enterprise Configuration Engine
-    expect(await screen.findByText(/Étape 5 sur 9/)).toBeInTheDocument();
+    expect(await screen.findByText(/Étape 5 sur 10/)).toBeInTheDocument();
     expect(screen.getByTestId("enterprise-config-summary")).toBeInTheDocument();
     expect(screen.queryByText(/Taille de l'équipe/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("signup-next-btn"));
 
     // Step 6: Plans (still no manual team size)
-    expect(await screen.findByText(/Étape 6 sur 9/)).toBeInTheDocument();
+    expect(await screen.findByText(/Étape 6 sur 10/)).toBeInTheDocument();
     expect(screen.queryByText(/Taille de l'équipe/i)).not.toBeInTheDocument();
     expect(screen.queryByText("Utilisateurs illimités")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mensuel" })).toHaveAttribute("aria-pressed", "true");
@@ -138,19 +139,20 @@ describe("CosmicSignupWizard (9 steps)", () => {
     fireEvent.click(screen.getByTestId("signup-next-btn"));
 
     // Step 7: Modules
-    expect(await screen.findByText(/Étape 7 sur 9/)).toBeInTheDocument();
+    expect(await screen.findByText(/Étape 7 sur 10/)).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("signup-next-btn"));
 
     // Step 8: Data connection optional skip
-    expect(await screen.findByText(/Étape 8 sur 9/)).toBeInTheDocument();
+    expect(await screen.findByText(/Étape 8 sur 10/)).toBeInTheDocument();
     expect(screen.getByText("Terminer cette étape plus tard")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("signup-next-btn"));
 
     // Step 9: Summary preserves previous inputs
-    expect(await screen.findByText(/Étape 9 sur 9/)).toBeInTheDocument();
+    expect(await screen.findByText(/Étape 9 sur 10/)).toBeInTheDocument();
     expect(screen.getByText(/Transport Nord Inc\./)).toBeInTheDocument();
     expect(screen.getByText(/\(Annuel\)/)).toBeInTheDocument();
-    expect(screen.getByTestId("signup-activate-btn")).toBeInTheDocument();
+    expect(screen.queryByTestId("signup-activate-btn")).not.toBeInTheDocument();
+    expect(screen.getByTestId("signup-next-btn")).toBeInTheDocument();
     expect(screen.getByTestId("age-eligibility-gate")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("age-gate-minor-btn"));
     expect(screen.getByTestId("age-gate-minor-notice")).toBeInTheDocument();
@@ -159,7 +161,7 @@ describe("CosmicSignupWizard (9 steps)", () => {
 
     // Back preserves state
     fireEvent.click(screen.getByRole("button", { name: "Précédent" }));
-    expect(await screen.findByText(/Étape 8 sur 9/)).toBeInTheDocument();
+    expect(await screen.findByText(/Étape 8 sur 10/)).toBeInTheDocument();
   });
 
     it("requires the custom name, keeps subsector optional and submits actual activity and description", async () => {
@@ -197,17 +199,22 @@ describe("CosmicSignupWizard (9 steps)", () => {
       fireEvent.change(screen.getByLabelText("Nom de votre secteur"), { target: { value: "Apiculture biologique" } });
       fireEvent.change(screen.getByLabelText("Décrivez votre entreprise avec vos mots (facultatif)"), { target: { value: "Gestion des ruches" } });
       next(); next();
-      expect(screen.getByText(/Étape 6 sur 9/)).toBeInTheDocument();
+      expect(screen.getByText(/Étape 6 sur 10/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Annuel" }));
       next(); next(); next();
-      expect(screen.getByText(/Étape 9 sur 9/)).toBeInTheDocument();
+      expect(screen.getByText(/Étape 9 sur 10/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("checkbox"));
-      fireEvent.click(screen.getByTestId("signup-activate-btn"));
+      next();
       expect(screen.getByText("Veuillez confirmer votre admissibilité avant l'activation du compte.")).toBeInTheDocument();
       expect(request.mock.calls.some(([url]) => url.includes("/api/auth/register"))).toBe(false);
       fireEvent.click(screen.getByTestId("age-gate-confirm-adult"));
+      next();
+      expect(screen.getByTestId("signup-payment-step")).toBeInTheDocument();
+      expect(screen.getByText("Moyen de paiement non configuré")).toBeInTheDocument();
+      expect(request.mock.calls.some(([url]) => url.includes("/api/auth/register") || url.includes("/billing/checkout"))).toBe(false);
       fireEvent.click(screen.getByTestId("signup-activate-btn"));
       await waitFor(() => expect(request.mock.calls.some(([url]) => url.includes("/api/auth/register"))).toBe(true));
       expect(await screen.findByText("Compte créé")).toBeInTheDocument();
     });
 });
+

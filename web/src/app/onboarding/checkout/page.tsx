@@ -20,11 +20,14 @@ import { CHECKOUT_CONSENT_LABELS, CHECKOUT_CONSENT_REVISION, EMPTY_CHECKOUT_CONS
 import { trialConsentCopy } from "@/lib/i18n/trial-consent-copy";
 import { getOnboardingCopy } from "@/lib/i18n/onboarding-multistep-copy";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
+import { signupPaymentStepCopy } from "@/lib/i18n/signup-payment-step-copy";
+import { signupProgress } from "@/lib/i18n/signup-visible-copy";
 
 export default function OnboardingCheckoutPage() {
   const router = useRouter();
   const { locale } = useLocale();
   const trialConsent = trialConsentCopy(locale);
+  const paymentStep = signupPaymentStepCopy(locale);
   const copy = getOnboardingCopy(locale);
   const t = (french: string, english: string) => globalV3Text(locale, french, english);
 
@@ -40,8 +43,12 @@ export default function OnboardingCheckoutPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [eligibleMethods, setEligibleMethods] = useState<Array<{ code: string; label: string; device_note?: string }>>([]);
   const [isSkippingCard, setIsSkippingCard] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<{ brand: string; last4: string } | null>(null);
+  const [stateUnavailable, setStateUnavailable] = useState(false);
 
   const checkState = async () => {
+    setStateUnavailable(false);
+    setIsLoading(true);
     try {
       const headers = getAuthHeaders();
       const [res, pmRes] = await Promise.all([
@@ -52,17 +59,25 @@ export default function OnboardingCheckoutPage() {
         const pmData = await pmRes.json();
         setEligibleMethods(Array.isArray(pmData.eligible_methods) ? pmData.eligible_methods : []);
       }
+      if (!res.ok) { setStateUnavailable(true); return; }
       if (res.ok) {
         const data = await res.json();
         setState(data);
-        const accessRes = await apiFetch("/api/v1/onboarding/workspace-access", { headers });
-        if (accessRes.ok) {
-          const access = await accessRes.json();
-          setIsSubscriptionVerified(Boolean(access.stripe_confirmed));
-        }
+        const [accessRes, billingRes] = await Promise.all([
+          apiFetch("/api/v1/onboarding/workspace-access", { headers }),
+          apiFetch("/api/v1/billing/subscription", { headers }).catch(() => null),
+        ]);
+        if (billingRes?.ok) {
+          const billing = await billingRes.json();
+          const method = billing.payment_method;
+          setPaymentMethod(method && typeof method.brand === "string" && /^\d{4}$/.test(method.last4) ? { brand: method.brand, last4: method.last4 } : null);
+        } else setPaymentMethod(null);
+        if (!accessRes.ok) { setStateUnavailable(true); return; }
+        const access = await accessRes.json();
+        setIsSubscriptionVerified(Boolean(access.stripe_confirmed));
       }
     } catch (err) {
-      console.error("Erreur de vérification statut:", err);
+      setStateUnavailable(true);
     } finally {
       setIsLoading(false);
     }
@@ -125,6 +140,7 @@ export default function OnboardingCheckoutPage() {
       } else {
         // En mode test sans URL directe, re-vérifier le statut
         await checkState();
+        setIsRedirecting(false);
       }
     } catch (err: any) {
       setErrorMessage(err.message || t("Erreur de connexion avec le service Stripe.", "Could not reach the Stripe service."));
@@ -136,6 +152,16 @@ export default function OnboardingCheckoutPage() {
     router.push("/onboarding/complete");
   };
 
+  if (stateUnavailable && !isLoading) {
+    return (
+      <main className="min-h-screen bg-[#060B13] flex flex-col gap-4 items-center justify-center text-slate-300" role="alert">
+        <p>{t("Impossible de vérifier le statut du compte.", "Unable to verify account status.")}</p>
+        <button type="button" className="rounded-xl border border-white/20 px-4 py-2" onClick={() => void checkState()}>
+          {t("Réessayer", "Retry")}
+        </button>
+      </main>
+    );
+  }
   if (isLoading || !state) {
     return (
       <div className="min-h-screen bg-[#060B13] flex items-center justify-center text-slate-400">
@@ -155,7 +181,7 @@ export default function OnboardingCheckoutPage() {
     ? (currency === "CAD" ? plan?.annual_price_cad : null)
     : currency === "CAD" ? plan?.monthly_price_cad : currency === "USD" ? plan?.monthly_price_usd : null;
   const planPrice = enterpriseContract ? t("Sur devis", "Custom quote") : catalogAmount != null && Number.isFinite(Number(catalogAmount))
-    ? new Intl.NumberFormat(locale.startsWith("fr") ? "fr-CA" : "en-CA", { style: "currency", currency, currencyDisplay: "code" }).format(Number(catalogAmount))
+    ? new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay: "code" }).format(Number(catalogAmount))
     : t("Confirmé dans Stripe", "Confirmed in Stripe");
   const checkoutAction = cardFirstPending
     ? t("Enregistrer ma carte et démarrer l’essai", "Save my card and start the trial")
@@ -164,7 +190,7 @@ export default function OnboardingCheckoutPage() {
   return (
     <OnboardingWizardLayout
       currentStepIndex={7}
-      title={copy.checkout.title}
+      title={paymentStep.title}
       subtitle={copy.checkout.subtitle}
       onNext={enterpriseContract || isSubscriptionVerified ? handleContinueToActivation : () => void handleCreateStripeCheckout()}
       nextLabel={enterpriseContract ? t("Continuer après validation du contrat", "Continue after contract validation") : isSubscriptionVerified ? t("Finaliser l'activation de l'espace", "Finish workspace activation") : checkoutAction}
@@ -172,6 +198,7 @@ export default function OnboardingCheckoutPage() {
       isSubmitting={isRedirecting}
     >
       <div className="max-w-2xl mx-auto space-y-6">
+        <p className="text-sm font-semibold text-cyan-200" data-testid="commercial-payment-step">{signupProgress(locale, 10, 10, paymentStep.title)}</p>
         {/* Order Summary Card */}
         <div className="p-6 rounded-2xl bg-[#0B132B]/80 border border-white/[0.08] space-y-5 shadow-xl">
           <div className="flex items-center justify-between border-b border-white/[0.08] pb-4">
@@ -198,7 +225,7 @@ export default function OnboardingCheckoutPage() {
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>{t("Montant dû aujourd’hui", "Amount due today")}</span>
-              <span className="font-semibold text-emerald-300">{t("0,00 $ CAD — aucun prélèvement", "0.00 CAD — zero charge today")}</span>
+              <span className="font-semibold text-emerald-300">{cardFirstPending ? new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay: "code" }).format(0) : t("Confirmé dans Stripe", "Confirmed in Stripe")}</span>
             </div>
             <div className="flex items-center justify-between text-slate-400">
               <span>{t("Premier prélèvement", "First charge")}</span>
@@ -232,13 +259,19 @@ export default function OnboardingCheckoutPage() {
             </div>
           )}
 
+          <div className="pt-4 border-t border-white/[0.08] flex items-center justify-between gap-2" data-testid="payment-method-status">
+            <span className="text-xs font-semibold text-slate-300">{paymentStep.title}</span>
+            <span className="text-xs font-semibold text-cyan-200" role="status">
+              {paymentMethod ? `${paymentMethod.brand} •••• ${paymentMethod.last4}` : isSubscriptionVerified ? t("Vérification requise", "Verification required") : paymentStep.notConfigured}
+            </span>
+          </div>
           {/* Status Badge */}
           <div className="pt-4 border-t border-white/[0.08] flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-300">{t("Statut de l'abonnement :", "Subscription status:")}</span>
             {isSubscriptionVerified ? (
               <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-bold flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                {t("Vérifié et actif", "Verified and active")}
+                {t("Confirmation Stripe reçue", "Stripe confirmation received")}
               </span>
             ) : (
               <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold">
@@ -340,10 +373,11 @@ export default function OnboardingCheckoutPage() {
         {isSubscriptionVerified && (
           <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 text-center flex items-center justify-center gap-2">
             <CheckCircle2 className="w-4 h-4" />
-            <span>{t("Abonnement confirmé. Vous pouvez passer à l'activation finale.", "Subscription confirmed. You can continue to final activation.")}</span>
+            <span>{t("Stripe a confirmé le parcours. Vous pouvez finaliser votre espace.", "Stripe has confirmed the flow. You can finish setting up your workspace.")}</span>
           </div>
         )}
       </div>
     </OnboardingWizardLayout>
   );
 }
+

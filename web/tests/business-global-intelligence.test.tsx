@@ -129,6 +129,32 @@ describe("Unified Cosmic Global Intelligence (Maquettes A/B/C)", () => {
     expect(await screen.findByTestId("test-earth-globe")).toBeInTheDocument();
   });
 
+  it("explores a new geographic location without injecting business events", async () => {
+    apiFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        scope: "tenant_authorized_geography",
+        generated_at: "2026-12-23T06:00:00Z",
+        workspace: { industry: "Retail", timezone: "America/Toronto", city: "Montreal", country: "Canada" },
+        source_state: { state: "READY", freshness: "STALE", is_live: false },
+        available_connectors: [], markers: [],
+        operations: { items: [], total: 0, page: 1, page_size: 20, has_more: false },
+      }),
+    });
+    render(<BusinessGlobalIntelligence />);
+    const explorer = await screen.findByTestId("world-place-explorer");
+    fireEvent.change(within(explorer).getByLabelText("Latitude"), {target: {value: "-33.45"}});
+    fireEvent.change(within(explorer).getByLabelText("Longitude"), {target: {value: "-70.66"}});
+    fireEvent.click(within(explorer).getByRole("button", {name: /Aller aux coordonn/}));
+    const inspector = await screen.findByTestId("world-exploration-inspector");
+    expect(inspector).toHaveTextContent("-33.45000, -70.66000");
+    expect(screen.getByTestId("urban-satellite-view")).toBeInTheDocument();
+    expect(apiFetch.mock.calls.some(([url]) => String(url).includes("/places/search"))).toBe(false);
+    fireEvent.click(within(inspector).getByRole("button", {name: "Retour au monde"}));
+    expect(screen.queryByTestId("world-exploration-inspector")).not.toBeInTheDocument();
+    expect(screen.getByTestId("test-earth-globe")).toBeInTheDocument();
+  });
+
   it("shows honest non-live banner in Real-time tab when no connector stream is connected", async () => {
     apiFetch.mockResolvedValue({
       ok: true,
@@ -251,3 +277,4 @@ describe("Unified Cosmic Global Intelligence (Maquettes A/B/C)", () => {
     expect(capturedFocusTargets.every((target) => target === null)).toBe(true);
   });
 });
+

@@ -4,40 +4,34 @@
 | Indicateur | Etat verifie |
 |---|---|
 | Mission | AVENQO MASTER 2027 — P0 + Finance Intelligence & Autonomous Accounting |
-| Observation | 2027-01-02T14:11:54-05:00 |
-| Etape active | 🔵 EXÉCUTION EN COURS — Consolidating remaining seven code/test/evidence paths on latest same-branch successor, preserving concurrent fixes. |
-| Dernier commit publie | [`42689c4ec9a4a01ac221dddbb7c02501742338ac`](https://github.com/Paulcioban1997/Avenqo-Platform-/commit/42689c4ec9a4a01ac221dddbb7c02501742338ac) |
-| PR active / derniere fusion | [#360](https://github.com/Paulcioban1997/Avenqo-Platform-/pull/360) - draft |
-| CI | 🟡 ATTENTE CI OU DÉPLOIEMENT — [53344285129](https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/53344285129) : 2/5 PASS (Flutter/Cron), Web bundle and backend Pyright running; successor fixes old fixtures. Original full CI 53339769158 failure evidence retained. |
-| CI post-fusion | [53339238458](https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/53339238458) - 5/5 PASS; backend log retrieved, 2704 cumulative passing executions incl 108 isolated PostgreSQL, 104 skipped, 39 deselected, zero Pyright errors; security 3/3 PASS conditional Falcon. |
+| Observation | 2027-01-02T15:19:46-05:00 |
+| Etape active | ⚪ EN ATTENTE — Wait on independent CI runs; hosted full certification blocked by disposable owner access |
+| Dernier commit publie | [`08deee8484ad6aaa923791830e2813220aeebb64`](https://github.com/Paulcioban1997/Avenqo-Platform-/commit/08deee8484ad6aaa923791830e2813220aeebb64) |
+| PR active / derniere fusion | [#361](https://github.com/Paulcioban1997/Avenqo-Platform-/pull/361) - draft |
+| CI | 🟡 ATTENTE CI OU DÉPLOIEMENT — [53351871054](https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/53351871054) : #361 four jobs PASS; Web 125 files / 1425 tests PASS incl seven gate tests, TypeScript and Next build PASS; Backend active |
+| CI post-fusion | [53350964816](https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/53350964816) - 4/5 PASS on merge #360; backend running; security 3/3 PASS (Falcon conditional) |
 | Tests locaux (suites distinctes) | 🟠 PARTIELLEMENT VALIDÉ — PR en revue: 40 PASS; CPA: 37 PASS; i18n: 235 PASS; 0 FAIL lors de la derniere execution des suites locales; pas de certification Sandbox |
-| Fichiers locaux non publiés | 7 fichiers de code, de test ou de preuve dans les lots listés ci-dessous |
+| Fichiers locaux non publiés | 0 fichiers de code, de test ou de preuve dans les lots listés ci-dessous |
 | Politique CPA separee | 🟠 PARTIELLEMENT VALIDÉ — 37 tests locaux; pas de mandat ni de portail operationnel |
-| Inscription RO/TR | 235/235 isolated Vitest PASS incl. 44 pricing locale renders, original 89 billing cases and timezone DST/alias tests; 249/249 separate server country policy tests. Correction staged, not deployed. |
-| Securite | Both #359 postmerge and #360 separate security CI 3/3 PASS conditional Falcon; no Falcon activation. |
-| Railway Sandbox | 🟢 TERMINÉ ET VÉRIFIÉ pour SHA afc285e - SUCCESS `fd3f725d-5734-464d-8524-07c88afe6439` |
-| Render Sandbox | 🟢 TERMINÉ ET VÉRIFIÉ pour SHA afc285e - live `dep-dcsk37m7bikc73fu2hj0` |
-| Migration PostgreSQL | Hosted /ready migrations=ok on afc285e, isolated PostgreSQL 108 PASS; active 0142 candidate, hosted alembic head not independently queried |
-| Derniere etape terminee | Postmerge #359 CI 5/5 PASS and #360 full failed backend log reviewed; 7 migration test fixtures corrected without removing checks, 37/37 CPA local retest. |
+| Inscription RO/TR | 235 local PASS, 249 country policy PASS, deployed exact merge; RO first screen Romanian and six prices RON, TR annual TRY checked; not complete 44-language certification. |
+| Correctif initialisation inscription | PR #361 : draft published; not merged or deployed ; 7 tests locaux PASS |
+| Securite | #360 postmerge 3/3 native/conditional Falcon PASS; #361 SBOM PASS, native image scan active |
+| Railway Sandbox | 🟢 TERMINÉ ET VÉRIFIÉ pour SHA 775f539 - SUCCESS `4f9ee894-2f5b-4c58-bdf4-205799d5096a` |
+| Render Sandbox | 🟢 TERMINÉ ET VÉRIFIÉ pour SHA 775f539 - live `dep-dcslh2bncjis73d1dh7g` |
+| Migration PostgreSQL | Hosted /ready migrations=ok on 775f539; premerge isolated PostgreSQL 109/109 PASS including 0143 CPA; actual hosted alembic revision not independently queried. |
+| Derniere etape terminee | PR #360 merged and both Sandbox deployments verified; published narrow successor #361 for observed signup language flash |
 | Développement | 🟠 PARTIELLEMENT VALIDÉ — journal, closure, bank review, document stream, scenario and agent tool code implemented in distinct lots; not exhaustive |
-| Intégration | 🟠 PARTIELLEMENT VALIDÉ — PR #359 merged and verified deployed; CPA/i18n draft #360 published, awaiting isolated PostgreSQL and application integration. |
-| Automatisation | 2/5 jobs CI du candidat actuel; les tests locaux ne sont pas comptés comme CI |
-| Déploiement du candidat courant | 0/2 services; dernier SHA vérifié afc285e |
+| Intégration | 🟠 PARTIELLEMENT VALIDÉ — PR #360 deployed exact merge; draft successor #361 localized signup gate only. CPA route unmounted. |
+| Automatisation | 4/5 jobs CI du candidat actuel; les tests locaux ne sont pas comptés comme CI |
+| Déploiement du candidat courant | 0/2 services; dernier SHA vérifié 775f539 |
 | Stripe TEST / international | 40/249 pays avec 240 montants concordants (204 prix TEST, 34 devises); 209 sans tarif; aucun checkout ou facture certifie |
 | Rentabilite | 🔒 VALIDATION EXTERNE REQUISE — preuves fournisseurs incompletes; marge reelle inconnue |
 | Certifications fonctionnelles | 0/7 completes dans les preuves consolidees; preuves partielles conservees |
 | Préparation commerciale | NO-GO — factures fournisseurs réconciliées 0/13; marge réelle non établie |
 | Production | NO-GO |
-| Prochaine action | Fast-forward from verified 42689c4 with exact-head lease, publish only seven independent changes plus three docs. Supersede early intermediate CI only once to get one consolidated candidate; do not merge until green and CPA review. |
+| Prochaine action | Resume exact #360 postmerge 53350964816, #361 CI 53351871054 and security 53351871078 terminal. Validate all controls and exact head before Sandbox merge; no Production. Continue authorized test session setup and CPA integration after CI. |
 
 ### Developpements non publies — lot Finance
-- `pending_cpa_lot/backend/app/services/finance_cpa_mandate.py`
-- `pending_cpa_lot/tests/backend/test_finance_cpa_mandate.py`
-- `pending_cpa_lot/tests/security/test_platform_metrics_postgres.py`
-- `pending_signup_i18n/tests/backend/test_worldwide_catalogs_and_sector_ai.py`
-- `pending_signup_i18n/web/src/lib/worldwide-location.ts`
-- `pending_signup_i18n/web/tests/locale-region.test.tsx`
-- `docs/AVENQO_MASTER_2027_COUNTRY_PAYMENT_MATRIX.csv`
 
 ### Lot CPA - publié PR #360 (brouillon)
 - `work/finance2027/pending_cpa_lot/alembic/versions/0143_finance_cpa_mandates.py`
@@ -66,6 +60,11 @@
 - `work/finance2027/pending_signup_i18n/web/tests/pricing-region-initialization.test.tsx`
 - `work/finance2027/pending_signup_i18n/web/tests/signup-visible-copy.test.ts`
 
+### Correctif de langue publie - PR #361
+- `web/src/app/signup/page.tsx`
+- `web/src/components/onboarding/signup-region-gate.tsx`
+- `web/tests/signup-region-gate.test.tsx`
+
 ### Certifications restantes
 - ⚪ EN ATTENTE — Onboarding 10 steps and workspace
 - ⚪ EN ATTENTE — Stripe TEST lifecycle and signed replay
@@ -77,9 +76,10 @@
 
 ### Blocages
 - 13 supplier invoices not fully reconciled; actual margin not certified. Real antivirus scanning of 5/10GB requires compatible capacity, not purchased.
-- CPA local PostgreSQL initdb blocked by missing system share/postgres.bki; Docker engine unavailable. Run full 0143 migration in successor CI; do not mount before PostgreSQL RLS checks.
 - Stripe TEST 209 country quotes unavailable (200 review required, 2 blocked, 7 missing active master catalog). Provider support and FX provenance for seven require verification before provisioning; actual Railway account identity/checkout/invoices not certified.
 - Both Sandbox PostgreSQL services have 5,000 MB physical volume, zero configured backup schedules and PITR off according to Railway. No new backup or paid capacity activated. Verify app database binding, retention and restoration before certification; object file storage is separate.
+- CPA isolated PostgreSQL premerge PASS; router deliberately unmounted, application integration and hosted genuine accepted mandate remain outstanding.
+- AVENQO_CERT_TOKEN_A/B not present; two verified, activated disposable owners with exact test tenant IDs and accounting permissions needed for hosted journal scenario. No protected company touched.
 
 <!-- CURRENT_EXECUTION_SNAPSHOT_END -->
 # AVENQO MASTER 2027 — Point de contrôle P0 + Finance
@@ -254,3 +254,68 @@ Date de reprise : 2027-01-01 (Montréal). État non final. Production NO-GO jusq
 - 2027-01-02T00:52:48.4112321-05:00: 22 tests du lot CPA local PASS apres correction de l'environnement (modele exact #358). Persistance SQLite et cycle issue/accept/revoke, rejeu idempotent, refus autre tenant et expiration; aucune adhesion ni privilege modifie. Ce service est non expose et non integre auth, aucune certification Sandbox. Voice CI #358 en cours.
 
 - 2027-01-02T00:54:40.0252825-05:00: lot CPA local 24 tests PASS; migration 0143 preparee, table tenant-only, RLS FORCE et permissions SQL minimales, trigger immutabilite/revocation monotone (PostgreSQL non teste), replay SQLite non destructif. Ne pas publier isolément ni accorder d'acces avant integration auth, revocation sessions et audit. Revision a reverifier apres #358.
+
+## 2027-01-02 — Finance / Cosmic Premium / inscription 10 (lot suivant de #361)
+- Dernier Sandbox vérifié: 775f539e5a0103c1be41b37d48d6681237e0a0f9. #360 postmerge CI 53350964816 et #361 CI 53351871054: 4/5 (Backend actif au dernier contrôle); #361 security 53351871078 3/3 avec Falcon conditionnel.
+- Lot local: vraie navigation publique 10 étapes, formulaire et prix de l'offre avant création de compte, aucun appel Stripe avant vérification; reprise du parcours authentifié existant (SetupIntent/consentements) avec échec fermé si statut inconnu, affichage masqué serveur, pas de confusion entre confirmation Stripe et activation payante.
+- 44 variantes linguistiques du nouveau titre, statut et instruction; traduction complète de tous les écrans non certifiée.
+- Globe: réutilisation de Three.js existant; suppression de trois sparklines fictives dès les données réelles; ajout continent si fourni; vue satellite inclinée n'est pas une ville 3D géométrique. Aucune nouvelle licence ni terrain/bâtiments 3D ajoutés.
+- Transactions: protection des exports CSV, réponses obsolètes annulées/ignorées, sélection réinitialisée par source/page, identification explicite des copies.
+- Validation locale: 5 suites ciblées, 101 PASS, 0 FAIL, sur composants et catalogues du candidat dans harness isolé avec API/WebGL simulés. Pas de certification navigateur hébergé, pas de paiement Stripe effectué. Tests CI complets encore requis.
+- Les limites de crédits et stockage observées sur le catalogue existant divergent du nouveau tableau fourni par Paul. Aucun tarif ou droit historique changé. Établir politique versionnée des nouvelles offres avant modification.
+- Branche prévue: codex/avenqo-master-2027-payment-cosmic-integrity, parent 08deee8484ad6aaa923791830e2813220aeebb64 (#361); ne pas ouvrir de PR à diff dupliqué avant fusion de #361.
+- 0/7 certifications intégrales. Production NO-GO. Prochaine action: vérifier CI #360/#361, fusionner uniquement après PASS et ouvrir le successeur sur Sandbox; poursuivre valid. fonctionnelles avec deux comptes QA isolés.
+
+### 2027-01-02 15:48 EST — deployment and successor
+- #361 merged and deployed SHA 461957f; Railway SUCCESS, Render live; Turkish public signup shown in browser; still nine steps on this predecessor.
+- #362 published draft SHA 77477d6: step 10, honest geography KPIs, receipt source isolation; 101 local tests PASS; CI and security running, not deployed or functionally certified.
+- Seven Master certifications remain incomplete; no Production, no Stripe LIVE, no protected tenant mutation.
+
+- 15:52 EST: #362 Web CI PASS; both CI runs 4/5, backend pending. Arabic RTL hosted first screen verified; country/locale label bug local fix 4/4 tests, not published. Preserve local follow-up before subsequent merge.
+
+- Consolidated local web harness with selector fix: 103/103 PASS, 6 suites; local fix remains uncommitted on disk.
+
+- Hosted API smoke validated exact 461957f, database/storage/migrations ok; no hosted revision, Stripe flow or provider calls certified by health.
+
+- 15:56 EST: Japanese six displayed amounts JPY verified in browser; third card at tablet width clipped, local responsive grid correction staged. Pricing local regression 92/92 PASS incl 44 locales, not viewport certification. #362 native security and SBOM pass; backend gates in progress.
+
+## 2027-01-02T16:21:35-05:00 — Worldwide discovery and #362 consolidation
+- PR #362 remains draft on 77477d6 at last inspection. CI 53355823193: Web, Flutter, Cron and Secret Guard PASS; Backend Voice suite active, preceding backend gates PASS; migration and remaining enterprise suite still pending. Security 53355823188 native scans and SBOM PASS, conditional Falcon not a deployed certification. No CI cancellation or merge.
+- Five pricing/locale/onboarding files preserved and recorded as Git commit dc23356a1b73d41402549abbbd812056835c111c, verified diff exactly five files; not attached to PR yet.
+- Implemented worldwide explorer integrated into real Global Intelligence component: 249-country filter, explicit configured provider search, manual valid coordinates, dynamic authorized tenant-marker search, separate map exploration without synthetic transaction or revenue, correct same-name-city SSE aggregation, geographic back navigation. No hardcoded city list in new search.
+- Backend: authorized read-only POST places/search, explicit HTTPS provider configuration, bounded payload, validated coordinates, ISO-shaped country filter, IANA validation when provided. Provider not configured or exercised; public Nominatim not used. Existing urban view still raster, not geometric 3D. No new service purchase.
+- Tests: 200/200 Web component harness (8 suites, mocked API and map); 5/5 backend provider-contract tests, Python compilation successful. No hosted proof of worldwide coverage. No real Stripe action or protected tenant writes.
+- Sandbox previously verified SHA 461957ff4546c36e41f3f460245a42d213954f38 (Railway b2a5f746-0dc7-44f8-b129-9b61aeaef45b; Render dep-dcsm3ss0916s73d02020). No newer deployed candidate confirmed. Certifications remain 0/7; Production NO-GO.
+- Next: finish #362 exact CI, publish tested successor with a single fast-forward; verify complete CI/security, then merge and validate hosted version; real provider and urban 3D licensing/coverage remain outstanding.
+
+### 2027-01-02T16:23:00-05:00 — candidate and catalog reconciliation
+- Worldwide lot Git commit 328d3c734c737087ac323287b5386a6a4a97ad7d (12 verified files, parent dc23356), not yet attached to PR. CI original #362 progressed past Voice to Enterprise suite; no merge or deployment.
+- Exact source at 77477d6: master_2027_01 target catalog has Base 15,000 credits / 250 GB / 2 modules; Professional 45,000 / 750 GB / 5; Enterprise 100,000 / 2 TB / 11. Latest requested table: 6,500/100 GB/2; 25,000/300 GB/5; 50,000/1 TB/10. Deltas +8,500/+150 GB, +20,000/+450 GB, +50,000/+1 TB/+1 module. Price schedule identical. CAPACITY_CERTIFIED=False, previous version retained in code (including 11 Enterprise modules), runtime entitlements require separate verification. No rights or catalog mutation.
+- Margin actual remains unknown, six CAD price cost ceilings computed separately (not invoices or actual margin). Existing payment matrix 40/249 available quotes, 209 unavailable for verified local checkout; never imply all territories are commercially supported.
+
+### 2027-01-02T16:29:44-05:00 — world coordinate ingestion and real geographic links
+- #361 postmerge CI 53355793971 verified 5/5. #362 CI 53355823193 all four non-backend jobs pass; backend suites through Enterprise PASS, isolated PostgreSQL migration rehearsal active.
+- Added fallback preserving valid original coordinates even if the offline gazetteer has no locality; original source labels retained with explicit unresolved precision and no guessed timezone. Historical and live grouping avoid global collision of unknown localities; UI states locality unverified. Source-only addresses without coordinates are still not geocoded automatically.
+- Removed fabricated historical hub-to-marker arcs; arcs require explicit origin and destination coordinates in the imported record. These are endpoint relations, not street route geometry. No geographic data transmitted automatically to provider.
+- Local 200/200 Web tests, 13/13 backend provider/geographic unit tests, compilation PASS. Full snapshot integration attempted with exact source overlay; local dependency resolution ongoing. Not hosted or certified.
+
+### 2027-01-02T16:32:34-05:00 — original #362 CI green; consolidated successor ready
+- GitHub run 53355823193: 5/5 successful on original 77477d6; isolated PostgreSQL migration rehearsal passed; security run 53355823188 3/3 (licensed Falcon remains conditional).
+- Final local snapshot integration test passed 1/1 after fetching exact candidate dependencies into isolated overlay and setting a local SQLite test database. Earlier attempts failed due outdated checkout dependencies; resolved without weakening tests. Combined latest targeted 200 Web + 13 backend contract + 1 actual snapshot method test, all passing (214 total; not full CI and not hosted). Source ingestion and DB calls mocked.
+- Geographic selection now splits Americas into North/South while preserving six inhabited continents, Antarctic territories and 249 unique country codes. Explicit source-coordinate arcs validated.
+- Next: single fast-forward of existing #362 after original CI terminal. No production, provider purchase, Stripe LIVE, or protected data writes.
+
+### 2027-01-02T16:33:56-05:00 — published consolidated #362
+- GitHub verified exact head d891d85bd1ccac5721a9b50ae349861425e29cad, same existing PR #362 and Sandbox base, fast-forward only. New CI 53361448540 and security 53361448726 in progress. Original CI 5/5 preserved. No merge/deploy yet. Local checkpoints updated; do not push a docs-only commit while CI runs (would cancel it).
+
+### 2027-01-02T16:41:19-05:00 - Web CI regression and worldwide urban map follow-up
+- Exact head d891d85: CI 53361448540 Web 1481 passed / 2 failed; obsolete assertions required zero global textboxes. New search is intentional. Replaced assertions with mode-specific checks and asserted tenant search reset. Targeted actual workspace component test 4/4 pass using mocked app dictionary/premium copy, unrelated panels and map/API; not hosted.
+- Finance readiness: three local tests pass; prevents green ledger badge when balance unknown, unbalanced or no confirmed postings. Local files preserved in pending_finance_readiness; integration test and publication pending.
+- Urban fallback: 9/9 local projection tests (six inhabited continents, antimeridian, poles), TSX transpilation PASS. Fixes wraparound, marker clicks, cancellation and scale; no geometric buildings or terrain claim. Files pending_urban_worldwide.
+- GitHub Cron, Flutter, Secret Guard PASS; Backend migration rehearsal running; native image scan running, SBOM PASS. No new deployment and no protected tenant mutation.
+- Next: wait for terminal backend/security controls; publish same-line correction; full CI required before merge.
+
+### 2027-01-02T16:42:57-05:00 - backend type-check correction and final candidate preparation
+- CI 53361448540 terminal: Web failure (1481 pass, 2 prior assertions); Backend failure (Pyright reportOptionalMemberAccess at world_place_search.py:62, address closure), remaining backend validation suites skipped automatically after this failure; isolated PostgreSQL migration rehearsal PASS. Cron, Flutter, Secret Guard PASS. Security 53361448726 3/3 successful, Falcon licensing conditional.
+- Corrected typed closure default capturing only the validated mapping. Backend contracts 13/13 retested locally; Pyright not installed locally, full CI required. No skipped or weakened check.
+- Git object fd6fd13d0a452395ed577a186bb840eec857d58d contains Web correction, urban fallback and checkpoints; final child will contain backend correction plus updated checkpoints. Finance follow-up remains local.

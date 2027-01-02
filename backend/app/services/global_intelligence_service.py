@@ -34,6 +34,8 @@ from backend.app.services.data_freshness_service import DataFreshnessService
 from backend.app.services.geo_resolver import (
     UNKNOWN_LOCATION_LABEL,
     ResolvedGeo,
+    StoredCoordinateLocation,
+    preserve_stored_coordinates,
     country_label_fr,
     resolve_coordinates,
     resolve_place,
@@ -176,6 +178,7 @@ def _address_marker(
         "region": _stored_region(address.state_province, geo.region if geo else None),
         "continent": geo.continent if geo else None,
     }
+
 
 
 def _lead_marker(lead: CRMLead, timezone_name: str | None) -> dict[str, Any] | None:
@@ -358,6 +361,7 @@ class GlobalIntelligenceService:
     @staticmethod
     def _classify_dataset_kind(name: str | None, columns: tuple[str, ...] = ()) -> str:
         # Content wins over filename. A filename is not evidence of a business domain.
+
         from shared.ai_engine.dataset_ingestion.quality_requirements import detect_source_quality_type
 
         normalized = {str(column).strip().lower().replace(" ", "_") for column in columns}
@@ -538,6 +542,7 @@ class GlobalIntelligenceService:
             if live_fresh:
                 # Also include fresh authorized sites, CRM & commerce markers when Live freshness is verified
                 if "sites" in requested and company_site is not None:
+
                     markers.append(company_site)
                 crm_layers = [layer for layer in requested if layer in CRM_LAYERS]
                 if crm_layers and not crm_allowed:
@@ -718,6 +723,7 @@ class GlobalIntelligenceService:
             ctx = RetailSourceService(self._session).context(tenant)
             active_id = ctx.get("source_id")
             if ctx.get("source_type") == "dataset" and active_id:
+
                 active_str = str(active_id)
                 if any(item["id"] == active_str for item in available_datasets):
                     return UUID(active_str)
@@ -809,6 +815,8 @@ class GlobalIntelligenceService:
         lower_map = {k.strip().lower(): k for k in sample_keys}
         lat_key = _find_col(lower_map, ("latitude", "lat", "delivery_lat", "dest_lat", "customer_latitude"), ("latitude", "_lat"))
         lng_key = _find_col(lower_map, ("longitude", "lng", "lon", "delivery_lng", "delivery_lon", "dest_lng", "customer_longitude"), ("longitude", "_lng", "_lon"))
+        origin_lat_key = _find_col(lower_map, ("origin_latitude", "origin_lat", "pickup_latitude", "pickup_lat", "from_latitude", "from_lat"))
+        origin_lng_key = _find_col(lower_map, ("origin_longitude", "origin_lng", "origin_lon", "pickup_longitude", "pickup_lng", "pickup_lon", "from_longitude", "from_lng"))
         city_key = _find_col(lower_map, ("city", "ville", "customer_city", "delivery_city"))
         region_key = _find_col(lower_map, ("state", "province", "state_province", "customer_state", "region"))
         country_key = _find_col(lower_map, ("country", "pays", "customer_country", "country_code"))
@@ -860,6 +868,7 @@ class GlobalIntelligenceService:
         valid_coords_count = 0
         min_dt: datetime | None = None
         max_dt: datetime | None = None
+        source_arcs: list[dict[str, Any]] = []
         total_rows_in_period = 0
         # Keep only the page window rows in memory to stay fast on 31,415+ row files
         page_start = (page - 1) * page_size
@@ -881,13 +890,20 @@ class GlobalIntelligenceService:
                 if max_dt is None or dt > max_dt:
                     max_dt = dt
 
-            geo: ResolvedGeo | None = None
+            geo: ResolvedGeo | StoredCoordinateLocation | None = None
             raw_lat_lng = _finite_coord(row.get(lat_key), row.get(lng_key)) if (lat_key and lng_key) else None
             if raw_lat_lng is not None:
                 key_c = (round(raw_lat_lng[0], 2), round(raw_lat_lng[1], 2))
                 if key_c not in coord_cache:
                     coord_cache[key_c] = resolve_coordinates(raw_lat_lng[0], raw_lat_lng[1])
                 geo = coord_cache[key_c]
+                if geo is None:
+                    geo = preserve_stored_coordinates(
+                        *raw_lat_lng,
+                        city=str(row.get(city_key) or "") if city_key else None,
+                        region=str(row.get(region_key) or "") if region_key else None,
+                        country=str(row.get(country_key) or "") if country_key else None,
+                    )
             elif city_key or region_key or country_key:
                 c_val = str(row.get(city_key) or "").strip() if city_key else ""
                 r_val = str(row.get(region_key) or "").strip() if region_key else ""
@@ -898,6 +914,7 @@ class GlobalIntelligenceService:
                 geo = place_cache[pkey]
 
             row_amount = _safe_float(row.get(amount_key)) if amount_key else None
+
             raw_currency = str(row.get(currency_key) or "").strip().upper() if currency_key else ""
             explicit_currency = raw_currency if raw_currency in _ISO_CURRENCY_CODES and raw_currency != "XXX" else None
             row_currency = explicit_currency or declared_currency
@@ -910,6 +927,21 @@ class GlobalIntelligenceService:
                     unknown_currency_revenue += row_amount
 
             ref_val = str(row.get(ref_key) or "").strip() if ref_key else ""
+            # An arc is a documented relation between two source coordinates,
+            # never a guessed delivery route from HQ or the first marker.
+            if (len(source_arcs) < 16 and raw_lat_lng is not None and origin_lat_key
+                    and origin_lng_key and origin_lat_key != lat_key and origin_lng_key != lng_key):
+                origin = _finite_coord(row.get(origin_lat_key), row.get(origin_lng_key))
+                if origin is not None and origin != raw_lat_lng:
+                    source_arcs.append({
+                        "id": f"arc:{ds.id}:{idx}",
+                        "fromLat": origin[0], "fromLng": origin[1],
+                        "toLat": raw_lat_lng[0], "toLng": raw_lat_lng[1],
+                        "kind": "delivery" if dataset_kind == "delivery" else "relation",
+                        "label": ref_val or "Source coordinates",
+                        "color": "#a855f7" if dataset_kind == "delivery" else "#22d3ee",
+                    })
+
             if ref_val:
                 distinct_orders.add(ref_val)
             if customer_key:
@@ -929,9 +961,13 @@ class GlobalIntelligenceService:
                 country_disp = geo.country
                 region_disp = geo.region or (str(row.get(region_key)).strip() if region_key and row.get(region_key) not in (None, "") else None)
                 tz_disp: str | None = geo.timezone
-                cluster_key = (geo.country_code, (region_disp or "").strip().lower(), (city_disp or region_disp or geo.country).strip().lower())
+                locality_key = (city_disp or region_disp or geo.country).strip().lower()
+                if isinstance(geo, StoredCoordinateLocation):
+                    # Do not merge unnamed or unverified localities across the world.
+                    locality_key += f":{geo.latitude:.2f}:{geo.longitude:.2f}"
+                cluster_key = (geo.country_code or country_disp.casefold(), (region_disp or "").strip().lower(), locality_key)
                 if city_disp:
-                    distinct_cities.add(cluster_key)
+                    distinct_cities.add((cluster_key[0], cluster_key[1], city_disp.casefold()))
                 existing = clusters.get(cluster_key)
                 lat_val = raw_lat_lng[0] if raw_lat_lng else geo.latitude
                 lng_val = raw_lat_lng[1] if raw_lat_lng else geo.longitude
@@ -1077,31 +1113,7 @@ class GlobalIntelligenceService:
             revenue_currency = declared_currency
             rounded_revenue = None
 
-        # Build real origin->destination route arcs strictly from authorized coordinates (never fabricated).
-        arcs: list[dict[str, Any]] = []
-        if len(markers) >= 2:
-            hq_lat = company_site.get("latitude") if isinstance(company_site, dict) else None
-            hq_lng = company_site.get("longitude") if isinstance(company_site, dict) else None
-            hub = (
-                {"lat": float(hq_lat), "lng": float(hq_lng), "name": str((company_site or {}).get("city") or "HQ")}
-                if hq_lat is not None and hq_lng is not None
-                else {"lat": float(markers[0]["latitude"]), "lng": float(markers[0]["longitude"]), "name": str(markers[0].get("city") or markers[0].get("name") or "")}
-            )
-            for dest in markers[:16]:
-                dlat = float(dest["latitude"])
-                dlng = float(dest["longitude"])
-                if abs(dlat - hub["lat"]) < 0.15 and abs(dlng - hub["lng"]) < 0.15:
-                    continue
-                arcs.append({
-                    "id": f"arc:{ds.id}:{dest['id']}",
-                    "fromLat": hub["lat"],
-                    "fromLng": hub["lng"],
-                    "toLat": dlat,
-                    "toLng": dlng,
-                    "kind": "delivery" if dataset_kind == "delivery" else "relation",
-                    "label": f"{hub['name']} → {dest.get('city') or dest.get('name') or ''}".strip(" →"),
-                    "color": "#a855f7" if dataset_kind == "delivery" else "#22d3ee",
-                })
+        arcs = source_arcs
 
         if dataset_kind == "delivery":
             summary_kpis = [
@@ -1226,16 +1238,20 @@ class GlobalIntelligenceService:
             coords = stored_coords_from_mapping(payload)
             if coords is None:
                 coords = stored_coords_from_mapping(payload.get("geo"))
-            geo = resolve_coordinates(coords[0], coords[1]) if coords is not None else None
-            if geo is None:
-                geo = resolve_place(
-                    str(payload.get("city") or (payload.get("geo", {}) or {}).get("city") or "") or None,
-                    str(payload.get("region") or payload.get("state") or "") or None,
-                    str(payload.get("country") or (payload.get("geo", {}) or {}).get("country") or "") or None,
-                )
+            nested_geo = payload.get("geo")
+            if not isinstance(nested_geo, dict):
+                nested_geo = {}
+            source_city = str(payload.get("city") or nested_geo.get("city") or "") or None
+            source_region = str(payload.get("region") or payload.get("state") or nested_geo.get("region") or "") or None
+            source_country = str(payload.get("country") or nested_geo.get("country") or "") or None
+            geo: ResolvedGeo | StoredCoordinateLocation | None = resolve_coordinates(*coords) if coords is not None else None
+            if geo is None and coords is not None:
+                geo = preserve_stored_coordinates(*coords, city=source_city, region=source_region, country=source_country)
+            elif geo is None:
+                geo = resolve_place(source_city, source_region, source_country)
 
             occ = ev.occurred_at.replace(tzinfo=timezone.utc) if ev.occurred_at.tzinfo is None else ev.occurred_at
-            city_disp = (payload.get("city") if isinstance(payload.get("city"), str) else None) or (geo.city if geo else None)
+            city_disp = source_city or (geo.city if geo else None)
             country_disp = geo.country if geo else UNKNOWN_LOCATION_LABEL
             tz_disp = geo.timezone if geo else None
             lat_val = coords[0] if coords else (geo.latitude if geo else None)
@@ -1243,7 +1259,10 @@ class GlobalIntelligenceService:
             wave_kind = _event_wave_kind(et, str(ev.status or ""))
 
             if geo is not None and lat_val is not None and lng_val is not None:
-                ckey = (geo.country_code, (city_disp or geo.country).strip().lower())
+                locality_key = (city_disp or geo.country).strip().lower()
+                if isinstance(geo, StoredCoordinateLocation):
+                    locality_key += f":{lat_val:.2f}:{lng_val:.2f}"
+                ckey = (geo.country_code or country_disp.casefold(), f"{(geo.region or '').casefold()}:{locality_key}")
                 if ckey not in clusters:
                     clusters[ckey] = {
                         "id": f"live:{geo.country_code}:{ckey[1]}",
@@ -1258,6 +1277,7 @@ class GlobalIntelligenceService:
                         "latitude": lat_val,
                         "longitude": lng_val,
                         "precision": geo.precision,
+
                         "marker_count": 1,
                         "operations_count": 1,
                         "wave_kind": wave_kind,
@@ -1438,6 +1458,7 @@ class GlobalIntelligenceService:
                         name=appointment.title or client.full_name,
                         address=address,
                         timezone_name=company.timezone,
+
                     )
                     if marker:
                         markers.append(marker)
@@ -1618,6 +1639,7 @@ class GlobalIntelligenceService:
             latitude = sum(item["latitude"] for item in members) / len(members)
             longitude = sum(item["longitude"] for item in members) / len(members)
             zones.append({
+
                 "id": f"zone:{country}:{city or 'unspecified'}",
                 "layer": "zones",
                 "name": city or country,
@@ -1635,3 +1657,4 @@ def crm_layer_allowed(session: Session, tenant: TenantContext, permissions: set[
     if "crm:clients:read" not in permissions:
         return False
     return ModuleEntitlementService(session).can_use_module(tenant, "crm")
+

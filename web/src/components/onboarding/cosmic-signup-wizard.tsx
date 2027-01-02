@@ -12,6 +12,7 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  CreditCard,
   Database,
   Eye,
   EyeOff,
@@ -33,6 +34,8 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { getAuthStrings } from "@/lib/i18n/auth-dictionary";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { signupText, signupProgress } from "@/lib/i18n/signup-visible-copy";
+import { signupPaymentStepCopy } from "@/lib/i18n/signup-payment-step-copy";
+import { trialConsentCopy } from "@/lib/i18n/trial-consent-copy";
 import { customSectorSignupCopy } from "@/lib/i18n/custom-sector-signup-copy";
 import { localizeModuleDescription, localizeModuleName } from "@/lib/i18n/status-labels";
 import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
@@ -229,7 +232,7 @@ function defaultDraft(defaultCurrency: string): WizardDraft {
 }
 
 export function CosmicSignupWizard() {
-  const { locale, billingCountryCode } = useLocale();
+  const { locale, billingCountryCode, setBillingCountry } = useLocale();
   const billingCopy = commercialBillingCopy(locale);
   const isFr = locale.startsWith("fr");
   const t = (fr: string, en: string) => signupText(locale, en) ?? globalV3Text(locale, fr, en);
@@ -276,6 +279,8 @@ export function CosmicSignupWizard() {
     return () => clearTimeout(timer);
   }, [step, activityQuery, draft.country, locale]);
 
+  const paymentStep = signupPaymentStepCopy(locale);
+  const trialCopy = trialConsentCopy(locale);
   const steps = useMemo(
     () => [
       { id: 1, label: t("Votre compte", "Your account"), icon: User },
@@ -287,6 +292,7 @@ export function CosmicSignupWizard() {
       { id: 7, label: t("Modules", "Modules"), icon: Layers },
       { id: 8, label: t("Outils & données", "Tools & data"), icon: Database },
       { id: 9, label: t("Activation", "Activate"), icon: ShieldCheck },
+      { id: 10, label: paymentStep.title, icon: CreditCard },
     ],
     [locale],
   );
@@ -376,6 +382,11 @@ export function CosmicSignupWizard() {
   }, [locale, localeDefaults?.currency, billingCountryCode]);
 
   const activePlan = plans.find((p) => p.code === draft.planCode) ?? null;
+  const selectedLocalQuote = MASTER_PLAN_CODES.includes(draft.planCode as MasterPlanCode)
+    ? localQuote?.plans[draft.planCode as MasterPlanCode] : null;
+  const selectedPrice = chosenCountry?.code === "CA"
+    ? (draft.interval === "year" ? activePlan?.annual_price_cad : activePlan?.monthly_price_cad)
+    : selectedLocalQuote?.[draft.interval === "year" ? "annual" : "monthly"];
   const maxModules = activePlan?.module_limit ?? null;
   const sectorOptions = useMemo(() => companySectorOptions(locale), [locale]);
   const subsectorOptions = useMemo(
@@ -541,7 +552,7 @@ export function CosmicSignupWizard() {
         setDraft((prev) => ({ ...prev, departments: preset }));
       }
     }
-    setStep((cur) => Math.min(9, cur + 1));
+    setStep((cur) => Math.min(steps.length, cur + 1));
   };
 
   const prev = () => {
@@ -550,10 +561,13 @@ export function CosmicSignupWizard() {
   };
 
   const submit = async () => {
-    const issue = validateStep(3) || validateStep(4) || validateStep(6) || validateStep(9);
-    if (issue) {
-      setError(issue);
-      return;
+    for (let index = 1; index < steps.length; index += 1) {
+      const issue = validateStep(index);
+      if (issue) {
+        setStep(index);
+        setError(issue);
+        return;
+      }
     }
     setSubmitBusy(true);
     setError("");
@@ -631,7 +645,7 @@ export function CosmicSignupWizard() {
     }
   };
 
-  const progressPct = Math.round((step / 9) * 100);
+  const progressPct = Math.round((step / steps.length) * 100);
   const pwScore = passwordScore(draft.password);
 
   if (successMsg) {
@@ -642,7 +656,10 @@ export function CosmicSignupWizard() {
             <CheckCircle2 size={32} />
           </div>
           <h1 className="text-2xl font-extrabold">{t("Bienvenue sur AVENQO", "Welcome to AVENQO")}</h1>
+          <p className="mt-2 font-semibold" data-testid="signup-payment-step-progress">{signupProgress(locale, 10, steps.length, paymentStep.title)}</p>
           <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{successMsg}</p>
+          <p className="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-200" role="status">{paymentStep.notConfigured}</p>
+          <p className="mt-2 text-sm">{paymentStep.verifyFirst}</p>
           <p className="mt-2 text-xs text-slate-500 dark:text-cyan-200/80">
             {t(
               "L'inscription ne déclenche aucun prélèvement. Les accords et les étapes d'activation applicables seront présentés après la vérification du courriel.",
@@ -675,7 +692,10 @@ export function CosmicSignupWizard() {
         </Link>
         <div className="flex items-center gap-2">
           <div className="rounded-xl border border-slate-300 bg-slate-900 px-1.5 py-0.5 text-white dark:border-white/15 dark:bg-white/10">
-            <RegionLanguageSelector appearance="app" />
+            <RegionLanguageSelector appearance="app" onBillingCountryChange={(code) => {
+              const selected = billingCountry(code);
+              if (selected) setDraft((prev) => ({ ...prev, country: selected.value, currencyCode: selected.currency, geoStatus: "idle" }));
+            }} />
           </div>
           <ThemeToggle />
           <Link
@@ -697,7 +717,7 @@ export function CosmicSignupWizard() {
           </p>
         </div>
 
-        {/* Interactive 9-Step Progress Bar */}
+        {/* Interactive 10-step progress; payment resumes after verified sign-in. */}
         <nav aria-label={t("Progression de l'inscription", "Signup progress")} className="mb-6">
           <div className="mb-3 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
             <div
@@ -705,7 +725,7 @@ export function CosmicSignupWizard() {
               style={{ width: `${progressPct}%` }}
             />
           </div>
-          <ol className="grid grid-cols-3 gap-2 sm:grid-cols-9">
+          <ol className="grid grid-cols-2 gap-2 sm:grid-cols-5 lg:grid-cols-10">
             {steps.map((st) => {
               const Icon = st.icon;
               const done = st.id < step;
@@ -1005,7 +1025,7 @@ export function CosmicSignupWizard() {
                   <span>{t("Pays", "Country")}</span>
                   <select
                     value={draft.country}
-                    onChange={(e) => { const value = e.target.value; setDraft((prev) => ({ ...prev, country: value, currencyCode: billingCountry(value)?.currency || "CAD", geoStatus: "idle" })); }}
+                    onChange={(e) => { const value = e.target.value; const selected = billingCountry(value); if (selected) setBillingCountry?.(selected.code); setDraft((prev) => ({ ...prev, country: value, currencyCode: selected?.currency || "CAD", geoStatus: "idle" })); }}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
                   >
                     {countryOptions(locale, draft.country).map(option => (
@@ -1722,6 +1742,36 @@ export function CosmicSignupWizard() {
             </div>
           )}
 
+          {step === 10 && (
+            <section className="space-y-4" data-testid="signup-payment-step">
+              <h2 className="text-lg font-extrabold">{signupProgress(locale, 10, steps.length, paymentStep.title)}</h2>
+              <div className="rounded-2xl border border-cyan-400/25 bg-slate-50 p-5 dark:bg-[#0c1d38]">
+                <div className="flex items-center gap-2 text-sm font-bold text-amber-700 dark:text-amber-200" role="status">
+                  <CreditCard size={18} aria-hidden="true" />
+                  {paymentStep.notConfigured}
+                </div>
+                <p className="mt-3 text-sm leading-relaxed">{paymentStep.verifyFirst}</p>
+                <p className="mt-3 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  {t("Essai gratuit 7 jours", "7-day free trial")} · {activePlan?.name} · {draft.interval === "year" ? t("Annuel", "Annual") : t("Mensuel", "Monthly")}
+                </p>
+                <dl className="mt-4 grid gap-2 text-xs">
+                  <div className="flex justify-between gap-3">
+                    <dt>{t("Abonnement", "Plan")}</dt>
+                    <dd className="font-bold tabular-nums" data-testid="signup-payment-plan-price">
+                      {selectedPrice != null && chosenCountry ? formatLocalPrice(selectedPrice, chosenCountry.currency, locale) : unavailable}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt>{t("Montant dû aujourd’hui", "Amount due today")}</dt>
+                    <dd className="font-bold tabular-nums">{chosenCountry ? formatLocalPrice(0, chosenCountry.currency, locale) : "—"}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3"><dt>{t("Premier prélèvement", "First charge")}</dt><dd className="text-end">{trialCopy.firstCharge}</dd></div>
+                  <div className="flex justify-between gap-3"><dt>{t("Renouvellement", "Renewal")}</dt><dd className="text-end">{trialCopy.renewal}</dd></div>
+                </dl>
+              </div>
+            </section>
+          )}
+
           {/* Footer Navigation */}
           <div className="mt-8 flex items-center justify-between gap-3 border-t border-slate-200 pt-5 dark:border-white/10">
             <button
@@ -1734,7 +1784,7 @@ export function CosmicSignupWizard() {
               {t("Précédent", "Back")}
             </button>
 
-            {step < 9 ? (
+            {step < steps.length ? (
               <button
                 type="button"
                 onClick={next}
@@ -1762,3 +1812,4 @@ export function CosmicSignupWizard() {
     </main>
   );
 }
+

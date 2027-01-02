@@ -15,12 +15,14 @@ import {
 } from "lucide-react";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import type { EarthArc, EarthMarker } from "./earth-globe";
+import { TILE_SIZE, latLngToWorldPx, worldPxToLatLng, nearestWorldDelta, isMercatorLocation } from "@/lib/urban-map-projection";
 
 interface UrbanSatelliteViewProps {
   locale: string;
   center: { latitude: number; longitude: number };
   initialZoom?: number;
   city: string | null;
+  continent?: string | null;
   region?: string | null;
   country: string;
   activeTab?: "history" | "live";
@@ -30,31 +32,12 @@ interface UrbanSatelliteViewProps {
   selectedMarkerId?: string | null;
   onSelectMarker?: (marker: EarthMarker) => void;
   onBackToWorld: () => void;
-  onBreadcrumbLevel?: (level: "world" | "country" | "region" | "city") => void;
-}
-
-const TILE_SIZE = 256;
-
-function latLngToWorldPx(lat: number, lng: number, zoom: number) {
-  const clampedLat = Math.max(-85.0511, Math.min(85.0511, lat));
-  const scale = TILE_SIZE * Math.pow(2, zoom);
-  const x = ((lng + 180) / 360) * scale;
-  const sinLat = Math.sin((clampedLat * Math.PI) / 180);
-  const y = (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * scale;
-  return { x, y };
-}
-
-function worldPxToLatLng(x: number, y: number, zoom: number) {
-  const scale = TILE_SIZE * Math.pow(2, zoom);
-  const lng = (x / scale) * 360 - 180;
-  const n = Math.PI - (2 * Math.PI * y) / scale;
-  const lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
-  return { latitude: Math.max(-85, Math.min(85, lat)), longitude: Math.max(-180, Math.min(180, lng)) };
+  onBreadcrumbLevel?: (level: "world" | "continent" | "country" | "region" | "city") => void;
 }
 
 function scaleLabelForZoom(latitude: number, zoom: number): string {
   const metersPerPx = (156543.03392 * Math.cos((latitude * Math.PI) / 180)) / Math.pow(2, zoom);
-  const meters100Px = metersPerPx * 96;
+  const meters100Px = metersPerPx * 40;
   if (meters100Px >= 1000) {
     const km = meters100Px / 1000;
     return km >= 10 ? `${Math.round(km)} km` : `${km.toFixed(1)} km`;
@@ -73,6 +56,7 @@ export function UrbanSatelliteView({
   center,
   initialZoom = 12,
   city,
+  continent,
   region,
   country,
   activeTab,
@@ -144,7 +128,7 @@ export function UrbanSatelliteView({
     (lat: number, lng: number) => {
       const px = latLngToWorldPx(lat, lng, zoom);
       return {
-        x: px.x - (centerPx.x - size.width / 2),
+        x: nearestWorldDelta(px.x, centerPx.x, zoom) + size.width / 2,
         y: px.y - (centerPx.y - size.height / 2),
       };
     },
@@ -153,12 +137,13 @@ export function UrbanSatelliteView({
 
   const visibleMarkers = useMemo(() => {
     return markers
-      .filter((m) => Number.isFinite(m.latitude) && Number.isFinite(m.longitude))
+      .filter((m) => isMercatorLocation(m.latitude, m.longitude))
       .map((m) => ({ marker: m, pos: project(m.latitude, m.longitude) }))
       .filter(({ pos }) => pos.x >= -80 && pos.x <= size.width + 80 && pos.y >= -80 && pos.y <= size.height + 80);
   }, [markers, project, size.height, size.width]);
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button")) return;
     dragRef.current = { x: e.clientX, y: e.clientY, startPx: centerPx };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
@@ -185,10 +170,12 @@ export function UrbanSatelliteView({
     setZoom(Math.max(3, Math.min(17, nextZoom)));
   };
 
-  const jumpLevel = (level: "world" | "country" | "region" | "city") => {
+  const jumpLevel = (level: "world" | "continent" | "country" | "region" | "city") => {
     if (onBreadcrumbLevel) onBreadcrumbLevel(level);
     if (level === "world") {
       onBackToWorld();
+    } else if (level === "continent") {
+      setZoom(3);
     } else if (level === "country") {
       setZoom(5);
     } else if (level === "region") {
@@ -205,7 +192,8 @@ export function UrbanSatelliteView({
       data-testid="urban-satellite-view"
       className="relative h-[clamp(440px,62vh,680px)] min-h-0 overflow-hidden rounded-3xl border border-cyan-400/30 bg-[#071426] select-none shadow-2xl shadow-cyan-950/30"
     >
-      {/* Interactive satellite tile plane with optional 3D aerial perspective */}
+      {!isMercatorLocation(center.latitude, center.longitude) && <p role="note" className="absolute inset-x-3 top-20 z-30 rounded-xl bg-slate-950/90 p-3 text-sm text-white">{t("Imagerie urbaine indisponible à cette latitude ; retour au globe pour la position exacte.", "Urban imagery unavailable at this latitude; return to the globe for the exact position.")}</p>}
+      {/* Perspective projection of raster imagery; not a building or terrain mesh. */}
       <div
         className="absolute inset-0 cursor-grab active:cursor-grabbing"
         style={{
@@ -214,6 +202,7 @@ export function UrbanSatelliteView({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
         onWheel={(e) => {
           e.preventDefault();
           applyZoom(zoom + (e.deltaY < 0 ? 1 : -1));
@@ -264,8 +253,10 @@ export function UrbanSatelliteView({
           {arcs.length > 0 && (
             <svg className="pointer-events-none absolute inset-0 h-full w-full">
               {arcs.map((arc) => {
+                if (!isMercatorLocation(arc.fromLat, arc.fromLng) || !isMercatorLocation(arc.toLat, arc.toLng)) return null;
                 const p1 = project(arc.fromLat, arc.fromLng);
                 const p2 = project(arc.toLat, arc.toLng);
+                if (Math.abs(p1.x - p2.x) > TILE_SIZE * 2 ** zoom / 2) return null;
                 return (
                   <line
                     key={arc.id}
@@ -332,6 +323,12 @@ export function UrbanSatelliteView({
             {t("Monde", "World")}
           </button>
           <span className="text-slate-500">/</span>
+          {continent && (
+            <>
+              <span aria-hidden="true">/</span>
+              <button type="button" onClick={() => jumpLevel("continent")} className="text-cyan-200 hover:underline">{continent}</button>
+            </>
+          )}
           <button type="button" onClick={() => jumpLevel("country")} className="text-cyan-200 hover:underline">
             {country}
           </button>
@@ -436,7 +433,7 @@ export function UrbanSatelliteView({
           type="button"
           onClick={() => setTilt3d((v) => !v)}
           aria-pressed={tilt3d}
-          title={tilt3d ? t("Vue 2D satellite", "2D satellite view") : t("Vue 3D inclinée", "3D tilted view")}
+          title={tilt3d ? t("Vue 2D satellite", "2D satellite view") : t("Vue satellite inclinée", "Tilt satellite imagery")}
           className={`flex size-9 items-center justify-center rounded-xl border text-[10px] font-extrabold backdrop-blur transition ${
             tilt3d
               ? "border-cyan-300 bg-cyan-500 text-slate-950"
@@ -444,7 +441,7 @@ export function UrbanSatelliteView({
           }`}
         >
           <Layers size={14} className="sr-only" />
-          {tilt3d ? "3D" : "2D"}
+          {tilt3d ? "↗" : "2D"}
         </button>
       </div>
 
@@ -464,7 +461,7 @@ export function UrbanSatelliteView({
         <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#040d1b]/85 px-2.5 py-1 text-slate-300 backdrop-blur">
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-block h-0.5 w-10 bg-cyan-300" />
-            {scaleLabelForZoom(viewCenter.latitude, zoom)}
+            {tilt3d ? t("Perspective", "Perspective") : scaleLabelForZoom(viewCenter.latitude, zoom)}
           </span>
           <span aria-hidden>·</span>
           <span>
@@ -475,3 +472,4 @@ export function UrbanSatelliteView({
     </div>
   );
 }
+

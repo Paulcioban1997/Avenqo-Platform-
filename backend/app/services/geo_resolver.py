@@ -178,6 +178,7 @@ _CITY_ENTRIES: tuple[tuple[str, str, str, float, float, str], ...] = (
     ("Shanghai", "Shanghai", "CN", 31.2304, 121.4737, "Asia/Shanghai"),
     ("Shenzhen", "Guangdong", "CN", 22.5431, 114.0579, "Asia/Shanghai"),
     ("Guangzhou", "Guangdong", "CN", 23.1291, 113.2644, "Asia/Shanghai"),
+
     ("Hangzhou", "Zhejiang", "CN", 30.2741, 120.1551, "Asia/Shanghai"),
     ("Chengdu", "Sichuan", "CN", 30.5728, 104.0668, "Asia/Shanghai"),
     ("Chongqing", "Chongqing", "CN", 29.5630, 106.5516, "Asia/Shanghai"),
@@ -358,6 +359,7 @@ _CITY_ENTRIES: tuple[tuple[str, str, str, float, float, str], ...] = (
     ("Durham", "North Carolina", "US", 35.9940, -78.8986, "America/New_York"),
     ("Greensboro", "North Carolina", "US", 36.0726, -79.7920, "America/New_York"),
     ("Arlington", "Texas", "US", 32.7357, -97.1081, "America/Chicago"),
+
     ("Arlington", "Virginia", "US", 38.8816, -77.0910, "America/New_York"),
     ("Fort Lauderdale", "Florida", "US", 26.1224, -80.1373, "America/New_York"),
     ("Wilmington", "Delaware", "US", 39.7447, -75.5484, "America/New_York"),
@@ -538,6 +540,7 @@ _CITY_ENTRIES: tuple[tuple[str, str, str, float, float, str], ...] = (
     ("Johannesburg", "Gauteng", "ZA", -26.2041, 28.0473, "Africa/Johannesburg"),
     ("Cape Town", "Western Cape", "ZA", -33.9249, 18.4241, "Africa/Johannesburg"),
     ("Durban", "KwaZulu-Natal", "ZA", -29.8587, 31.0218, "Africa/Johannesburg"),
+
     ("Pretoria", "Gauteng", "ZA", -25.7479, 28.2293, "Africa/Johannesburg"),
     ("Cairo", "Cairo", "EG", 30.0444, 31.2357, "Africa/Cairo"),
     ("Casablanca", "Casablanca-Settat", "MA", 33.5731, -7.5898, "Africa/Casablanca"),
@@ -718,6 +721,7 @@ _COUNTRY_BOXES: tuple[tuple[float, float, float, float, str, str | None], ...] =
     # India
     (6.7, 35.6, 68.1, 97.4, "IN", None),
     # Mexico
+
     (14.5, 32.7, -118.4, -86.7, "MX", None),
 )
 
@@ -812,6 +816,43 @@ def resolve_coordinates(latitude: float, longitude: float) -> ResolvedGeo | None
     return None
 
 
+@dataclass(frozen=True, slots=True)
+class StoredCoordinateLocation:
+    """A real source coordinate whose locality is not verified by the gazetteer."""
+    latitude: float
+    longitude: float
+    country: str
+    country_code: str
+    region: str | None
+    city: str | None
+    continent: str | None = None
+    timezone: str | None = None
+    precision: str = "source_coordinates_unresolved"
+    source: str = "source_coordinates"
+
+
+def preserve_stored_coordinates(
+    latitude: float, longitude: float, *, city: str | None = None,
+    region: str | None = None, country: str | None = None,
+) -> StoredCoordinateLocation:
+    """Preserve a valid coordinate even outside the offline city gazetteer.
+
+    Source labels are not reverse-geocoding evidence. Never infer a timezone,
+    city, region or continent from the tenant's headquarters.
+    """
+    if not (math.isfinite(latitude) and math.isfinite(longitude)
+            and -90 <= latitude <= 90 and -180 <= longitude <= 180):
+        raise ValueError("invalid_stored_coordinates")
+    clean_country = (country or "").strip()[:200]
+    code = _country_code_from_text(clean_country) or ""
+    return StoredCoordinateLocation(
+        latitude=latitude, longitude=longitude,
+        country=clean_country or UNKNOWN_LOCATION_LABEL,
+        country_code=code, city=(city or "").strip()[:200] or None,
+        region=(region or "").strip()[:200] or None,
+    )
+
+
 def resolve_place(
     city: str | None,
     region: str | None = None,
@@ -898,6 +939,7 @@ def season_for_date_and_lat(dt: datetime | None, latitude: float | None) -> str:
         north_season = "Été"
     elif (9, 22) <= month_day < (12, 21):
         north_season = "Automne"
+
     else:
         north_season = "Hiver"
 
@@ -917,3 +959,4 @@ def infer_timezone_for_coords(latitude: float | None, longitude: float | None) -
         return None
     resolved = resolve_coordinates(latitude, longitude)
     return resolved.timezone if resolved else None
+

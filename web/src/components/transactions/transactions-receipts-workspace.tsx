@@ -17,6 +17,8 @@ import { formatReceiptMinor, operationalLocale, reconciliationRequiredLabel, sum
 import { useOptionalSession } from "@/lib/session-context";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { localizeSourceType, localizeStatus } from "@/lib/i18n/status-labels";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
+import { serializeReceiptSelection } from "@/lib/receipt-selection-csv";
 
 interface SalePayment {
   id: string;
@@ -124,6 +126,7 @@ export function TransactionsReceiptsWorkspace({
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusNote, setStatusNote] = useState("");
+  const [loadError, setLoadError] = useState(false);
 
   const toggleChecked = (id: string) =>
     setCheckedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -131,22 +134,7 @@ export function TransactionsReceiptsWorkspace({
   const exportSelectedCsv = () => {
     const targets = sales.filter((s) => checkedIds.includes(s.id));
     if (!targets.length) return;
-    const header = "invoice_number,date,customer,channel,currency,subtotal_minor,tax_minor,total_minor,refunded_minor,status";
-    const lines = targets.map((s) =>
-      [
-        s.invoice_number,
-        s.occurred_at?.slice(0, 10) ?? "",
-        (s.customer_name || s.source_provider).replace(/,/g, " "),
-        s.channel,
-        s.currency,
-        s.subtotal_minor,
-        s.tax_total_minor,
-        s.total_minor,
-        s.refunded_minor,
-        s.status,
-      ].join(","),
-    );
-    const blob = new Blob([header + "\n" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob([serializeReceiptSelection(targets)], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -168,8 +156,12 @@ export function TransactionsReceiptsWorkspace({
     }
   }, [paramModeRaw, activeSourceType]);
 
-  const loadSales = useCallback(async () => {
+  const loadSales = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
+    setLoadError(false);
+    setSales([]);
+    setTotal(0);
+    setCheckedIds([]);
     try {
       const qs = new URLSearchParams({
         source_mode: mode,
@@ -179,13 +171,14 @@ export function TransactionsReceiptsWorkspace({
       if (txType !== "all") qs.set("tx_type", txType);
       if (sourceFilter !== "all") qs.set("source_provider", sourceFilter);
       if (search.trim()) qs.set("search", search.trim());
-      const res = await apiFetch(`/api/v1/commercial-receipts/sales?${qs.toString()}`);
+      const res = await apiFetch(`/api/v1/commercial-receipts/sales?${qs.toString()}`, { signal });
       if (!res.ok) throw new Error("fetch_failed");
       const data = (await res.json()) as {
         items?: CommercialSaleDTO[];
         total?: number;
         count?: number;
       };
+      if (signal.aborted) return;
       const list = data.items ?? [];
       setSales(list);
       setTotal(typeof data.total === "number" ? data.total : list.length);
@@ -202,15 +195,20 @@ export function TransactionsReceiptsWorkspace({
         return list[0]?.id ?? null;
       });
     } catch {
-      setSales([]);
-      setTotal(0);
+      if (!signal.aborted) {
+        setSales([]);
+        setTotal(0);
+        setLoadError(true);
+      }
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [mode, txType, sourceFilter, search, offset, paramOrder]);
 
   useEffect(() => {
-    void loadSales();
+    const controller = new AbortController();
+    void loadSales(controller.signal);
+    return () => controller.abort();
   }, [loadSales]);
 
   const selected = sales.find((s) => s.id === selectedId) ?? null;
@@ -394,6 +392,7 @@ export function TransactionsReceiptsWorkspace({
 
     return (
       <div className="flex flex-col">
+        <p className="mb-1 text-center text-[10px] font-semibold text-slate-500 dark:text-slate-300">{globalV3Text(locale, "Copie générée par AVENQO", "AVENQO-generated copy")}</p>
         <div
           data-testid={`receipt-preview-${variant}`}
           className="flex-1 rounded-sm border border-slate-300 bg-[#fbfbf9] p-4 font-mono text-[11px] leading-relaxed text-slate-900 shadow-lg"
@@ -732,6 +731,11 @@ export function TransactionsReceiptsWorkspace({
         </div>
       </div>
 
+      {loadError && (
+        <div role="alert" className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-sm">
+          {globalV3Text(locale, "Impossible de charger les transactions.", "Unable to load transactions.")}
+        </div>
+      )}
       {statusNote && (
         <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-200">
           {statusNote}
@@ -864,7 +868,7 @@ export function TransactionsReceiptsWorkspace({
                     </span>
                     {selected.original_document_ref ? (
                       <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/30 px-2 py-0.5 text-[10px] text-cyan-700 dark:text-cyan-200">
-                        <FileCheck2 size={11} /> Reçu original disponible
+                        <FileCheck2 size={11} /> {globalV3Text(locale, "Original référencé", "Original reference available")}
                       </span>
                     ) : (
                       <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
@@ -1055,3 +1059,4 @@ export function TransactionsReceiptsWorkspace({
     </div>
   );
 }
+

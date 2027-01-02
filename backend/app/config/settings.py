@@ -234,6 +234,9 @@ class Settings(BaseSettings):
     bff_client_ip_secret: str = Field(default="", alias="AVENQO_BFF_CLIENT_IP_SECRET")
     auth_cookie_secure: bool | None = Field(default=None, alias="AUTH_COOKIE_SECURE")
     frontend_url: str = Field(default="http://localhost:3000", alias="FRONTEND_URL")
+    # Explicit authorized private/contracted worldwide place-search provider.
+    # No automatic use of the donated public Nominatim endpoint.
+    world_geocoding_url: str | None = Field(default=None, alias="WORLD_GEOCODING_URL")
     city_geocoding_enabled: bool = Field(default=False, alias="CITY_GEOCODING_ENABLED")
     city_geocoding_url: str = Field(
         default="https://nominatim.openstreetmap.org/search",
@@ -1184,3 +1187,4 @@ class Settings(BaseSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     return Settings()
+

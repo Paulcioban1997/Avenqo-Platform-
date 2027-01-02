@@ -22,7 +22,7 @@ function isoToFlag(code: string): string {
  * Le pays propose la devise de facturation (sans modifier un abonnement existant) ;
  * la langue peut être choisie indépendamment du pays.
  */
-export function RegionLanguageSelector({ appearance = "marketing" }: { appearance?: "marketing" | "app" }) {
+export function RegionLanguageSelector({ appearance = "marketing", onBillingCountryChange }: { appearance?: "marketing" | "app"; onBillingCountryChange?: (code: string) => void }) {
   const { locale, setLocale, billingCountryCode, setBillingCountry } = useLocale();
   const identity = useOptionalSession()?.identity;
   const [open, setOpen] = useState(false);
@@ -110,7 +110,7 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
         aria-label={active.nativeName}
       >
         <Globe size={15} />
-        <span>{appearance === "marketing" ? `${isoToFlag(selectedCountryCode)} ${selectedCountryCode}` : active.flag}</span>
+        <span>{`${isoToFlag(selectedCountryCode)} ${selectedCountryCode}`}</span>
         <span className={appTrigger ? "hidden max-w-[4.5rem] truncate sm:inline" : "region-language-code"}>
           {active.code.toUpperCase()}
         </span>
@@ -183,6 +183,7 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
                           data-active={isSelected}
                           onClick={() => {
                             setBillingCountry?.(option.code);
+                            onBillingCountryChange?.(option.code);
                             setOpen(false);
                             setQuery("");
                           }}
@@ -244,4 +245,5 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
     </div>
   );
 }
+
 
