@@ -51,6 +51,7 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { getAccountingUiCopy } from "@/lib/i18n/accounting-ui-copy";
 import { simpleFinancesCopy } from "@/lib/i18n/simple-finances-copy";
+import { FINANCE_CASH_COPY } from "@/lib/i18n/finance-cash-copy";
 import { useOptionalSession } from "@/lib/session-context";
 import {
   InvoiceDetailDrawer,
@@ -222,6 +223,13 @@ interface ProductProfitRow {
   rows?: number | null;
 }
 
+interface CashDueSummary {
+  currency?: string | null;
+  forecast_status?: string;
+  expected_incoming_receivables?: number | null;
+  expected_outgoing_payables?: number | null;
+}
+
 interface FinancialOverview {
   data_type?: string;
   is_projection?: boolean;
@@ -391,20 +399,6 @@ interface AnomalyItem {
   category_average?: number;
   percentage_above_average?: number;
   reason: string;
-}
-
-interface CashFlowForecast {
-  is_projection?: boolean;
-  confidence?: string;
-  disclaimer?: string;
-  horizon_days?: number;
-  current_confirmed_balance?: number;
-  expected_incoming_receivables?: number;
-  expected_outgoing_payables?: number;
-  estimated_recurring_burn?: number;
-  projected_net_cash_flow?: number;
-  projected_final_balance?: number;
-  currency?: string;
 }
 
 interface TransactionItem extends LinkedLedgerEntry {
@@ -583,11 +577,11 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
   const [refreshing, setRefreshing] = useState(false);
   const [invoiceLimit, setInvoiceLimit] = useState(INITIAL_ACCOUNTING_LIMIT);
   const [overview, setOverview] = useState<FinancialOverview | null>(null);
+  const [cashDue, setCashDue] = useState<CashDueSummary | null>(null);
   const [margins, setMargins] = useState<MarginsResponse | null>(null);
   const [invoices, setInvoices] = useState<EnrichedInvoiceItem[]>([]);
   const [transactions, setTransactions] = useState<TransactionItem[]>([]);
   const [anomalies, setAnomalies] = useState<AnomalyItem[]>([]);
-  const [forecast, setForecast] = useState<CashFlowForecast | null>(null);
 
   const userRole = String(session?.identity?.user?.role ?? "").toLowerCase();
   const userJobTitle = String((session?.identity?.user as { job_title?: string } | undefined)?.job_title ?? "").toLowerCase();
@@ -667,6 +661,7 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
     setLoading(true);
     setLoadErrorState(null);
     setPartialWarnings([]);
+    setCashDue(null);
     setSelectedInvoice(null);
     setHighlightedTxId(null);
     try {
@@ -704,7 +699,6 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
         setInvoices([]);
         setTransactions([]);
         setAnomalies([]);
-        setForecast(null);
         if (ovResp.status === 403 && (errCode === "module_inactive" || errCode === "MODULE_NOT_ENTITLED")) {
           setLoadErrorState({ kind: "module_inactive", detail: errDetail || undefined });
         } else if (ovResp.status === 403) {
@@ -722,8 +716,8 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
         { label: isFr ? "Factures" : "Invoices", promise: fetch(`/api/v1/accounting/invoices?limit=${invoiceLimit}${scopeSuffix}`, { headers, signal }) },
         { label: isFr ? "Transactions" : "Transactions", promise: fetch(`/api/v1/accounting/transactions?limit=${invoiceLimit}${scopeSuffix}`, { headers, signal }) },
         { label: isFr ? "Anomalies" : "Anomalies", promise: fetch("/api/v1/accounting/anomalies", { headers, signal }) },
-        { label: isFr ? "Prévisions de trésorerie" : "Cash flow forecast", promise: fetch("/api/v1/accounting/forecast/cashflow?horizon_days=30", { headers, signal }) },
         { label: isFr ? "États financiers" : "Financial statements", promise: fetch(`/api/v1/accounting/statements?scope=${ledgerScope}`, { headers, signal }) },
+        { label: FINANCE_CASH_COPY[locale][0], promise: fetch("/api/v1/accounting/forecast/cashflow?horizon_days=30", { headers, signal }) },
       ];
       const settled = await Promise.allSettled(secondarySpecs.map((s) => s.promise));
       const warnings: string[] = [];
@@ -740,7 +734,7 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
         warnings.push(secondarySpecs[idx].label);
         return null;
       };
-      const [mgData, invData, txData, anomData, fcData, stmtData] = await Promise.all([
+      const [mgData, invData, txData, anomData, stmtData, cashDueData] = await Promise.all([
         parseOptional(0),
         parseOptional(1),
         parseOptional(2),
@@ -757,6 +751,7 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
       setOverview(ovData);
       setMargins(mgData);
       setStatements(stmtData);
+      setCashDue(cashDueData);
       setInvoices(
         rawList.map((inv) => ({
           ...inv,
@@ -775,7 +770,6 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
           : []
       );
       setAnomalies(Array.isArray(anomData?.anomalies) ? anomData.anomalies : []);
-      setForecast(fcData);
       setPartialWarnings(warnings);
       setLoadedSourceKey(sourceKey);
     } catch {
@@ -786,7 +780,6 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
       setInvoices([]);
       setTransactions([]);
       setAnomalies([]);
-      setForecast(null);
       setLoadErrorState({ kind: "error" });
       setLoadedSourceKey(sourceKey);
     } finally {
@@ -796,7 +789,7 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
       }
       if (sequence === loadSequence.current) setLoading(false);
     }
-  }, [invoiceLimit, isFr, ledgerScope, periodFilter, sourceKey, sourceSelectionState]);
+  }, [invoiceLimit, isFr, locale, ledgerScope, periodFilter, sourceKey, sourceSelectionState]);
 
   useEffect(() => {
     void loadData();
@@ -4644,44 +4637,20 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
               </div>
             )}
 
-          {forecast && (forecast.projected_final_balance != null || forecast.current_confirmed_balance != null) && (
-            <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-              <div>
-                <div className="text-slate-500 font-semibold">
-                  {isFr ? "Solde bancaire / rapprochement" : "Bank / Reconciled Balance"}
+          {canReadAccounting && !isPlatformAdmin && (
+            <div className="p-5 rounded-2xl bg-white dark:bg-[#0B132B] border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3">
+              <h3 className="text-sm font-extrabold">{isFr ? "Échéances documentées (30 j)" : "Documented due amounts (30 days)"}</h3>
+              {cashDue?.currency && cashDue.expected_incoming_receivables != null && cashDue.expected_outgoing_payables != null ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>{isFr ? "Encaissements attendus" : "Expected receipts"}: <DisplayAmount amount={cashDue.expected_incoming_receivables} currency={cashDue.currency} locale={locale} /></div>
+                  <div>{isFr ? "Décaissements attendus" : "Expected payments"}: <DisplayAmount amount={cashDue.expected_outgoing_payables} currency={cashDue.currency} locale={locale} /></div>
                 </div>
-                <div className="text-lg font-extrabold font-mono mt-1">
-                  <DisplayAmount
-                    amount={Number(forecast.current_confirmed_balance ?? 0)}
-                    currency={forecast.currency || currency}
-                    locale={locale}
-                  />
-                </div>
-              </div>
-              <div>
-                <div className="text-slate-500 font-semibold">
-                  {isFr ? "Encaissements attendus (30j)" : "Expected AR (30d)"}
-                </div>
-                <div className="text-lg font-extrabold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
-                  <DisplayAmount
-                    amount={Number(forecast.expected_incoming_receivables ?? 0)}
-                    currency={forecast.currency || currency}
-                    locale={locale}
-                  />
-                </div>
-              </div>
-              <div>
-                <div className="text-slate-500 font-semibold">
-                  {isFr ? "Décaissements attendus (30j)" : "Expected AP (30d)"}
-                </div>
-                <div className="text-lg font-extrabold font-mono text-rose-600 dark:text-rose-400 mt-1">
-                  <DisplayAmount
-                    amount={Number(forecast.expected_outgoing_payables ?? 0)}
-                    currency={forecast.currency || currency}
-                    locale={locale}
-                  />
-                </div>
-              </div>
+              ) : <p>{isFr ? "Indisponible" : "Unavailable"}</p>}
+              {cashDue?.forecast_status?.startsWith("partial_") && <p className="text-amber-600">{isFr ? "Données partielles à vérifier" : "Partial data: review required"}</p>}
+              {["owner", "admin"].includes(userRole) && <Link href="/accounting/journal" className="text-blue-600 dark:text-blue-300 font-semibold inline-flex items-center gap-2">
+                {FINANCE_CASH_COPY[locale][0]} <ArrowUpRight size={15} aria-hidden="true" />
+              </Link>}
+              <p className="text-sm text-slate-600 dark:text-slate-300">{FINANCE_CASH_COPY[locale][1]}</p>
             </div>
           )}
 
@@ -5167,3 +5136,4 @@ export function AccountingView({ initialTab }: { initialTab?: MainTab } = {}) {
     </div>
   );
 }
+

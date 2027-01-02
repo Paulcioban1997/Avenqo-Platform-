@@ -1803,14 +1803,9 @@ class AccountingDynamicEngine:
         forecast_30: float | None = None
         forecast_60: float | None = None
         forecast_90: float | None = None
-        if len(all_confirmed_txs) >= 6 and len(sorted_months) >= 2:
-            intel = AccountingIntelligenceService(self._db)
-            f30 = intel.get_cash_flow_forecast(tenant.company_id, horizon_days=30)
-            f60 = intel.get_cash_flow_forecast(tenant.company_id, horizon_days=60)
-            f90 = intel.get_cash_flow_forecast(tenant.company_id, horizon_days=90)
-            forecast_30 = f30.get("projected_final_balance")
-            forecast_60 = f60.get("projected_final_balance")
-            forecast_90 = f90.get("projected_final_balance")
+        # A historical movement total cannot establish a verified opening
+        # bank balance. Never re-query unscoped tenant rows here. The explicit
+        # journal cash scenario is the separate account-based projection.
 
         # Liquidity ratios & Working capital (only when current liabilities > 0 or both AR & AP exist)
         inv_asset = sum(
@@ -4197,3 +4192,4 @@ class AccountingDynamicEngine:
             "receivable_verified": is_receivable_verified(tx),
             "revision_history": list(tx.revision_history or []),
         }
+

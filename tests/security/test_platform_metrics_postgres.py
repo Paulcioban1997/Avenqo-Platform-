@@ -461,7 +461,8 @@ def test_finance_journal_routes_permission_and_scope(pg):
             db.flush()
         db.add(CompanyModule(company_id=companies[0], module_id=module.id, activated_at=datetime.now(timezone.utc), status=CompanyModuleStatus.ACTIVE))
         for name, company_id, role, grants in [
-            ("owner",companies[0],UserRole.OWNER,["accounting:read","accounting:write"]),
+            ("owner",companies[0],UserRole.OWNER,["accounting:read","accounting:write","ai:use","data:read"]),
+            ("owner_no_ai",companies[0],UserRole.OWNER,["accounting:read","accounting:write"]),
             ("writer",companies[0],UserRole.ANALYST,["accounting:read","accounting:write"]),
             ("reader",companies[0],UserRole.VIEWER,["accounting:read"]),
             ("unrelated",companies[0],UserRole.USER,["tasks:own"]),
@@ -592,6 +593,12 @@ def test_finance_journal_routes_permission_and_scope(pg):
             outcome = asyncio.run(tool.run(context, args))
             assert outcome.success and outcome.data["net_income_minor"]=="100"
             assert "accounts" not in outcome.data and outcome.metadata["read_only"] is True
+            # Context claims are insufficient when the persisted user grants lack AI access.
+            restricted_id = users["owner_no_ai"].id
+            restricted_context = replace(context, tenant=TenantContext(companies[0], restricted_id),
+                                         user_id=restricted_id)
+            restricted = asyncio.run(tool.run(restricted_context, args))
+            assert not restricted.success and restricted.error == "finance_access_denied"
             assert not asyncio.run(tool.run(replace(context, voice_path=True), args)).success
             assert not asyncio.run(tool.run(replace(context, permissions=frozenset({"ai:use"})), args)).success
             assert not asyncio.run(tool.run(context, JournalPeriodArgs(period_id=uuid4()))).success

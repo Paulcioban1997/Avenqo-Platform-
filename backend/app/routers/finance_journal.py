@@ -1,13 +1,13 @@
 """Tenant Finance journal API, mounted exclusively under the existing Accounting guard."""
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from backend.app.database import get_db
@@ -20,18 +20,16 @@ from backend.app.services.finance_journal import (
 )
 from backend.app.services.finance_journal_reports import financial_movements, general_ledger
 from backend.app.services.finance_invoice_preview import preview_invoice
-from backend.app.services.finance_cash_forecast import OpeningBalance
-from backend.app.services.finance_forecast_evidence import invoice_cash_scenario
+from backend.app.services.finance_cash_query import ACCOUNTING_CURRENCIES, cash_scenario_for_account
 from backend.app.services.finance_bank_matching import BankEvidence, LedgerEvidence, propose_matches
 from backend.app.services.finance_bank_review import accept_review, active_reviews, withdraw_review
 from backend.app.services.finance_savings import savings_scenario
-from backend.app.services.finance_currency_units import CURRENCY_MINOR_UNITS, CURRENCY_UNIT_SNAPSHOT, currency_minor_unit
+from backend.app.services.finance_currency_units import CURRENCY_UNIT_SNAPSHOT, currency_minor_unit
 from backend.app.services.accounting_source_scope import apply_dataset_scope, resolve_accounting_dataset_scope
-from payments.master_local_catalog import COUNTRY_CURRENCY
 from shared.ai_engine.contracts import TenantContext
 
 router = APIRouter(prefix="/journal")
-AccountingCurrency = frozenset(COUNTRY_CURRENCY.values()) & CURRENCY_MINOR_UNITS.keys()
+AccountingCurrency = ACCOUNTING_CURRENCIES
 
 
 class StrictRequest(BaseModel):
@@ -224,42 +222,11 @@ def cash_scenario(account_id: UUID, currency: str = Query(min_length=3, max_leng
                   horizon_days: int = Query(90, ge=1, le=365),
                   tenant: TenantContext = Depends(get_tenant_context), db: Session = Depends(get_db)) -> dict:
     currency = _currency(currency)
-    now = datetime.now(timezone.utc)
-    account = db.scalar(select(FinanceJournalAccount).where(
-        FinanceJournalAccount.company_id == tenant.company_id, FinanceJournalAccount.id == account_id,
-        FinanceJournalAccount.kind == "asset", FinanceJournalAccount.active.is_(True)))
-    if account is None:
-        raise HTTPException(status_code=404, detail="account_not_found")
-    exponent = currency_minor_unit(currency)
-    incompatible = db.scalar(select(FinanceJournalLine.id).join(FinanceJournalEntry, and_(
-        FinanceJournalLine.entry_id == FinanceJournalEntry.id,
-        FinanceJournalLine.company_id == FinanceJournalEntry.company_id)).join(FinanceJournalPeriod, and_(
-        FinanceJournalEntry.period_id == FinanceJournalPeriod.id,
-        FinanceJournalEntry.company_id == FinanceJournalPeriod.company_id)).where(
-        FinanceJournalLine.company_id == tenant.company_id, FinanceJournalLine.account_id == account_id,
-        FinanceJournalEntry.currency == currency, FinanceJournalEntry.entry_date <= now.date(),
-        FinanceJournalPeriod.minor_unit != exponent).limit(1))
-    if incompatible is not None:
-        raise HTTPException(status_code=422, detail="currency_unit_basis_mismatch")
-    # A selected accounting asset account is NOT a certified bank account.
-    # Require existing posted lines rather than inventing a zero opening balance.
-    count, amount = db.execute(select(func.count(), func.sum(FinanceJournalLine.debit_minor - FinanceJournalLine.credit_minor))
-        .select_from(FinanceJournalLine).join(FinanceJournalEntry, and_(
-            FinanceJournalLine.entry_id == FinanceJournalEntry.id,
-            FinanceJournalLine.company_id == FinanceJournalEntry.company_id)).where(
-            FinanceJournalLine.company_id == tenant.company_id, FinanceJournalLine.account_id == account_id,
-            FinanceJournalEntry.currency == currency, FinanceJournalEntry.entry_date <= now.date())).one()
-    opening = OpeningBalance(tenant.company_id, account_id, currency, now.date(), int(amount)) if count and amount is not None else None
-    source_scope, _ = resolve_accounting_dataset_scope(db, tenant)
-    invoices = db.scalars(select(AccountingInvoice).where(
-        AccountingInvoice.company_id == tenant.company_id, AccountingInvoice.issue_date <= now,
-        AccountingInvoice.status.in_(("unpaid", "partial", "overdue")),
-        apply_dataset_scope(AccountingInvoice, source_scope)).order_by(AccountingInvoice.id).limit(100_001)).all()
     try:
-        return {**invoice_cash_scenario(company_id=tenant.company_id, opening=opening,
-                                       invoices=list(invoices), horizon_days=horizon_days),
-                "minor_unit": exponent, "currency_unit_snapshot": CURRENCY_UNIT_SNAPSHOT}
-    except (JournalError, ValueError) as exc:
+        return cash_scenario_for_account(db, tenant, account_id, currency, horizon_days)
+    except JournalError as exc:
+        raise _error(exc) from exc
+    except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 

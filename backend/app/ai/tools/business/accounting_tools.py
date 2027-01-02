@@ -21,6 +21,9 @@ from backend.app.ai.tools.base import AccountingAITool, ToolArguments
 from backend.app.ai.tools.contracts import ToolExecutionContext, ToolResult
 from backend.app.models.accounting import AccountingInvoice
 from backend.app.models.user import User
+from backend.app.models.company_membership import CompanyMembership
+from backend.app.core.permission_grants import effective_permissions
+from backend.app.core.platform_privacy import is_platform_operator
 from backend.app.services.accounting_intelligence_service import AccountingIntelligenceService
 from backend.app.services.accounting_source_scope import (
     apply_dataset_scope,
@@ -81,6 +84,8 @@ class UnpaidInvoicesArgs(ToolArguments):
 class CashFlowForecastArgs(ToolArguments):
     horizon_days: int = Field(
         default=30,
+        ge=7,
+        le=180,
         description="Horizon de prévision en jours (ex: 30, 60, 90). Par défaut 30 jours.",
     )
 
@@ -296,27 +301,43 @@ class GetExpenseAnomaliesTool(AccountingAITool):
 class GetCashFlowForecastTool(AccountingAITool):
     name = "get_cash_flow_forecast"
     description = (
-        "Génère une prévision prédictive de trésorerie (Cash Flow Forecast) sur 30, 60 ou 90 jours "
-        "en combinant le solde réel confirmé, les encaissements clients et décaissements fournisseurs confirmés "
-        "et le burn rate récurrent (les propositions non vérifiées sont exclues et signalées)."
+        "Projects documented settlement movements and confirmed due invoices over 30, 60 or 90 days. "
+        "Does not establish a bank balance, infer recurring burn, or aggregate mixed currencies. "
+        "Missing evidence is null, never a fabricated zero."
     )
     input_schema = CashFlowForecastArgs
-    required_permissions = ("ai:use", "data:read")
+    required_permissions = ("ai:use", "data:read", "accounting:read")
 
     def __init__(self, session: Session) -> None:
         self._session = session
         self._service = AccountingIntelligenceService(session)
 
     async def run(self, context: ToolExecutionContext, arguments: CashFlowForecastArgs) -> ToolResult:
-        _, denied = _guard_accounting_context(self._session, context)
+        actor, denied = _guard_accounting_context(self._session, context)
         if denied is not None:
             return denied
+
+        uid = context.user_id
+        if (uid is None or uid != context.tenant.user_id or actor is None
+                or is_platform_operator(actor) or not set(self.required_permissions).issubset(context.permissions)):
+            return ToolResult(success=False, error="finance_access_denied")
+        actor = self._session.get(User, uid, populate_existing=True)
+        if (actor is None or not actor.is_active or actor.company_id != context.tenant.company_id
+                or is_platform_operator(actor) or not set(self.required_permissions).issubset(effective_permissions(actor))):
+            return ToolResult(success=False, error="finance_access_denied")
+        membership = self._session.scalar(select(CompanyMembership).where(
+            CompanyMembership.user_id == uid, CompanyMembership.company_id == context.tenant.company_id,
+        ).execution_options(populate_existing=True))
+        if membership is not None and not membership.is_active:
+            return ToolResult(success=False, error="finance_access_denied")
+        can_payroll, _ = can_access_hr_payroll_summary(self._session, context.tenant.company_id, actor)
 
         dataset_ids, source_context = resolve_accounting_dataset_scope(self._session, context.tenant)
         data = self._service.get_cash_flow_forecast(
             context.tenant.company_id,
             dataset_ids=dataset_ids,
             horizon_days=arguments.horizon_days,
+            include_payroll=can_payroll,
         )
         data["source_context"] = source_context
         return ToolResult(
@@ -560,3 +581,4 @@ class GetInvoiceDownloadUrlTool(AccountingAITool):
             },
             source_refs=("accounting_invoices",),
         )
+

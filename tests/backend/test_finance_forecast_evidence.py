@@ -50,3 +50,12 @@ def test_no_opening_and_no_cross_tenant_data():
     assert invoice_cash_scenario(company_id=company, opening=None, invoices=[], horizon_days=30)["status"] == "opening_balance_missing"
     with pytest.raises(JournalError, match="tenant_scope_mismatch"):
         invoice_cash_scenario(company_id=company, opening=None, invoices=[invoice(uuid4())], horizon_days=30)
+
+def test_scenario_uses_pln_minor_units_without_widening_posting_preview():
+    from backend.app.services.finance_invoice_preview import exact_minor
+    company=uuid4()
+    result=invoice_cash_scenario(company_id=company,opening=OpeningBalance(company,uuid4(),"PLN",date(2027,1,1),10000),
+        invoices=[invoice(company,currency="PLN")],horizon_days=3)
+    assert result["ending_minor"]=="16001" and result["included_count"]==1
+    with pytest.raises(JournalError,match="legacy_currency_minor_units_unverified"):
+        exact_minor(100.01,"PLN")

@@ -17,8 +17,9 @@ from sqlalchemy import desc, or_, select
 from sqlalchemy.orm import Session
 
 from backend.app.core.cache import cached_for_tenant
+from backend.app.services.finance_legacy_projection import documented_cash_projection
 from backend.app.models.accounting import AccountingInvoice, AccountingTransaction
-from backend.app.services.accounting_source_scope import AccountingConnectorScope, AccountingSourceFilter
+from backend.app.services.accounting_source_scope import AccountingConnectorScope, AccountingSourceFilter, apply_dataset_scope
 from backend.app.models.audit_log import AuditLogEntry
 from backend.app.models.dataset import Dataset
 from backend.app.models.workspace import TenantDocument
@@ -578,142 +579,33 @@ class AccountingIntelligenceService:
         company_id: UUID,
         dataset_ids: AccountingSourceFilter = None,
         horizon_days: int = 30,
+        *,
+        include_payroll: bool = False,
     ) -> dict[str, Any]:
-        """Prévision de trésorerie (Cash Flow Forecast) strictement identifiée comme projection IA."""
+        """Project documented cash movements, never an asserted bank balance."""
         now = datetime.now(timezone.utc)
-        horizon_date = now + timedelta(days=horizon_days)
-
-        txs = self._scoped(
-            list(
-                self._session.scalars(
-                    select(AccountingTransaction).where(
-                        AccountingTransaction.company_id == company_id,
-                        AccountingTransaction.is_confirmed.is_(True),
-                    )
-                ).all()
-            ),
-            dataset_ids,
-        )
-        all_company_invoices = self._scoped(
-            list(
-                self._session.scalars(
-                    select(AccountingInvoice).where(
-                        AccountingInvoice.company_id == company_id,
-                        AccountingInvoice.is_confirmed.is_(True),
-                    )
-                ).all()
-            ),
-            dataset_ids,
-        )
-        open_accrual_invoice_ids = {
-            inv.id
-            for inv in all_company_invoices
-            if inv.status in {"unpaid", "overdue", "partial"}
-        }
-        explicit_settlement_invoice_ids = {
-            t.invoice_id
-            for t in txs
-            if t.entry_kind in {"payment_collected", "payment_disbursed"} and t.invoice_id is not None
-        }
-
-        current_balance = 0.0
-        for t in txs:
-            if t.entry_kind == "payment_collected":
-                current_balance += t.amount
-            elif t.entry_kind == "payment_disbursed":
-                current_balance -= t.amount
-            elif t.transaction_type == "revenue":
-                # Exclure les écritures d'engagement (accrual) des factures encore ouvertes ou déjà comptées via `payment_collected`
-                if t.invoice_id is not None and (
-                    t.invoice_id in open_accrual_invoice_ids or t.invoice_id in explicit_settlement_invoice_ids
-                ):
-                    continue
-                current_balance += t.amount
-            elif t.transaction_type == "expense":
-                if t.invoice_id is not None and (
-                    t.invoice_id in open_accrual_invoice_ids or t.invoice_id in explicit_settlement_invoice_ids
-                ):
-                    continue
-                current_balance -= t.amount
-            elif _is_revenue_reversal(t):
-                current_balance -= t.amount
-            elif _is_expense_reversal(t):
-                current_balance += t.amount
-
-        incoming_invoices = self._scoped(
-            list(
-                self._session.scalars(
-                    select(AccountingInvoice).where(
-                        AccountingInvoice.company_id == company_id,
-                        AccountingInvoice.invoice_type == "receivable",
-                        AccountingInvoice.is_confirmed.is_(True),
-                        AccountingInvoice.status.in_(["unpaid", "overdue", "partial"]),
-                        AccountingInvoice.due_date <= horizon_date,
-                    )
-                ).all()
-            ),
-            dataset_ids,
-        )
-        expected_incoming = sum(inv.remaining_amount for inv in incoming_invoices)
-
-        outgoing_invoices = self._scoped(
-            list(
-                self._session.scalars(
-                    select(AccountingInvoice).where(
-                        AccountingInvoice.company_id == company_id,
-                        AccountingInvoice.invoice_type == "payable",
-                        AccountingInvoice.is_confirmed.is_(True),
-                        AccountingInvoice.status.in_(["unpaid", "overdue", "partial"]),
-                        AccountingInvoice.due_date <= horizon_date,
-                    )
-                ).all()
-            ),
-            dataset_ids,
-        )
-        expected_outgoing = sum(inv.remaining_amount for inv in outgoing_invoices)
-
-        unconfirmed_proposals_count = len(
-            self._session.scalars(
-                select(AccountingInvoice.id).where(
-                    AccountingInvoice.company_id == company_id,
-                    AccountingInvoice.is_confirmed.is_(False),
-                    AccountingInvoice.status != "rejected",
-                )
-            ).all()
-        )
-
-        past_60d = now - timedelta(days=60)
-        recent_expenses = [
-            t.amount
-            for t in txs
-            if t.transaction_type == "expense" and _ensure_aware(t.transaction_date) >= past_60d
-        ]
-        daily_burn_rate = (sum(recent_expenses) / 60.0) if recent_expenses else 0.0
-        estimated_recurring_expenses = round(daily_burn_rate * horizon_days, 2)
-
-        projected_balance = current_balance + expected_incoming - expected_outgoing - estimated_recurring_expenses
-
-        return {
-            "data_type": "forecast",
-            "is_projection": True,
-            "confidence": "AI_ESTIMATED",
-            "disclaimer": (
-                "Cette prévision est une estimation prédictive basée sur les factures confirmées en attente "
-                "et les tendances de dépenses. Elle ne constitue pas un arrêté comptable officiel."
-            ),
-            "horizon_days": horizon_days,
-            "current_confirmed_balance": round(current_balance, 2),
-            "expected_incoming_receivables": round(expected_incoming, 2),
-            "expected_outgoing_payables": round(expected_outgoing, 2),
-            "estimated_recurring_burn": estimated_recurring_expenses,
-            "projected_net_cash_flow": round(
-                expected_incoming - expected_outgoing - estimated_recurring_expenses, 2
-            ),
-            "projected_final_balance": round(projected_balance, 2),
-            "unconfirmed_proposals_excluded_count": unconfirmed_proposals_count,
-            "currency": txs[0].currency if txs else "CAD",
-            "risk_assessment": "low" if projected_balance > 0 else "high_deficit_risk",
-        }
+        txs = list(self._session.scalars(select(AccountingTransaction).where(
+            AccountingTransaction.company_id == company_id,
+            AccountingTransaction.entry_kind.in_(("payment_collected", "payment_disbursed", "refund")),
+            AccountingTransaction.is_confirmed.is_(True),
+            AccountingTransaction.status.in_(("confirmed", "reconciled")),
+            AccountingTransaction.verification_status.in_(("confirmed", "approved", "verified_connector")),
+            AccountingTransaction.accounting_status.in_(("posted", "reconciled")),
+            AccountingTransaction.transaction_date <= now,
+            apply_dataset_scope(AccountingTransaction, dataset_ids),
+        ).limit(100_001)).all())
+        invoices = list(self._session.scalars(select(AccountingInvoice).where(
+            AccountingInvoice.company_id == company_id,
+            apply_dataset_scope(AccountingInvoice, dataset_ids),
+        ).limit(100_001)).all())
+        if max(len(txs), len(invoices)) > 100_000:
+            result = documented_cash_projection([], [], now, horizon_days)
+            result["forecast_status"] = "forecast_batch_too_large"
+            result["unconfirmed_proposals_excluded_count"] = None
+            return result
+        if not include_payroll:
+            txs = [t for t in txs if (t.category or "").strip().lower() not in PAYROLL_CATEGORIES]
+        return documented_cash_projection(txs, invoices, now, horizon_days)
 
     def reconcile_sales_with_accounting(self, company_id: UUID, dataset_ids: AccountingSourceFilter = None) -> dict[str, Any]:
         """Compare les ventes e-commerce, paiements, taxes et remboursements avec les écritures confirmées."""
@@ -901,3 +793,4 @@ class AccountingIntelligenceService:
                 for a in audit_entries
             ],
         }
+
