@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "observed_at": "2027-01-02T16:32:34-05:00",
+  "observed_at": "2027-01-02T16:41:19-05:00",
   "mission": "AVENQO MASTER 2027 — Finance Intelligence, Autonomous Accounting & Global Intelligence 3D Cosmic Premium",
-  "last_completed_step": "Validated 200 Web and 5 backend targeted local tests; five-file follow-up recorded as Git commit dc23356 (not attached to branch).",
-  "active_step": "Original CI green; preparing final fast-forward candidate for #362. New CI required before merge.",
-  "next_operation": "Attach exact consolidated head to existing #362, verify PR head, await full CI/security, fix failures if any, merge exclusively Sandbox, verify both deploy versions and QA functional checkout/geo/Finance.",
+  "last_completed_step": "Targeted workspace regression fix 4/4, finance readiness 3/3, worldwide urban fallback projection 9/9; all preserved locally.",
+  "active_step": "CI exact d891d85 web failed obsolete assertions; backend migration and native security image scan active.",
+  "next_operation": "After backend/security terminal, publish exact same PR #362 corrective candidate, verify CI and security then merge only Sandbox. Preserve Finance follow-up pending integration.",
   "github": {
     "repository": "Paulcioban1997/Avenqo-Platform-",
     "sandbox_branch": "integration/avenqo-sandbox-latest-20261113",
@@ -12,10 +12,10 @@
     "merged_pr": 361,
     "post_merge_ci": 53355793971,
     "active_pr": 362,
-    "active_sha": "77477d6c39b919b83c864cd9e35f266f874d89d6",
-    "ci": 53355823193,
-    "security_ci": 53355823188,
-    "ci_result": "5/5 PASS on original #362 head 77477d6 including isolated PostgreSQL migration rehearsal. Security 3/3 success, Falcon conditional.",
+    "active_sha": "d891d85bd1ccac5721a9b50ae349861425e29cad",
+    "ci": 53361448540,
+    "security_ci": 53361448726,
+    "ci_result": "Web failure 1481 pass/2 fail; Cron Flutter Secret Guard pass; Backend migration rehearsal active",
     "pre_merge_ci": 53344671198,
     "pre_merge_security_ci": 53344671240,
     "pre_merge_head_sha": "92fa0c1d3cbe78cfbc0f5677984dedffdc307988",
@@ -29,7 +29,10 @@
     "predecessor_pr": 359,
     "predecessor_head": "b44cff023ac822511bb4fa3f3c393609ad082ada",
     "predecessor_ci": 53334419940,
-    "predecessor_security_ci": 53334419991
+    "predecessor_security_ci": 53334419991,
+    "original_362_sha": "77477d6c39b919b83c864cd9e35f266f874d89d6",
+    "original_362_ci": 53355823193,
+    "original_362_ci_result": "5/5 success"
   },
   "deployments": {
     "railway": {
@@ -760,7 +763,7 @@
   },
   "pending_region_selector_followup": {
     "parent": "77477d6c39b919b83c864cd9e35f266f874d89d6",
-    "state": "Git object created and verified, five exact files; branch not moved while prior CI runs.",
+    "state": "published as ancestor of current PR #362 head",
     "dir": "pending_region_selector_followup",
     "files": [
       "web/src/components/region-language-selector.tsx",
@@ -789,7 +792,7 @@
   },
   "world_explorer_lot": {
     "parent": "dc23356a1b73d41402549abbbd812056835c111c",
-    "state": "Git commit verified, not attached to active PR or deployed; parent is five-file follow-up.",
+    "state": "published as ancestors of current PR #362 head; not merged/deployed",
     "directory": "pending_world_explorer",
     "files": [
       "backend/app/config/settings.py",
@@ -819,7 +822,7 @@
     "next": "Exact head CI, authorized provider configuration, authenticated QA with no protected tenant mutations",
     "candidate_commit": "328d3c734c737087ac323287b5386a6a4a97ad7d",
     "followup": {
-      "state": "locally staged",
+      "state": "published at d891d85bd1ccac5721a9b50ae349861425e29cad",
       "changes": [
         "Preserve valid source coordinates beyond offline gazetteer, avoid merging unknown localities",
         "Only draw source-documented origin/destination arcs",
@@ -875,5 +878,26 @@
     "capacity_certified": false,
     "rights_change": "none; preserve prior version and all acquired rights; explicit commercial decision required before changing new offer target",
     "payment_coverage": "40/249 territories have six verified quote amounts (prior hosted matrix, not fresh payment certification); 209 not quotable"
+  },
+  "pending_local_followups": {
+    "urban": {
+      "directory": "pending_urban_worldwide",
+      "tests_passed": 9,
+      "tsx_transpilation": "pass",
+      "limitations": "raster not geometric 3D",
+      "status": "local"
+    },
+    "finance": {
+      "directory": "pending_finance_readiness",
+      "tests_passed": 3,
+      "limitations": "UI integration and hosted validation pending",
+      "status": "local"
+    },
+    "workspace": {
+      "directory": "pending_ci362_fix",
+      "tests_passed": 4,
+      "test_scope": "actual workspace component with mocked unrelated dependencies",
+      "status": "local"
+    }
   }
 }

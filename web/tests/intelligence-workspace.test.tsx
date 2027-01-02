@@ -41,7 +41,9 @@ describe("exclusive intelligence modes", () => {
   it("keeps company, sector, and selected period when switching modes directly", async () => {
     render(<IntelligenceWorkspace />);
     expect(screen.getByRole("region", { name: "Modes de données" })).toHaveAttribute("data-company-id", "tenant-a");
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Historical period" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Live sector" })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Ville ou adresse publique" })).toHaveValue("");
     expect(screen.getByRole("heading", { name: "Données globales" })).toBeInTheDocument();
     expect(state.connected).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("tab", { name: "Données historiques" }));
@@ -63,10 +65,14 @@ describe("exclusive intelligence modes", () => {
   });
   it("discards the previous tenant's workspace and returns to tenant-scoped global intelligence", () => {
     const { rerender } = render(<IntelligenceWorkspace />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Ville ou adresse publique" }), { target: { value: "Nairobi" } });
+    expect(screen.getByRole("textbox", { name: "Ville ou adresse publique" })).toHaveValue("Nairobi");
     fireEvent.click(screen.getByRole("tab", { name: "Données en temps réel" }));
     state.identity.company.id = "tenant-b";
     rerender(<IntelligenceWorkspace />);
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Historical period" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Live sector" })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Ville ou adresse publique" })).toHaveValue("");
     expect(screen.getByRole("heading", { name: "Données globales" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Modes de données" })).toHaveAttribute("data-company-id", "tenant-b");
   });
@@ -83,3 +89,4 @@ describe("exclusive intelligence modes", () => {
     expect(screen.queryByRole("heading", { name: "Accounting history" })).not.toBeInTheDocument();
   });
 });
+

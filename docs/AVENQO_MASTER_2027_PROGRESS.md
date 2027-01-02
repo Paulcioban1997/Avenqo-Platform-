@@ -304,3 +304,13 @@ Date de reprise : 2027-01-01 (Montréal). État non final. Production NO-GO jusq
 - Final local snapshot integration test passed 1/1 after fetching exact candidate dependencies into isolated overlay and setting a local SQLite test database. Earlier attempts failed due outdated checkout dependencies; resolved without weakening tests. Combined latest targeted 200 Web + 13 backend contract + 1 actual snapshot method test, all passing (214 total; not full CI and not hosted). Source ingestion and DB calls mocked.
 - Geographic selection now splits Americas into North/South while preserving six inhabited continents, Antarctic territories and 249 unique country codes. Explicit source-coordinate arcs validated.
 - Next: single fast-forward of existing #362 after original CI terminal. No production, provider purchase, Stripe LIVE, or protected data writes.
+
+### 2027-01-02T16:33:56-05:00 — published consolidated #362
+- GitHub verified exact head d891d85bd1ccac5721a9b50ae349861425e29cad, same existing PR #362 and Sandbox base, fast-forward only. New CI 53361448540 and security 53361448726 in progress. Original CI 5/5 preserved. No merge/deploy yet. Local checkpoints updated; do not push a docs-only commit while CI runs (would cancel it).
+
+### 2027-01-02T16:41:19-05:00 - Web CI regression and worldwide urban map follow-up
+- Exact head d891d85: CI 53361448540 Web 1481 passed / 2 failed; obsolete assertions required zero global textboxes. New search is intentional. Replaced assertions with mode-specific checks and asserted tenant search reset. Targeted actual workspace component test 4/4 pass using mocked app dictionary/premium copy, unrelated panels and map/API; not hosted.
+- Finance readiness: three local tests pass; prevents green ledger badge when balance unknown, unbalanced or no confirmed postings. Local files preserved in pending_finance_readiness; integration test and publication pending.
+- Urban fallback: 9/9 local projection tests (six inhabited continents, antimeridian, poles), TSX transpilation PASS. Fixes wraparound, marker clicks, cancellation and scale; no geometric buildings or terrain claim. Files pending_urban_worldwide.
+- GitHub Cron, Flutter, Secret Guard PASS; Backend migration rehearsal running; native image scan running, SBOM PASS. No new deployment and no protected tenant mutation.
+- Next: wait for terminal backend/security controls; publish same-line correction; full CI required before merge.
