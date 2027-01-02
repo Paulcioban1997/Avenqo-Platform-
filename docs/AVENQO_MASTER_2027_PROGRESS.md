@@ -129,3 +129,10 @@ Date de reprise : 2027-01-01 (Montréal). État non final. Production NO-GO jusq
 - Action suivante : recuperer log backend Pyright lorsque disponible; corriger sans desactiver les controles, tester, publier et revalider. Fichiers modifies et preuves enumeres dans `AVENQO_MASTER_2027_CHECKPOINT.json` et `AVENQO_MASTER_2027_EXECUTION_LOG.md` (locaux, non encore publies).
 
 - 2027-01-01T21:48:02.3386122-05:00 : CI 53236902395 terminee en echec 4/5. Journal backend complet confirme erreur type unique ReadableBody.read et 11 tests migration encore lies au head 0141; 97 PASS. Correction du protocol positionnel et 7 fichiers de tests (head 0142 exact, chain 0142 + 0141 preservee). 8 tests ciblés locaux PASS; 6 tests garde agent PASS. Aucun test desactive. Publier uniquement correctif CI et suivi; lot previsions et agent reste local pour prochaine integration.
+
+- 2027-01-01T21:49:09.1894201-05:00 : publication verifiee de 11 fichiers, SHA  af3d70ced35c9b9077c69be6e154364650ea62a; trois documents de suivi dans PR #358. Etat suivant: attente des nouveaux runs, corrections independantes preservees localement.
+
+## 2027-01-02T00:30:28.3040894-05:00 - Stabilisation #358
+- CI 53238008015 : Pyright 0 erreur, porte rapide 160 PASS, backend 608 PASS, Accounting 44 PASS, Finance 131 PASS, Marketing 64 PASS, Calendar 56 PASS (deux executions), migration PostgreSQL 108 PASS. Securite 339 PASS, 3 FAIL, 102 skipped; Voice et Enterprise non executes suite a cet echec. Security scan 53238008011 : 3 jobs succes, Falcon non active.
+- Les trois tests de bascule ont bien recu HTTP 409; la cause est le contrat API normalise qui encode error.code et non detail. Le code stable tenant_specific_permissions_required est desormais renvoye et teste avec success=false. Aucun changement aux controles de permission ni retrait d'assertion d'etat. Tests locaux 13+1 PASS, compilation PASS. Publication corrective seulement; lot Agent/previsions preserve non publie.
+- Sandbox reste SHA 43d63fb22e71c1ff55791a7fc55592a6dd4455ea, dernier deployment verifie; aucune promotion Production.

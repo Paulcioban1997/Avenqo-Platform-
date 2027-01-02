@@ -608,7 +608,7 @@ def switch_tenant(
             target_grants = target_permission_grants(locked_user.permission_grants,
                 initialized=membership.permission_scope_initialized, target_grants=membership.permission_grants)
         except TenantPermissionScopeRequired as exc:
-            raise HTTPException(409, str(exc)) from exc
+            raise HTTPException(409, detail={"code": "tenant_specific_permissions_required"}) from exc
         if source_membership is None:
             source_membership = CompanyMembership(user_id=locked_user.id, company_id=source_company_id,
                                                   role=locked_user.role, is_active=True)

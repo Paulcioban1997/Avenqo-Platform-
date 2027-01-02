@@ -260,7 +260,8 @@ def test_switch_tenant_refuses_unscoped_individual_grants(db_session, client: Te
     headers = _headers(db_session, user_a)
     response = client.post('/api/v1/auth/switch-tenant', json={'company_id': str(company_b.id)}, headers=headers)
     assert response.status_code == 409
-    assert response.json()['detail'] == 'tenant_specific_permissions_required'
+    assert response.json()['success'] is False
+    assert response.json()['error']['code'] == 'tenant_specific_permissions_required'
     db_session.refresh(user_a)
     assert user_a.company_id == company_a.id
     assert user_a.role == UserRole.ADMIN
