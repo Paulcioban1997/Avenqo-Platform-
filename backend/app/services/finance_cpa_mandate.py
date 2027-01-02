@@ -65,6 +65,20 @@ def _owner(db: Session, company_id: UUID, uid: UUID) -> User:
     return actor
 
 
+def _require_paid_target(db: Session, company_id: UUID) -> None:
+    """Use the same commercial eligibility as ordinary accounting access.
+
+    External accountants must not access an expired client's paid modules just
+    because their own session is active. No billing state is returned to them.
+    This executes only within the explicitly authorized target tenant scope.
+    """
+    from backend.app.dependencies.subscription import ALLOWED_SUBSCRIPTION_STATUSES
+    from backend.app.models.billing import BillingAccount
+    status = db.scalar(select(BillingAccount.status).where(BillingAccount.company_id == company_id))
+    if status is None or status.strip().lower() not in ALLOWED_SUBSCRIPTION_STATUSES:
+        raise ValueError("mandate_subscription_inactive")
+
+
 def _scoped_member(db: Session, company_id: UUID, uid: UUID, permissions: frozenset[str] | None = None) -> CompanyMembership:
     _actor(db, uid)
     member = db.scalar(select(CompanyMembership).where(
@@ -83,6 +97,7 @@ def issue_mandate(db: Session, *, company_id: UUID, owner_id: UUID, accountant_i
                   starts_at: datetime, expires_at: datetime, permissions: frozenset[str],
                   request_key: str, now: datetime) -> Mandate:
     owner = _owner(db, company_id, owner_id)
+    _require_paid_target(db, company_id)
     if not permissions <= frozenset(effective_permissions(owner)):
         raise ValueError("mandate_permission_not_held_by_owner")
     if not 1 <= len(request_key.strip()) <= 128 or now.tzinfo is None or now.utcoffset() is None:
@@ -316,6 +331,7 @@ def _portal_accounting_scope(db: Session, *, source_company_id: UUID, company_id
             rights = evaluate_mandate(db, company_id=company_id, mandate_id=mandate_id, actor_id=actor_id, now=now)
             if "accounting:read" not in rights:
                 raise ValueError("mandate_access_denied")
+            _require_paid_target(db, company_id)
             if not ModuleEntitlementService(db).can_use_module(TenantContext(company_id=company_id, user_id=actor_id), "accounting"):
                 raise ValueError("mandate_module_inactive")
             yield

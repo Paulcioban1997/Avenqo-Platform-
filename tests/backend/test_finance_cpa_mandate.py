@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from backend.app.models.base import Base, UserRole
 from backend.app.models.company import Company
 from backend.app.models.company_membership import CompanyMembership
+from backend.app.models.billing import BillingAccount
 from backend.app.models.user import User
 from backend.app.services.finance_cpa_mandate import accept_mandate, evaluate_mandate, issue_mandate, revoke_mandate
 
@@ -28,6 +29,7 @@ def records():
         a, b = [Company(id=uuid4(), name=f"Fixture {i}", slug=f"cpa-fixture-{i}", email=f"fixture-{i}@example.test",
             country="CA", timezone="America/Toronto", industry="retail", subscription_plan="enterprise") for i in range(2)]
         db.add_all([a,b]); db.flush()
+        db.add_all([BillingAccount(company_id=a.id,plan_code="enterprise",status="active",billing_mode="test"),BillingAccount(company_id=b.id,plan_code="enterprise",status="active",billing_mode="test")]);db.flush()
         owner, cpa = [User(id=uuid4(), company_id=company.id, first_name="Fixture", last_name="User",
             email=f"actor-{i}@example.test", password_hash="synthetic-fixture", role=UserRole.OWNER, is_active=True, email_verified_at=NOW) for i, company in enumerate((a,b))]
         owner.permission_grants = '["users:manage","accounting:read","tax:read"]'
@@ -374,3 +376,34 @@ def test_portal_period_discovery_requires_active_mandate_and_is_tenant_scoped(re
     revoke_mandate(db,company_id=a.id,mandate_id=row.id,owner_id=owner.id,now=NOW);db.commit()
     with pytest.raises(ValueError,match="access_denied"):
         list_portal_periods(db,**args)
+
+
+def test_inactive_client_cannot_use_accountants_paid_session(records, monkeypatch):
+    from sqlalchemy import select
+    from backend.app.services import finance_cpa_mandate as service
+    from backend.app.services.module_entitlement_service import ModuleEntitlementService
+    db,a,b,owner,cpa,_=records
+    row=issue(records)
+    accept_mandate(db,company_id=a.id,mandate_id=row.id,actor_id=cpa.id,now=NOW)
+    db.commit()
+    monkeypatch.setattr(ModuleEntitlementService,"can_use_module",lambda *args:True)
+    account=db.scalar(select(BillingAccount).where(BillingAccount.company_id==a.id))
+    args=dict(source_company_id=b.id,company_id=a.id,actor_id=cpa.id,mandate_id=row.id,now=NOW)
+    for denied in ("past_due","canceled","inactive"):
+        account.status=denied;db.commit()
+        with pytest.raises(ValueError,match="subscription_inactive"):
+            service.list_portal_periods(db,**args)
+        with pytest.raises(ValueError,match="subscription_inactive"):
+            service.read_portal_movements(db,**args,period_id=uuid4())
+        with pytest.raises(ValueError,match="subscription_inactive"):
+            issue(records,request_key="new-"+denied)
+    account.status="trialing";db.commit()
+    assert service.list_portal_periods(db,**args)["items"]==[]
+    db.delete(account);db.commit()
+    with pytest.raises(ValueError,match="subscription_inactive"):
+        service.list_portal_periods(db,**args)
+    assert service.list_owner_mandates(db,company_id=a.id,owner_id=owner.id,now=NOW)["items"][0]["state"]=="accepted"
+    revoke_mandate(db,company_id=a.id,mandate_id=row.id,owner_id=owner.id,now=NOW)
+    db.commit()
+    assert service.list_owner_mandates(db,company_id=a.id,owner_id=owner.id,now=NOW)["items"][0]["state"]=="revoked"
+    assert cpa.company_id==b.id

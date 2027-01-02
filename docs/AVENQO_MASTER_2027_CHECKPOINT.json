@@ -1,31 +1,35 @@
 {
   "schema_version": 1,
-  "observed_at": "2027-01-02T13:30:49-05:00",
+  "observed_at": "2027-01-02T14:11:54-05:00",
   "mission": "AVENQO MASTER 2027 — P0 + Finance Intelligence & Autonomous Accounting",
-  "last_completed_step": "PR #359 merged and two Sandbox deployments afc285e verified; live /ready exact SHA",
-  "active_step": "Postmerge CI 53339238458 running; successor CPA/i18n publication on exact merged base",
-  "next_operation": "Publish successor CPA/i18n on exact afc285e base (API unmounted), validate new CI and isolated PG, continue postmerge CI monitoring.",
+  "last_completed_step": "Postmerge #359 CI 5/5 PASS and #360 full failed backend log reviewed; 7 migration test fixtures corrected without removing checks, 37/37 CPA local retest.",
+  "active_step": "Consolidating remaining seven code/test/evidence paths on latest same-branch successor, preserving concurrent fixes.",
+  "next_operation": "Fast-forward from verified 42689c4 with exact-head lease, publish only seven independent changes plus three docs. Supersede early intermediate CI only once to get one consolidated candidate; do not merge until green and CPA review.",
   "github": {
     "repository": "Paulcioban1997/Avenqo-Platform-",
     "sandbox_branch": "integration/avenqo-sandbox-latest-20261113",
     "sandbox_sha": "afc285e6737494971096613308d82923387d9f6e",
     "merged_pr": 359,
     "post_merge_ci": 53339238458,
-    "active_pr": 359,
-    "active_sha": "b44cff023ac822511bb4fa3f3c393609ad082ada",
-    "ci": 53334419940,
-    "security_ci": 53334419991,
-    "ci_result": "5/5 PASS; 2704 overlapping backend test executions passed; 104 skipped, 39 deselected, 108 PostgreSQL PASS, Pyright 0 errors; separate security 3/3 PASS conditional Falcon",
+    "active_pr": 360,
+    "active_sha": "42689c4ec9a4a01ac221dddbb7c02501742338ac",
+    "ci": 53344285129,
+    "security_ci": 53344285063,
+    "ci_result": "2/5 PASS (Flutter/Cron), Web bundle and backend Pyright running; successor fixes old fixtures. Original full CI 53339769158 failure evidence retained.",
     "pre_merge_ci": 53254482672,
     "pre_merge_security_ci": 53254482639,
     "pre_merge_head_sha": "100faf97ac37a4dd3310ec917acd9226dc6701ad",
-    "pr_state": "merged",
-    "live_log_attempt": "Backend job 165172221353 log download unavailable while in progress, earlier 404 BlobNotFound. Steps confirm Voice success, Enterprise running.",
+    "pr_state": "draft",
+    "live_log_attempt": "Current jobs 165187616389 and 165189304741 still active; no terminal conclusion.",
     "post_merge_security_ci": 53339238523,
-    "post_merge_result": "2/5 jobs PASS (Flutter, Cron), other jobs executing",
+    "post_merge_result": "5/5 PASS; backend log retrieved, 2704 cumulative passing executions incl 108 isolated PostgreSQL, 104 skipped, 39 deselected, zero Pyright errors; security 3/3 PASS conditional Falcon.",
     "merge_sha": "afc285e6737494971096613308d82923387d9f6e",
     "successor_branch": "codex/avenqo-master-2027-cpa-i18n",
-    "successor_base": "afc285e6737494971096613308d82923387d9f6e"
+    "successor_base": "afc285e6737494971096613308d82923387d9f6e",
+    "predecessor_pr": 359,
+    "predecessor_head": "b44cff023ac822511bb4fa3f3c393609ad082ada",
+    "predecessor_ci": 53334419940,
+    "predecessor_security_ci": 53334419991
   },
   "deployments": {
     "railway": {
@@ -119,6 +123,42 @@
       "ai_providers": {},
       "stripe_configured": true,
       "frontend": "Landing page rendered via browser; 11 module descriptions and plan cards visible; no authenticated functional claim"
+    },
+    "sandbox_db_baseline": {
+      "observed_at": "2027-01-02T14:01:54-05:00",
+      "postgres_instances": [
+        {
+          "service_id": "6f290d34-03f3-4489-bf58-0713ee5fffa1",
+          "version": "18",
+          "volume_mb": 5000,
+          "volume_used_mb": 280.41216000000003,
+          "backup_schedules": 0,
+          "pitr": false
+        },
+        {
+          "service_id": "90fe6d62-81fa-4e46-a445-e99512de5969",
+          "version": "18",
+          "volume_mb": 5000,
+          "volume_used_mb": 219.021312,
+          "backup_schedules": 0,
+          "pitr": false
+        }
+      ],
+      "scope": "read-only aggregate service metadata; no tenant records or load test; actual app DB binding not independently confirmed",
+      "manual_backup_evidence": [
+        {
+          "service_id": "6f290d34-03f3-4489-bf58-0713ee5fffa1",
+          "created_utc": "2026-12-11T19:17:46.207Z",
+          "expires_utc": "2027-01-10T19:17:45.764Z",
+          "size_mb": 269
+        },
+        {
+          "service_id": "90fe6d62-81fa-4e46-a445-e99512de5969",
+          "created_utc": "2026-12-11T19:19:21.757Z",
+          "expires_utc": "2027-01-10T19:19:21.359Z",
+          "size_mb": 213
+        }
+      ]
     }
   },
   "tests": {
@@ -263,9 +303,66 @@
       "postgres_rehearsal_passed": 108,
       "pyright_errors": 0,
       "note": "Counts are overlapping test executions across backend suites, not unique; all five workflow jobs and three security jobs passed (Falcon conditional)."
+    },
+    "pr360_web_failure": {
+      "run_id": 53339769158,
+      "job_id": 165189304724,
+      "passed": 1328,
+      "failed": 88,
+      "files_passed": 123,
+      "files_failed": 1,
+      "root_cause": "commercial-billing-period.test.tsx mocks region context without regionReady, causing new intentionally empty pending view; fix test fixture only, full region provider cases remain unchanged.",
+      "local_retest_passed": 235,
+      "local_retest_failed": 0
+    },
+    "local_worldwide_billing_policy": {
+      "passed": 249,
+      "failed": 0,
+      "scope": "exact candidate server catalog + local country policy, not checkout"
+    },
+    "iana_alias_coverage": {
+      "identifiers": 597,
+      "scope": "tzdata 2026.2, excludes non-operational Factory; local Node Intl aliases/DST case tests passed"
+    },
+    "local_cpa_paid_target": {
+      "passed": 37,
+      "failed": 0,
+      "scope": "local isolated SQLite/HTTP fixture, PostgreSQL syntax only"
+    },
+    "pr359_postmerge_ci": {
+      "run_id": 53339238458,
+      "job_id": 165187616389,
+      "passed_cumulative": 2704,
+      "failed": 0,
+      "skipped": 104,
+      "deselected": 39,
+      "postgres_rehearsal_passed": 108,
+      "pyright_errors": 0,
+      "note": "Overlapping backend suites, not unique tests. All five jobs PASS. Hosted functional certification separate."
+    },
+    "pr360_backend_failure": {
+      "run_id": 53339769158,
+      "job_id": 165189304741,
+      "passed_cumulative": 2730,
+      "failed": 11,
+      "skipped": 105,
+      "deselected": 39,
+      "postgres_rehearsal_passed": 98,
+      "postgres_rehearsal_failed": 11,
+      "pyright_errors": 0,
+      "root_cause": "Seven older migration test files still expected 0142 as head, while new 0143 linear migration was correctly applied. All 11 errors same assertion; corrected expected new head and retained 0142 in explicit history; no checks removed.",
+      "local_verification": "7 exact candidate files syntax PASS, predecessor history retained, 37 CPA local PASS. Full historical PostgreSQL rehearsal only in CI."
     }
   },
-  "unpublished": [],
+  "unpublished": [
+    "pending_cpa_lot/backend/app/services/finance_cpa_mandate.py",
+    "pending_cpa_lot/tests/backend/test_finance_cpa_mandate.py",
+    "pending_cpa_lot/tests/security/test_platform_metrics_postgres.py",
+    "pending_signup_i18n/tests/backend/test_worldwide_catalogs_and_sector_ai.py",
+    "pending_signup_i18n/web/src/lib/worldwide-location.ts",
+    "pending_signup_i18n/web/tests/locale-region.test.tsx",
+    "docs/AVENQO_MASTER_2027_COUNTRY_PAYMENT_MATRIX.csv"
+  ],
   "blockers": [
     {
       "type": "external",
@@ -274,6 +371,14 @@
     {
       "type": "technical",
       "description": "CPA local PostgreSQL initdb blocked by missing system share/postgres.bki; Docker engine unavailable. Run full 0143 migration in successor CI; do not mount before PostgreSQL RLS checks."
+    },
+    {
+      "type": "technical_and_external",
+      "description": "Stripe TEST 209 country quotes unavailable (200 review required, 2 blocked, 7 missing active master catalog). Provider support and FX provenance for seven require verification before provisioning; actual Railway account identity/checkout/invoices not certified."
+    },
+    {
+      "type": "technical_commercial",
+      "description": "Both Sandbox PostgreSQL services have 5,000 MB physical volume, zero configured backup schedules and PITR off according to Railway. No new backup or paid capacity activated. Verify app database binding, retention and restoration before certification; object file storage is separate."
     }
   ],
   "certification_remaining": [
@@ -295,7 +400,7 @@
   "progress_metrics": {
     "sandbox_deployment": {
       "last_verified_sha": "afc285e6737494971096613308d82923387d9f6e",
-      "current_candidate_services": 2,
+      "current_candidate_services": 0,
       "last_verified_services": 2,
       "required_services": 2
     },
@@ -311,7 +416,7 @@
     },
     "security": {
       "last_security_scan_jobs_passed": 3,
-      "current_ci_status": "3/3 PASS on b44cff0; Falcon conditional, not activated",
+      "current_ci_status": "Both #359 postmerge and #360 separate security CI 3/3 PASS conditional Falcon; no Falcon activation.",
       "falcon": "not activated"
     },
     "commercial_readiness": {
@@ -323,19 +428,20 @@
       "status": "partial"
     },
     "integration": {
-      "merged_pr": 358,
-      "status": "successor PR published; Sandbox still verified on #358",
-      "active_pr": 359
+      "merged_pr": 359,
+      "status": "PR #359 merged and verified deployed; CPA/i18n draft #360 published, awaiting isolated PostgreSQL and application integration.",
+      "active_pr": 360
     },
     "automation": {
       "next_lot_local_tests_passed": 30,
-      "current_ci_jobs_passed": 5,
+      "current_ci_jobs_passed": 2,
       "next_lot_local_tests_failed": 0,
       "current_ci_jobs_total": 5,
       "latest_review_local_passed": 40,
-      "local_cpa_tests_passed": 46,
-      "local_i18n_tests_passed": 144,
-      "counts_note": "Distinct current local suites; 144 includes earlier signup and locale suites, not additive. Current CI backend pending."
+      "local_cpa_tests_passed": 37,
+      "local_i18n_tests_passed": 235,
+      "counts_note": "Distinct current local suites; 144 includes earlier signup and locale suites, not additive. Current CI backend pending.",
+      "local_country_policy_passed": 249
     }
   },
   "unpublished_manifest": "work/finance2027/verification/next_finance_lot_manifest.json (local only)",
@@ -366,11 +472,16 @@
     "provisional_design": "explicit accepted, revocable, time-limited read-only mandate, max 365 days; no posting or payment",
     "tests_failed": 0,
     "remaining": "Local PostgreSQL 18 initdb failed missing share/postgres.bki, Docker engine unavailable. Full migration chain & RLS scenario must run in future authorized CI; dedicated HTTP API remains unmounted, consent delivery/authorized role and real hosted verification pending.",
-    "tests_passed": 36,
-    "recent_fix": "Portal listing prioritizes current live mandate over future grant; future is scheduled, not active; SQLite regression PASS.",
+    "tests_passed": 37,
+    "recent_fix": "Unpublished: target client paid subscription required (active/trialing), expired/canceled/missing denied, owner listing/revocation preserved; 37 local PASS; PG test compiled only.",
     "frontend_tests_passed": 10,
     "postgres_test_status": "Compiled isolated PostgreSQL test includes tenant role restored after commit, immutable terms/acceptance/revocation and denied deletion. Not executed against PostgreSQL locally.",
-    "strict_typescript": "PASS local CPA component, exact TS ES2017 target (BigInt constructor rather than literals); not full next.js CI"
+    "strict_typescript": "PASS local CPA component, exact TS ES2017 target (BigInt constructor rather than literals); not full next.js CI",
+    "publication": {
+      "pr": 360,
+      "sha": "670813ad5da88953b686811b8f40ea4b118aa349",
+      "status": "published to draft only; not merged or deployed"
+    }
   },
   "resolved_blockers": [
     {
@@ -418,9 +529,10 @@
     ]
   },
   "rejected_ref_update": {
-    "unreferenced_commit": "4f71299abc8e13ad6171d01909e6067399c55e6e",
-    "reason": "PR head already changed to 7d0b0e0, lease rejected; no overwrite or extra branch; equivalent fix + extra regression verified",
-    "local_docs": "Current snapshot preserved locally; will be consolidated with next legitimate commit, not trigger duplicate CI"
+    "attempted_commit": "e0d8f115838063ca2a4c695522ad4d74d2b99033",
+    "original_expected": "670813ad5da88953b686811b8f40ea4b118aa349",
+    "actual_current": "42689c4ec9a4a01ac221dddbb7c02501742338ac",
+    "reason": "Branch advanced concurrently; exact-head lease prevented overwrite. Verified comparison shows six byte-identical migration fixture fixes, equivalent Web mock, and one migration head line also included in local paid-target PostgreSQL test. Preserve successor and apply only remaining seven paths plus docs."
   },
   "staged_signup_i18n": {
     "files": [
@@ -434,19 +546,25 @@
       "work/finance2027/pending_signup_i18n/web/tests/pricing-region-initialization.test.tsx",
       "work/finance2027/pending_signup_i18n/web/tests/signup-visible-copy.test.ts"
     ],
-    "status": "144/144 tests local, 3 files: six locale/quote parser, 46 signup-copy, 92 pricing/locale (44 render, 44 note structure, 4 region/quote); exact catalog fields, fixture HTTP, globalV3/header/footer and dictionary test doubles. Strict TS checks of copy modules PASS. No hosted full translation or native-review certification.",
+    "status": "235/235 isolated Vitest PASS incl. 44 pricing locale renders, original 89 billing cases and timezone DST/alias tests; 249/249 separate server country policy tests. Correction staged, not deployed.",
     "scope": "26 visible signup account-shell keys: 40 non-FR/EN locale variants; explicit RO/TR and stable shared catalog + new account notes for others. FR/EN preserve existing catalog. Some shared Company/Plan values in RU/UK/EL were literal question marks; scoped overrides correct these. 44 pricing locale scenarios render selected hero, EUR quote, locale and direction and signup links. Further signup steps and authenticated pages not yet certified.",
     "pricing_faq_gap": {
       "observed_in_exact_remote_catalog": "Two updated capacity FAQ answer strings missing for 38 locale variants (application + generated + commercial event lookup inspected).",
       "fix": "Stable localized annual credit and storage economic-status notes; all plan quota amounts and labels from canonical commercial catalog; no prices, plans or quotas changed.",
       "status": "local only, 54 tests passed"
+    },
+    "publication": {
+      "pr": 360,
+      "sha": "670813ad5da88953b686811b8f40ea4b118aa349",
+      "status": "published to draft only; not merged or deployed"
     }
   },
   "provider_cost_query": {
     "scope": "Railway project exact 062bbe91-68e7-4e79-8de7-cffeb8a5f5cd, before credits, not settled invoice",
     "schema": "INVALID_ARGUMENT",
     "query": "INVALID_ARGUMENT",
-    "result": "No figures retrieved; no inference, no charge."
+    "result": "No figures retrieved; no inference, no charge.",
+    "railway_workspace_bill": "Verified workspace aggregate current bill and two paid invoices, mixed projects; no AVENQO allocation. Private evidence preserved, 0/13 fully reconciled."
   },
   "staged_pr359_review": {
     "base_sha": "7d0b0e0c46a901ae2177037f2d10e0ada3568b3a",
@@ -469,5 +587,36 @@
     ],
     "published_sha": "b44cff023ac822511bb4fa3f3c393609ad082ada"
   },
-  "profitability_ceiling_reference": "verification/margin-ceilings.csv (mathematical upper cost bounds 70%, 80%, 85%, no actual margin asserted)"
+  "profitability_ceiling_reference": "verification/margin-ceilings.csv (mathematical upper cost bounds 70%, 80%, 85%, no actual margin asserted)",
+  "stripe_test_matrix": {
+    "source": "public Sandbox GET billing/plans for each of 249 ISO country codes; connected Stripe TEST price catalog; no writes or checkout",
+    "sandbox_sha": "afc285e6737494971096613308d82923387d9f6e",
+    "connected_account_mode": "TEST",
+    "territories_observed": 249,
+    "countries_with_matching_quotes": 40,
+    "matched_quote_amounts": 240,
+    "active_master_test_price_ids": 204,
+    "distinct_priced_currencies": 34,
+    "countries_no_quote": 209,
+    "review_required": 200,
+    "blocked": 2,
+    "missing_catalog": 7,
+    "missing_catalog_pairs": [
+      "AM:AMD",
+      "ID:IDR",
+      "KH:KHR",
+      "LK:LKR",
+      "MM:MMK",
+      "MN:MNT",
+      "NG:NGN"
+    ],
+    "railway_stripe_key_identity": "not directly independently verified",
+    "checkout_invoice": "not executed",
+    "matrix": "docs/AVENQO_MASTER_2027_COUNTRY_PAYMENT_MATRIX.csv",
+    "provider_documentation": "Stripe https://docs.stripe.com/currencies general list references the seven candidate currencies; account-country filtered support, current rate provenance, and recurring checkout still require direct verification. No provisioning performed."
+  },
+  "staged_fix_blobs": {
+    "prepared": 14,
+    "ref_updated": false
+  }
 }

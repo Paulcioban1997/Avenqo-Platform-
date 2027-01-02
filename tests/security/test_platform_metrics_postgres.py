@@ -617,6 +617,7 @@ def test_cpa_invitation_report_scope_and_audit_under_real_postgres(pg):
     from datetime import date
     from sqlalchemy import select
     from backend.app.models import Company, CompanyMembership, CompanyModule, CompanyModuleStatus, Module, User, UserRole
+    from backend.app.models.billing import BillingAccount
     from backend.app.models.finance_accountant_mandate import FinanceAccountantMandate, FinanceCPAEvent
     from backend.app.services.finance_cpa_mandate import invite_existing_accountant, accept_portal_invitation, read_portal_movements, revoke_mandate, list_owner_mandates
     from backend.app.services.finance_journal import create_account, open_period, post_entry, PostingLine, JournalError
@@ -637,6 +638,7 @@ def test_cpa_invitation_report_scope_and_audit_under_real_postgres(pg):
             user=User(company_id=company.id,first_name="CPA",last_name="Fixture",email=slug+"@example.test",password_hash=secrets.token_hex(32),role=UserRole.OWNER,is_active=True,email_verified_at=now,
                       permission_grants=json.dumps(["users:manage","accounting:read","accounting:write"]))
             seed.add(user);seed.flush();companies.append(company.id);actors.append(user.id)
+            seed.add(BillingAccount(company_id=company.id,plan_code="enterprise",status="active",billing_mode="test"))
             seed.add(CompanyModule(company_id=company.id,module_id=module.id,activated_at=now,status=CompanyModuleStatus.ACTIVE))
             apply_tenant_rls(seed,company.id,bypass=False)
             cash=create_account(seed,company_id=company.id,code="1000",name="Cash",kind="asset")
@@ -698,6 +700,17 @@ def test_cpa_invitation_report_scope_and_audit_under_real_postgres(pg):
         with pytest.raises(DBAPIError):
             with db.begin_nested():
                 db.execute(text("UPDATE company_memberships SET is_external_accountant=false WHERE company_id=:cid AND user_id=:uid"),{"cid":client,"uid":accountant})
+        db.commit()
+    with Session(pg.engine) as seed:
+        seed.scalar(select(BillingAccount).where(BillingAccount.company_id==client)).status="past_due"
+        seed.commit()
+    with Session(pg.engine) as db:
+        tenant(db,source);apply_tenant_rls(db,source,bypass=False)
+        with pytest.raises(ValueError,match="subscription_inactive"):
+            read_portal_movements(db,**args)
+        assert db.execute(text("SELECT avenqo_tenant_id()")).scalar_one()==source
+    with Session(pg.engine) as db:
+        tenant(db,client);apply_tenant_rls(db,client,bypass=False)
         revoke_mandate(db,company_id=client,mandate_id=mandate_id,owner_id=owner,now=now+timedelta(seconds=1));db.commit()
         tenant(db,client);apply_tenant_rls(db,client,bypass=False)
         assert db.execute(text("SELECT current_user")).scalar_one()=="avenqo_app"
@@ -710,3 +723,4 @@ def test_cpa_invitation_report_scope_and_audit_under_real_postgres(pg):
         with pytest.raises(ValueError,match="access_denied"):
             read_portal_movements(db,**args)
         assert db.execute(text("SELECT avenqo_tenant_id()")).scalar_one()==source
+

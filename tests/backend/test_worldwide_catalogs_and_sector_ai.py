@@ -221,3 +221,25 @@ def test_unreviewed_territories_remain_non_billable():
             billing_country(code)
     assert billing_country("TR") == ("TR", "TRY")
     assert billing_country("CA") == ("CA", "CAD")
+
+
+# Exercise the actual country-level payment policy for every ISO territory.
+# Geographic selection never implies Stripe acceptance or provider availability.
+@pytest.mark.parametrize("row", json.loads(
+    (_GEOGRAPHY_ROOT / "shared/locales/worldwide_countries.json").read_text(encoding="utf-8")
+)["countries"], ids=lambda row: row["code"])
+def test_payment_policy_for_each_iso_territory(row):
+    from payments.master_local_catalog import country_matches
+
+    code = row["code"]
+    assert COUNTRY_CURRENCY[code] == row["currency"]
+    assert country_matches(code, code.lower())
+    for alias in row["legacyAliases"]:
+        assert country_matches(code, alias)
+    if row["commercialReviewRequired"] or code in {"IR", "RU"}:
+        with pytest.raises(LocalTariffError, match="Billing unavailable for this country"):
+            billing_country(code.lower())
+    else:
+        assert billing_country(code.lower()) == (code, row["currency"])
+        assert row["currency"] != "XXX"
+

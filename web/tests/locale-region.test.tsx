@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { LocaleProvider, useLocale } from "@/lib/i18n/locale-context";
 import { billingCountry, parseCountryQuote, MASTER_PLAN_CODES } from "@/lib/master-local-prices";
-import { SUPPORTED_COUNTRIES } from "@/lib/worldwide-location";
+import { SUPPORTED_COUNTRIES, WORLD_TIMEZONES, timezoneOptions, timezoneLabel } from "@/lib/worldwide-location";
 function Probe() {
  const {locale,billingCountryCode,regionReady}=useLocale();
  return <main>{regionReady ? <span>{locale}:{billingCountryCode}:{billingCountry(billingCountryCode)?.currency}</span> : <span>pending</span>}</main>;
@@ -48,4 +48,25 @@ it("explicit region still resolves when browser storage is restricted",async()=>
  window.history.replaceState({}, "", "/pricing?lang=ro&country=RO");
  render(<LocaleProvider><Probe/></LocaleProvider>);
  expect(await screen.findByText("ro:RO:RON")).toBeTruthy();
+});
+
+it("preserves 597 actual IANA names and aliases, excluding the unusable Factory placeholder",()=>{
+ const zones = new Set(WORLD_TIMEZONES);
+ expect(zones.size).toBe(WORLD_TIMEZONES.length);
+ expect(zones.size).toBeGreaterThanOrEqual(597);
+ expect(zones.has("Factory")).toBe(false);
+ for (const zone of ["CST6CDT","EST5EDT","GMT","MST7MDT","PST8PDT","America/Toronto","Pacific/Auckland","Pacific/Chatham","Asia/Kathmandu","Pacific/Kiritimati"]) {
+   expect(zones.has(zone)).toBe(true);
+   expect(timezoneLabel(zone,"en")).not.toBe(zone);
+ }
+ expect(timezoneOptions("Legacy/PreviouslyStored")[0]).toBe("Legacy/PreviouslyStored");
+});
+it("resolves daylight-saving offsets independently in Montreal and New Zealand",()=>{
+ const offset=(zone:string,date:string)=>new Intl.DateTimeFormat("en-US",{timeZone:zone,timeZoneName:"longOffset",hour:"numeric"}).formatToParts(new Date(date)).find(p=>p.type==="timeZoneName")?.value;
+ expect(offset("America/Toronto","2027-01-15T12:00:00Z")).toBe("GMT-05:00");
+ expect(offset("America/Toronto","2027-07-15T12:00:00Z")).toBe("GMT-04:00");
+ expect(offset("Pacific/Auckland","2027-01-15T12:00:00Z")).toBe("GMT+13:00");
+ expect(offset("Pacific/Auckland","2027-07-15T12:00:00Z")).toBe("GMT+12:00");
+ expect(offset("Pacific/Chatham","2027-01-15T12:00:00Z")).toBe("GMT+13:45");
+ expect(offset("Asia/Kathmandu","2027-01-15T12:00:00Z")).toBe("GMT+05:45");
 });
