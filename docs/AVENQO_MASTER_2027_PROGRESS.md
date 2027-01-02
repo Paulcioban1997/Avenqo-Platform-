@@ -1,3 +1,65 @@
+<!-- CURRENT_EXECUTION_SNAPSHOT_START -->
+## Tableau de bord courant — AVENQO MASTER 2027
+
+| Indicateur | Etat verifie |
+|---|---|
+| Mission | AVENQO MASTER 2027 — P0 + Finance Intelligence & Autonomous Accounting |
+| Observation | 2027-01-02T01:08:03.103-05:00 |
+| Etape active | 🔵 EXÉCUTION EN COURS — Prepare successor Finance lot publication based on a713eef while post-merge CI executes |
+| Dernier commit publie | [`a713eef96b8302abdcaab9156477847d850fd24f`](https://github.com/Paulcioban1997/Avenqo-Platform-/commit/a713eef96b8302abdcaab9156477847d850fd24f) |
+| PR active / derniere fusion | [#358](https://github.com/Paulcioban1997/Avenqo-Platform-/pull/358) - merged |
+| CI | 🟡 ATTENTE CI OU DÉPLOIEMENT — [53257748404](https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/53257748404) : Post-merge CI and security in progress; pre-merge both PASS |
+| Tests du prochain lot | 🟠 PARTIELLEMENT VALIDÉ — 30 PASS / 0 FAIL en local; pas une certification Sandbox |
+| Politique CPA separee | 🟠 PARTIELLEMENT VALIDÉ — 26 tests locaux; pas de mandat ni de portail operationnel |
+| Securite | Pre-merge 3/3 success, post-merge in progress; Falcon not activated |
+| Railway Sandbox | 🟢 TERMINÉ ET VÉRIFIÉ pour SHA a713eef - SUCCESS `765a1656-026b-4df3-9e2d-99bae05d0814` |
+| Render Sandbox | 🟢 TERMINÉ ET VÉRIFIÉ pour SHA a713eef - live `dep-dcs96m0473hc73fmesag` |
+| Migration PostgreSQL | API /ready migrations=ok on a713eef; isolated rehearsal 0141/0142 PASS; hosted head not independently queried |
+| Derniere etape terminee | PR #358 merged and both exact SHA Sandbox deployments verified; hosted API healthy/ready, Romanian pricing smoke |
+| Rentabilite | 🔒 VALIDATION EXTERNE REQUISE — preuves fournisseurs incompletes; marge reelle inconnue |
+| Certifications fonctionnelles | 0/7 completes dans les preuves consolidees; preuves partielles conservees |
+| Production | NO-GO |
+| Prochaine action | Publish 15 tested Finance files and 3 progress docs on new successor branch; do not merge until all required checks successful |
+
+### Developpements non publies — lot Finance
+- `backend/app/services/finance_legacy_projection.py`
+- `backend/app/services/accounting_intelligence_service.py`
+- `backend/app/services/accounting_dynamic_engine.py`
+- `backend/app/ai/tools/business/accounting_tools.py`
+- `backend/app/ai/tools/business/finance_journal_tools.py`
+- `backend/app/ai/tools/business/registry_factory.py`
+- `tests/backend/test_finance_legacy_projection.py`
+- `tests/backend/test_finance_journal_ai_scope.py`
+- `web/src/components/accounting/accounting-view.tsx`
+- `backend/app/services/finance_cash_query.py`
+- `backend/app/routers/finance_journal.py`
+- `tests/backend/test_finance_cash_query.py`
+- `.github/workflows/ci.yml`
+- `backend/app/routers/accounting.py`
+- `tests/backend/test_accounting_ai.py`
+
+### Lot CPA non publié (distinct)
+- `work/finance2027/pending_cpa_lot/backend/app/services/finance_cpa_policy.py`
+- `work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_policy.py`
+- `work/finance2027/pending_cpa_lot/backend/app/models/finance_accountant_mandate.py`
+- `work/finance2027/pending_cpa_lot/backend/app/services/finance_cpa_mandate.py`
+- `work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_mandate.py`
+- `work/finance2027/pending_cpa_lot/alembic/versions/0143_finance_cpa_mandates.py`
+- `work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_mandate_migration.py`
+
+### Certifications restantes
+- ⚪ EN ATTENTE — Onboarding 10 steps and workspace
+- ⚪ EN ATTENTE — Stripe TEST lifecycle and signed replay
+- ⚪ EN ATTENTE — 44 languages / 249 territories full hosted
+- ⚪ EN ATTENTE — 54 sectors / roles / permissions
+- ⚪ EN ATTENTE — four AI providers real streaming tools costs
+- ⚪ EN ATTENTE — authenticated heavy load 1/10/25/50/100
+- ⚪ EN ATTENTE — commercial, storage physical, quotas, antivirus, financial margin, connectors
+
+### Blocages
+- 13 supplier invoices not fully reconciled; actual margin not certified. Real antivirus scanning of 5/10GB requires compatible capacity, not purchased.
+
+<!-- CURRENT_EXECUTION_SNAPSHOT_END -->
 # AVENQO MASTER 2027 — Point de contrôle P0 + Finance
 Date de reprise : 2027-01-01 (Montréal). État non final. Production NO-GO jusqu'à nouveau GO explicite.
 
@@ -130,9 +192,43 @@ Date de reprise : 2027-01-01 (Montréal). État non final. Production NO-GO jusq
 
 - 2027-01-01T21:48:02.3386122-05:00 : CI 53236902395 terminee en echec 4/5. Journal backend complet confirme erreur type unique ReadableBody.read et 11 tests migration encore lies au head 0141; 97 PASS. Correction du protocol positionnel et 7 fichiers de tests (head 0142 exact, chain 0142 + 0141 preservee). 8 tests ciblés locaux PASS; 6 tests garde agent PASS. Aucun test desactive. Publier uniquement correctif CI et suivi; lot previsions et agent reste local pour prochaine integration.
 
-- 2027-01-01T21:49:09.1894201-05:00 : publication verifiee de 11 fichiers, SHA  af3d70ced35c9b9077c69be6e154364650ea62a; trois documents de suivi dans PR #358. Etat suivant: attente des nouveaux runs, corrections independantes preservees localement.
+- 2027-01-01T21:49:09.1894201-05:00 : publication verifiee de 11 fichiers, SHA 0af3d70ced35c9b9077c69be6e154364650ea62a; trois documents de suivi dans PR #358. Etat suivant: attente des nouveaux runs, corrections independantes preservees localement.
 
 ## 2027-01-02T00:30:28.3040894-05:00 - Stabilisation #358
 - CI 53238008015 : Pyright 0 erreur, porte rapide 160 PASS, backend 608 PASS, Accounting 44 PASS, Finance 131 PASS, Marketing 64 PASS, Calendar 56 PASS (deux executions), migration PostgreSQL 108 PASS. Securite 339 PASS, 3 FAIL, 102 skipped; Voice et Enterprise non executes suite a cet echec. Security scan 53238008011 : 3 jobs succes, Falcon non active.
 - Les trois tests de bascule ont bien recu HTTP 409; la cause est le contrat API normalise qui encode error.code et non detail. Le code stable tenant_specific_permissions_required est desormais renvoye et teste avec success=false. Aucun changement aux controles de permission ni retrait d'assertion d'etat. Tests locaux 13+1 PASS, compilation PASS. Publication corrective seulement; lot Agent/previsions preserve non publie.
 - Sandbox reste SHA 43d63fb22e71c1ff55791a7fc55592a6dd4455ea, dernier deployment verifie; aucune promotion Production.
+
+- 2027-01-02T00:33:36.0343131-05:00 : lot local Finance consolide : query deterministe partagee par HTTP et outil IA, agrégats en un seul SELECT (verifie incompatibilite exposant meme ensemble), scope source et limite 100001, liste des actifs et periodes, controle des droits effectifs/adhesion active, pas de series journalieres ni identifiant compte transmis au LLM, projection legacy refuse cumuls multidevises et doublons. 22 tests locaux PASS, 0 FAIL. Aucune preuve des quatre fournisseurs heberges. CI #358 53254482672 en cours. Lot preserve, non publie.
+
+## Indicateurs verifies (sans pourcentage global arbitraire) - 2027-01-02T00:34:18.1052060-05:00
+| Dimension | Etat mesurable |
+|---|---|
+| Developpement | Partiel : lots Finance implementes et prochains correctifs locaux; pas de denominateur fonctionnel complet etabli. |
+| Integration | #357 fusionnee, #358 candidate active. |
+| Tests automatises | 4/5 jobs verts nouvelle CI, backend en cours; 22 nouveaux tests locaux PASS. |
+| Sandbox | 2/2 services verifies sur SHA #357; 0/2 sur candidat #358 non fusionne. |
+| Certifications fonctionnelles | 0/7 certificats complets consolides avec toutes les preuves exigees; preuves partielles preservees. |
+| Securite | Scan precedent 3 jobs succes; controle actuel en cours, Falcon non active. |
+| Rentabilite | 0/13 factures fournisseurs entierement rapprochees; marge reelle inconnue. |
+| Pre-commercialisation | NO-GO; aucune validation juridique finale, production interdit. |
+
+- 2027-01-02T00:36:35.3412961-05:00: CI #358 4/5 jobs verts, backend 164919085497 Pyright en cours; securite SBOM PASS, scan image en cours. Finance lot local 24/24 PASS, 0 FAIL; validation de chaque montant source et statut comptable. Non publie et non certifie Sandbox.
+
+- 2027-01-02T00:38:51.2720520-05:00: #358 Pyright PASS; CI 4/5, fast regression en cours. Securite 53254482639 3/3 jobs success (Falcon conditionnel, non active). Interface Finance locale : lien scenario journal reserve owner/admin; suppression appel legacy inutilise; TypeScript local reste incomplet en attente sources transitives exactes. 24 tests locaux PASS.
+
+- 2027-01-02T00:40:09.9792510-05:00: 25/25 tests locaux PASS. Nouveau test execute la requete SQL sur donnees SQLite isolees de deux entreprises et deux sources, avec refus compte tiers; ne certifie pas RLS PostgreSQL ni Sandbox. Fast gate #358 PASS, backend principal en cours. TypeScript local partiel bloque par catalogue genere de 1,37 Mo en base64 absent du checkout exact; aucune affirmation PASS UI. Aucun merge ni deploiement du candidat.
+
+- 2027-01-02T00:43:20.1313767-05:00: #358 Pyright, fast gate et suite backend principale PASS; Accounting active-source en cours. Lot suivant : 26 tests locaux PASS y compris acteur DB et adhesion revoquee; acces paie conditionne par autorisation existante sur route et outil. TSX syntaxe 0 erreur, catalogues 44/44 structurel, full UI reste a verifier. Aucun merge nouveau.
+
+- 2027-01-02T00:46:06.7602863-05:00: 27 tests locaux PASS, plafond numerique du journal applique aux montants et agregats, exact minor units en chaines; manifest local 15 fichiers verifies. CI 53254482672, 4/5 jobs verts, 7 etapes backend PASS; security regression en cours.
+
+- 2027-01-02T00:47:07.9292564-05:00: compilation Python lot suivant PASS et parse YAML 5 jobs PASS. Audit CPA : le droit UI accounting:cpa_workspace n'est pas dans le registre des roles backend consulté au SHA 100faf97; aucune certification CPA ni privilege admin accorde. Mandat a realiser apres stabilisation.
+
+- 2027-01-02T00:48:04.5569643-05:00: politique locale CPA pure 18 tests PASS: lecture accounting/tax strictement, acceptation explicite, expiration/revocation, refus autre tenant/acteur et compte inactif. Limite 365 jours proposee, configurable ulterieurement; aucun acces accordee, pas de certification ni portail complet. Lot conserve separement, non publie.
+
+- 2027-01-02T00:49:01.2357306-05:00: 28 tests Finance locaux PASS, 18 tests de politique CPA locale PASS en lot separe. Les factures echues ou dues maintenant sont signalees, non supposees payees a une date future. CI #358 security regression toujours en cours; aucun deploiement nouveau.
+
+- 2027-01-02T00:52:48.4112321-05:00: 22 tests du lot CPA local PASS apres correction de l'environnement (modele exact #358). Persistance SQLite et cycle issue/accept/revoke, rejeu idempotent, refus autre tenant et expiration; aucune adhesion ni privilege modifie. Ce service est non expose et non integre auth, aucune certification Sandbox. Voice CI #358 en cours.
+
+- 2027-01-02T00:54:40.0252825-05:00: lot CPA local 24 tests PASS; migration 0143 preparee, table tenant-only, RLS FORCE et permissions SQL minimales, trigger immutabilite/revocation monotone (PostgreSQL non teste), replay SQLite non destructif. Ne pas publier isolément ni accorder d'acces avant integration auth, revocation sessions et audit. Revision a reverifier apres #358.

@@ -1,34 +1,69 @@
 {
   "schema_version": 1,
-  "observed_at": "2027-01-02T00:30:28.3040894-05:00",
+  "observed_at": "2027-01-02T10:35:21.698-05:00",
   "mission": "AVENQO MASTER 2027 — P0 + Finance Intelligence & Autonomous Accounting",
-  "last_completed_step": "PR #357 merged, CI 5/5 and both Sandbox deployments verified",
-  "active_step": "PR #358: corrected structured error code and strict denial test",
-  "next_operation": "Publish auth error contract plus tests and tracking docs; validate full CI",
+  "last_completed_step": "PR #358 merged, both Sandbox deployments and post-merge CI/security verified",
+  "active_step": "Publish successor Finance lot, 15 files and 3 progress docs, with exact Git object verification",
+  "next_operation": "Open successor PR, verify CI, continue independent CPA and functional certification",
   "github": {
     "repository": "Paulcioban1997/Avenqo-Platform-",
     "sandbox_branch": "integration/avenqo-sandbox-latest-20261113",
-    "sandbox_sha": "43d63fb22e71c1ff55791a7fc55592a6dd4455ea",
-    "merged_pr": 357,
-    "post_merge_ci": 53233155400,
+    "sandbox_sha": "a713eef96b8302abdcaab9156477847d850fd24f",
+    "merged_pr": 358,
+    "post_merge_ci": 53257748404,
     "active_pr": 358,
-    "active_sha": "0af3d70ced35c9b9077c69be6e154364650ea62a",
-    "ci": 53238008015,
-    "security_ci": 53238008011,
-    "ci_result": "4/5 jobs PASS; Pyright 0 errors; fast 160, core 608, accounting 44, Finance 131, Marketing 64, Calendar 56 and migrations 108 PASS; security 339 PASS, 3 FAIL on response envelope, 102 skipped",
-    "backend_job": 164866458264
+    "active_sha": "a713eef96b8302abdcaab9156477847d850fd24f",
+    "ci": 53257748404,
+    "security_ci": 53257748562,
+    "ci_result": "Post-merge CI 53257748404 and security 53257748562 completed SUCCESS",
+    "backend_job": 164919085497,
+    "pre_merge_ci": 53254482672,
+    "pre_merge_security_ci": 53254482639,
+    "pre_merge_head_sha": "100faf97ac37a4dd3310ec917acd9226dc6701ad",
+    "pr_state": "merged"
   },
   "deployments": {
     "railway": {
       "status": "SUCCESS",
-      "id": "75118b08-a827-47c5-b4ef-7bf6a44fa5af"
+      "id": "765a1656-026b-4df3-9e2d-99bae05d0814",
+      "project_id": "062bbe91-68e7-4e79-8de7-cffeb8a5f5cd",
+      "environment_id": "e5adc24d-23b9-4275-84de-91a7801649b8",
+      "service_id": "24a2afc3-36f8-46d0-b79d-b323755a83f3",
+      "sha": "a713eef96b8302abdcaab9156477847d850fd24f"
     },
     "render": {
       "status": "live",
-      "id": "dep-dcs5ptlckfvc73emurh0"
+      "id": "dep-dcs96m0473hc73fmesag",
+      "service_id": "srv-dbr65pl6e07s73alev10",
+      "sha": "a713eef96b8302abdcaab9156477847d850fd24f"
     },
-    "migration": "0140 deployed candidate #357; 0141 and 0142 in #358 not deployed",
-    "production": "NO-GO"
+    "migration": "API /ready migrations=ok on a713eef; isolated rehearsal 0141/0142 PASS; hosted head not independently queried",
+    "production": "NO-GO",
+    "hosted_smoke": {
+      "sha": "a713eef96b8302abdcaab9156477847d850fd24f",
+      "ai_providers_reported": {},
+      "database": "ok",
+      "ready": "ready",
+      "pricing_RO": {
+        "annual": [
+          "2611.40 RON",
+          "7486.06 RON",
+          "16713.11 RON"
+        ],
+        "monthly": [
+          "243.70 RON",
+          "696.35 RON",
+          "1566.83 RON"
+        ],
+        "scope": "visible Romanian page, signup country=RO currency=RON; no checkout or invoice test"
+      },
+      "method": "browser exact visible responses",
+      "health": "healthy",
+      "local_http": "ConnectionError 0 HTTP observations, browser fallback succeeded",
+      "migrations": "ok",
+      "stripe_configured": true,
+      "artifact_storage": "ok"
+    }
   },
   "tests": {
     "legacy_projection": {
@@ -56,6 +91,50 @@
       "passed": 14,
       "environment": "13 pure policy tests + actual HTTP handler local",
       "failed": 0
+    },
+    "next_finance_lot": {
+      "failed": 0,
+      "passed": 30,
+      "environment": "local overlay, pure, mocked and actual isolated SQLite SQL; not hosted"
+    },
+    "ui_accounting": {
+      "environment": "local partial checkout; exact candidate sources being retrieved",
+      "missing_dependencies": 4,
+      "status": "incomplete: exact generated catalog exceeds practical partial checkout; full typecheck will run in CI",
+      "tsx_syntax_errors": 0,
+      "finance_locale_catalogs": {
+        "invalid_entries": 0,
+        "journal_keys": 44,
+        "cash_keys": 44,
+        "scope": "structural only, translations and hosted coverage not certified"
+      }
+    },
+    "next_lot_compile": {
+      "workflow_yaml": "PASS (5 jobs)",
+      "exact_full_types": "pending CI",
+      "tsx_syntax": "PASS",
+      "python": "PASS"
+    },
+    "finance_currency_parity": {
+      "scope": "exact candidate catalog; accounting scope only, no Stripe availability claimed",
+      "unsupported_test_codes": [
+        "ZZZ",
+        "CLF"
+      ],
+      "territories_without_accounting_currency": [
+        "AQ:XXX"
+      ],
+      "accounting_currencies": 152,
+      "territories": 249
+    },
+    "pre_merge_358": {
+      "postgres_rehearsal_passed": 108,
+      "passed_cumulative": 2659,
+      "failed": 0,
+      "deselected": 39,
+      "note": "Cumulative executions across overlapping suites, not unique tests; complete CI 5/5 and security 3/3",
+      "pyright_errors": 0,
+      "skipped": 104
     }
   },
   "unpublished": [
@@ -68,14 +147,14 @@
     "tests/backend/test_finance_legacy_projection.py",
     "tests/backend/test_finance_journal_ai_scope.py",
     "web/src/components/accounting/accounting-view.tsx",
-    "backend/app/routers/auth.py",
-    "tests/security/test_users_memberships_access.py"
+    "backend/app/services/finance_cash_query.py",
+    "backend/app/routers/finance_journal.py",
+    "tests/backend/test_finance_cash_query.py",
+    ".github/workflows/ci.yml",
+    "backend/app/routers/accounting.py",
+    "tests/backend/test_accounting_ai.py"
   ],
   "blockers": [
-    {
-      "type": "technical",
-      "description": "Three security assertions expected detail instead of error envelope; corrected to stable error code, no authorization bypass."
-    },
     {
       "type": "external",
       "description": "13 supplier invoices not fully reconciled; actual margin not certified. Real antivirus scanning of 5/10GB requires compatible capacity, not purchased."
@@ -96,5 +175,81 @@
     "stripe": "TEST only",
     "purchases": "none",
     "protected_tenants": "untouched"
+  },
+  "progress_metrics": {
+    "sandbox_deployment": {
+      "last_verified_sha": "43d63fb22e71c1ff55791a7fc55592a6dd4455ea",
+      "current_candidate_services": 0,
+      "last_verified_services": 2,
+      "required_services": 2
+    },
+    "profitability": {
+      "actual_gross_margin": null,
+      "required_supplier_invoices": 13,
+      "fully_reconciled_supplier_invoices": 0
+    },
+    "functional_certification": {
+      "note": "prior partial evidence preserved, not promoted to full certificate",
+      "complete_certificates_in_current_consolidated_evidence": 0,
+      "required_certificates": 7
+    },
+    "security": {
+      "last_security_scan_jobs_passed": 3,
+      "current_ci_status": "Post-merge security workflow success; Falcon not activated",
+      "falcon": "not activated"
+    },
+    "commercial_readiness": {
+      "reason": "full evidence and approval outstanding",
+      "status": "NO-GO"
+    },
+    "development": {
+      "note": "journal, closure, bank review, document stream, scenario and agent tool code implemented in distinct lots; not exhaustive",
+      "status": "partial"
+    },
+    "integration": {
+      "merged_pr": 358,
+      "status": "PR 358 merged, deployed on both Sandbox services",
+      "active_pr": 358
+    },
+    "automation": {
+      "next_lot_local_tests_passed": 30,
+      "current_ci_jobs_passed": 5,
+      "next_lot_local_tests_failed": 0,
+      "current_ci_jobs_total": 5
+    }
+  },
+  "unpublished_manifest": "work/finance2027/verification/next_finance_lot_manifest.json (local only)",
+  "cpa_audit": {
+    "status": "partial",
+    "certified": false,
+    "next": "separate tenant-bound grant and expiry under least privilege; do not elevate to admin",
+    "finding": "accounting:cpa_workspace UI check exists but permission absent from backend role registry of #358; explicit mandate lifecycle not implemented"
+  },
+  "staged_cpa_lot": {
+    "status": "Local mandate policy, SQLite lifecycle and staged request read guard; no access configured, no API/auth integration or deployed migration",
+    "files": [
+      "work/finance2027/pending_cpa_lot/backend/app/services/finance_cpa_policy.py",
+      "work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_policy.py",
+      "work/finance2027/pending_cpa_lot/backend/app/models/finance_accountant_mandate.py",
+      "work/finance2027/pending_cpa_lot/backend/app/services/finance_cpa_mandate.py",
+      "work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_mandate.py",
+      "work/finance2027/pending_cpa_lot/alembic/versions/0143_finance_cpa_mandates.py",
+      "work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_mandate_migration.py"
+    ],
+    "provisional_design": "explicit accepted, revocable, time-limited read-only mandate, max 365 days; no posting or payment",
+    "tests_failed": 0,
+    "remaining": "Real PostgreSQL RLS/migration tests, explicit membership purpose, owner invitation and acceptance flow, central auth and switch checks, session revocation, audit, portal and hosted verification",
+    "tests_passed": 26
+  },
+  "resolved_blockers": [
+    {
+      "type": "technical",
+      "description": "Three security assertions expected detail instead of error envelope; corrected to stable error code, no authorization bypass."
+    }
+  ],
+  "verification_script": {
+    "path": "work/finance2027/verification/verify_finance_sandbox.py",
+    "status": "Syntax, help and 5 unit safety tests PASS; no hosted mutation; strict verified email, completed onboarding, two real disposable owner sessions and exact SHA required",
+    "local_tests_passed": 5
   }
 }

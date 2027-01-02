@@ -573,13 +573,15 @@ def get_expense_anomalies(
 def get_cash_flow_forecast(
     horizon_days: int = Query(default=30, ge=7, le=180),
     tenant: TenantContext = Depends(get_tenant_context),
+    identity: CurrentIdentity = Depends(get_current_identity),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Prévision prédictive de trésorerie (Cash Flow Forecast) IA."""
+    """Documented cash movements; no asserted bank balance or predictive guarantee."""
     dataset_ids, source_context = resolve_accounting_dataset_scope(db, tenant)
+    can_payroll, _ = can_access_hr_payroll_summary(db, tenant.company_id, identity.user)
     service = AccountingIntelligenceService(db)
     payload = service.get_cash_flow_forecast(
-        tenant.company_id, dataset_ids=dataset_ids, horizon_days=horizon_days
+        tenant.company_id, dataset_ids=dataset_ids, horizon_days=horizon_days, include_payroll=can_payroll
     )
     payload["source_context"] = source_context
     return payload
