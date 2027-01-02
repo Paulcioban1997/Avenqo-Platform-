@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CosmicSignupWizard } from "@/components/onboarding/cosmic-signup-wizard";
+import { SignupRegionGate } from "@/components/onboarding/signup-region-gate";
 
 export const metadata: Metadata = {
   title: "Inscription",
@@ -14,5 +15,5 @@ export const metadata: Metadata = {
 };
 
 export default function SignupPage() {
-  return <CosmicSignupWizard />;
+  return <SignupRegionGate><CosmicSignupWizard /></SignupRegionGate>;
 }
