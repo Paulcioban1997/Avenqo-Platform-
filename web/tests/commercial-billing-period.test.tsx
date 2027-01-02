@@ -9,7 +9,7 @@ import { billingCountry, countryForLocale, formatLocalPrice, MASTER_PLAN_CODES }
 import { localPriceUnavailable } from "@/lib/i18n/local-price-status";
 
 const current = vi.hoisted(() => ({ locale: "fr", country: "CA" }));
-vi.mock("@/lib/i18n/locale-context", () => ({ useLocale: () => ({ locale: current.locale, billingCountryCode: current.country }) }));
+vi.mock("@/lib/i18n/locale-context", () => ({ useLocale: () => ({ locale: current.locale, billingCountryCode: current.country, regionReady: true }) }));
 vi.mock("@/components/header", () => ({ Header: () => null }));
 vi.mock("@/components/site-footer", () => ({ SiteFooter: () => null }));
 vi.mock("@/components/plan-comparison", () => ({ PlanComparison: () => null }));

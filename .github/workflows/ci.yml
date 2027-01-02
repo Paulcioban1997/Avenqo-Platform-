@@ -172,6 +172,9 @@ jobs:
           tests/backend/test_document_vault_delivery_integration.py
           tests/backend/test_tenant_permission_scope.py
           tests/backend/test_membership_permission_scope_migration.py
+          tests/backend/test_finance_cpa_policy.py
+          tests/backend/test_finance_cpa_mandate.py
+          tests/backend/test_finance_cpa_mandate_migration.py
           -q
         env:
           PYTHONPATH: .

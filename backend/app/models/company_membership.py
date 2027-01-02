@@ -51,6 +51,8 @@ class CompanyMembership(TimestampMixin, Base):
     # False means an older affiliation whose individualized rights were never verified.
     permission_grants: Mapped[str | None] = mapped_column(Text, nullable=True)
     permission_scope_initialized: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    # Explicit CPA membership cannot be used by ordinary workspace sessions.
+    is_external_accountant: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     reports_to_user_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),

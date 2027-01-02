@@ -4,40 +4,42 @@
 | Indicateur | Etat verifie |
 |---|---|
 | Mission | AVENQO MASTER 2027 — P0 + Finance Intelligence & Autonomous Accounting |
-| Observation | 2027-01-02T12:47:01-05:00 |
-| Etape active | 🔵 EXÉCUTION EN COURS — Consolidate substantive review corrections before #359 merge |
-| Dernier commit publie | [`7d0b0e0c46a901ae2177037f2d10e0ada3568b3a`](https://github.com/Paulcioban1997/Avenqo-Platform-/commit/7d0b0e0c46a901ae2177037f2d10e0ada3568b3a) |
-| PR active / derniere fusion | [#359](https://github.com/Paulcioban1997/Avenqo-Platform-/pull/359) - open |
-| CI | 🟡 ATTENTE CI OU DÉPLOIEMENT — [53319748715](https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/53319748715) : 5/5 jobs PASS on 7d0b0e0; security 3/3 PASS (Falcon conditional); merge held for substantive review, not yet deployed |
-| Tests du prochain lot | 🟠 PARTIELLEMENT VALIDÉ — 30 PASS / 0 FAIL en local; pas une certification Sandbox |
-| Politique CPA separee | 🟠 PARTIELLEMENT VALIDÉ — 35 tests locaux; pas de mandat ni de portail operationnel |
-| Inscription RO/TR | RO/TR visible copy 6/6 Vitest local; initial wrong-region CAD flash fix staged, test authored but not executed; not deployed |
-| Securite | Security workflow 53319748766 PASS 3/3; backend security suite PASS; PostgreSQL rehearsal pending; Falcon not activated |
-| Railway Sandbox | 🟢 TERMINÉ ET VÉRIFIÉ pour SHA a713eef - SUCCESS `765a1656-026b-4df3-9e2d-99bae05d0814` |
-| Render Sandbox | 🟢 TERMINÉ ET VÉRIFIÉ pour SHA a713eef - live `dep-dcs96m0473hc73fmesag` |
-| Migration PostgreSQL | API /ready migrations=ok on a713eef; isolated rehearsal 0141/0142 PASS; hosted head not independently queried |
-| Derniere etape terminee | CI #359 head 7d0b0e0 all 5 jobs PASS; security 3/3 PASS conditional; local review regressions 39 PASS; CPA 35 PASS local; hosted Sandbox still a713eef |
+| Observation | 2027-01-02T14:11:54-05:00 |
+| Etape active | 🔵 EXÉCUTION EN COURS — Consolidating remaining seven code/test/evidence paths on latest same-branch successor, preserving concurrent fixes. |
+| Dernier commit publie | [`42689c4ec9a4a01ac221dddbb7c02501742338ac`](https://github.com/Paulcioban1997/Avenqo-Platform-/commit/42689c4ec9a4a01ac221dddbb7c02501742338ac) |
+| PR active / derniere fusion | [#360](https://github.com/Paulcioban1997/Avenqo-Platform-/pull/360) - draft |
+| CI | 🟡 ATTENTE CI OU DÉPLOIEMENT — [53344285129](https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/53344285129) : 2/5 PASS (Flutter/Cron), Web bundle and backend Pyright running; successor fixes old fixtures. Original full CI 53339769158 failure evidence retained. |
+| CI post-fusion | [53339238458](https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/53339238458) - 5/5 PASS; backend log retrieved, 2704 cumulative passing executions incl 108 isolated PostgreSQL, 104 skipped, 39 deselected, zero Pyright errors; security 3/3 PASS conditional Falcon. |
+| Tests locaux (suites distinctes) | 🟠 PARTIELLEMENT VALIDÉ — PR en revue: 40 PASS; CPA: 37 PASS; i18n: 235 PASS; 0 FAIL lors de la derniere execution des suites locales; pas de certification Sandbox |
+| Fichiers locaux non publiés | 7 fichiers de code, de test ou de preuve dans les lots listés ci-dessous |
+| Politique CPA separee | 🟠 PARTIELLEMENT VALIDÉ — 37 tests locaux; pas de mandat ni de portail operationnel |
+| Inscription RO/TR | 235/235 isolated Vitest PASS incl. 44 pricing locale renders, original 89 billing cases and timezone DST/alias tests; 249/249 separate server country policy tests. Correction staged, not deployed. |
+| Securite | Both #359 postmerge and #360 separate security CI 3/3 PASS conditional Falcon; no Falcon activation. |
+| Railway Sandbox | 🟢 TERMINÉ ET VÉRIFIÉ pour SHA afc285e - SUCCESS `fd3f725d-5734-464d-8524-07c88afe6439` |
+| Render Sandbox | 🟢 TERMINÉ ET VÉRIFIÉ pour SHA afc285e - live `dep-dcsk37m7bikc73fu2hj0` |
+| Migration PostgreSQL | Hosted /ready migrations=ok on afc285e, isolated PostgreSQL 108 PASS; active 0142 candidate, hosted alembic head not independently queried |
+| Derniere etape terminee | Postmerge #359 CI 5/5 PASS and #360 full failed backend log reviewed; 7 migration test fixtures corrected without removing checks, 37/37 CPA local retest. |
+| Développement | 🟠 PARTIELLEMENT VALIDÉ — journal, closure, bank review, document stream, scenario and agent tool code implemented in distinct lots; not exhaustive |
+| Intégration | 🟠 PARTIELLEMENT VALIDÉ — PR #359 merged and verified deployed; CPA/i18n draft #360 published, awaiting isolated PostgreSQL and application integration. |
+| Automatisation | 2/5 jobs CI du candidat actuel; les tests locaux ne sont pas comptés comme CI |
+| Déploiement du candidat courant | 0/2 services; dernier SHA vérifié afc285e |
+| Stripe TEST / international | 40/249 pays avec 240 montants concordants (204 prix TEST, 34 devises); 209 sans tarif; aucun checkout ou facture certifie |
 | Rentabilite | 🔒 VALIDATION EXTERNE REQUISE — preuves fournisseurs incompletes; marge reelle inconnue |
 | Certifications fonctionnelles | 0/7 completes dans les preuves consolidees; preuves partielles conservees |
+| Préparation commerciale | NO-GO — factures fournisseurs réconciliées 0/13; marge réelle non établie |
 | Production | NO-GO |
-| Prochaine action | Publish exact review-corrected commit on #359 with compare-and-swap; verify new full CI, then merge to Sandbox only if green and review resolved; continue CPA and i18n. |
+| Prochaine action | Fast-forward from verified 42689c4 with exact-head lease, publish only seven independent changes plus three docs. Supersede early intermediate CI only once to get one consolidated candidate; do not merge until green and CPA review. |
 
 ### Developpements non publies — lot Finance
-- `pending_pr359_review/.github/workflows/ci.yml`
-- `pending_pr359_review/backend/app/ai/central/universal_planner.py`
-- `pending_pr359_review/backend/app/services/accounting_intelligence_service.py`
-- `pending_pr359_review/backend/app/services/cross_agent_intelligence_service.py`
-- `pending_pr359_review/backend/app/services/finance_cash_query.py`
-- `pending_pr359_review/backend/app/services/finance_forecast_evidence.py`
-- `pending_pr359_review/backend/app/services/finance_legacy_projection.py`
-- `pending_pr359_review/frontend/lib/pages/command_center_page.dart`
-- `pending_pr359_review/tests/backend/test_finance_cash_query.py`
-- `pending_pr359_review/tests/backend/test_finance_forecast_evidence.py`
-- `pending_pr359_review/tests/backend/test_finance_legacy_projection.py`
-- `pending_pr359_review/tests/backend/test_finance_projection_consumers.py`
-- `pending_pr359_review/web/src/components/accounting/accounting-view.tsx`
+- `pending_cpa_lot/backend/app/services/finance_cpa_mandate.py`
+- `pending_cpa_lot/tests/backend/test_finance_cpa_mandate.py`
+- `pending_cpa_lot/tests/security/test_platform_metrics_postgres.py`
+- `pending_signup_i18n/tests/backend/test_worldwide_catalogs_and_sector_ai.py`
+- `pending_signup_i18n/web/src/lib/worldwide-location.ts`
+- `pending_signup_i18n/web/tests/locale-region.test.tsx`
+- `docs/AVENQO_MASTER_2027_COUNTRY_PAYMENT_MATRIX.csv`
 
-### Lot CPA non publié (distinct)
+### Lot CPA - publié PR #360 (brouillon)
 - `work/finance2027/pending_cpa_lot/alembic/versions/0143_finance_cpa_mandates.py`
 - `work/finance2027/pending_cpa_lot/backend/app/models/company_membership.py`
 - `work/finance2027/pending_cpa_lot/backend/app/models/finance_accountant_mandate.py`
@@ -50,10 +52,18 @@
 - `work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_mandate_migration.py`
 - `work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_policy.py`
 - `work/finance2027/pending_cpa_lot/tests/security/test_platform_metrics_postgres.py`
+- `work/finance2027/pending_cpa_lot/web/src/components/accounting/finance-cpa-portal.tsx`
+- `work/finance2027/pending_cpa_lot/web/tests/finance-cpa-portal.test.tsx`
 
-### Lot inscription non publie
+### Lot inscription - publié PR #360 (brouillon)
+- `work/finance2027/pending_signup_i18n/web/src/components/pricing-content.tsx`
 - `work/finance2027/pending_signup_i18n/web/src/components/onboarding/cosmic-signup-wizard.tsx`
+- `work/finance2027/pending_signup_i18n/web/src/lib/i18n/locale-context.tsx`
+- `work/finance2027/pending_signup_i18n/web/src/lib/i18n/pricing-faq-capacity-copy.ts`
+- `work/finance2027/pending_signup_i18n/web/src/lib/i18n/signup-account-notes.ts`
 - `work/finance2027/pending_signup_i18n/web/src/lib/i18n/signup-visible-copy.ts`
+- `work/finance2027/pending_signup_i18n/web/tests/locale-region.test.tsx`
+- `work/finance2027/pending_signup_i18n/web/tests/pricing-region-initialization.test.tsx`
 - `work/finance2027/pending_signup_i18n/web/tests/signup-visible-copy.test.ts`
 
 ### Certifications restantes
@@ -67,6 +77,9 @@
 
 ### Blocages
 - 13 supplier invoices not fully reconciled; actual margin not certified. Real antivirus scanning of 5/10GB requires compatible capacity, not purchased.
+- CPA local PostgreSQL initdb blocked by missing system share/postgres.bki; Docker engine unavailable. Run full 0143 migration in successor CI; do not mount before PostgreSQL RLS checks.
+- Stripe TEST 209 country quotes unavailable (200 review required, 2 blocked, 7 missing active master catalog). Provider support and FX provenance for seven require verification before provisioning; actual Railway account identity/checkout/invoices not certified.
+- Both Sandbox PostgreSQL services have 5,000 MB physical volume, zero configured backup schedules and PITR off according to Railway. No new backup or paid capacity activated. Verify app database binding, retention and restoration before certification; object file storage is separate.
 
 <!-- CURRENT_EXECUTION_SNAPSHOT_END -->
 # AVENQO MASTER 2027 — Point de contrôle P0 + Finance

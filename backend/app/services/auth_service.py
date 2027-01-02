@@ -505,10 +505,13 @@ class AuthService:
         # an explicitly revoked membership must never be treated as absent.
         if is_platform_operator(user):
             return
-        active = self._session.scalar(select(CompanyMembership.is_active).where(
-            CompanyMembership.user_id == user.id, CompanyMembership.company_id == user.company_id,
-        ))
-        if active is False:
+        membership = self._session.execute(select(
+            CompanyMembership.is_active, CompanyMembership.is_external_accountant,
+        ).where(CompanyMembership.user_id == user.id,
+                CompanyMembership.company_id == user.company_id)).one_or_none()
+        # A CPA mandate grants access only via the dedicated per-request portal,
+        # never by issuing or refreshing an ordinary tenant session.
+        if membership is not None and (not membership.is_active or membership.is_external_accountant):
             raise AuthenticationError("Session invalide ou expirée")
 
     def authenticate(self, access_token: str) -> tuple[AuthSession, User]:

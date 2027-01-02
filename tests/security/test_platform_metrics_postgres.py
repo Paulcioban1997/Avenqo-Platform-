@@ -303,7 +303,7 @@ def test_migrations_0109_0110_downgrade_and_upgrade_keep_data(pg):
     assert _count(pg, "platform_health_probes") == before
     command.upgrade(pg.config, "head")
     command.upgrade(pg.config, "head")
-    assert pg.version() == "0142_membership_permission_scope"
+    assert pg.version() == "0143_finance_cpa_mandates"
     assert _count(pg, "platform_health_probes") == before
 
 
@@ -607,4 +607,120 @@ def test_finance_journal_routes_permission_and_scope(pg):
         payload["idempotency_key"]="after-close"
         assert client.post(base+"/entries",headers=headers("writer"),json=payload).status_code==409
 
+
+
+
+
+
+def test_cpa_invitation_report_scope_and_audit_under_real_postgres(pg):
+    """Isolated PG: mandate is not a tenant switch, no cross-tenant report or audit."""
+    from datetime import date
+    from sqlalchemy import select
+    from backend.app.models import Company, CompanyMembership, CompanyModule, CompanyModuleStatus, Module, User, UserRole
+    from backend.app.models.billing import BillingAccount
+    from backend.app.models.finance_accountant_mandate import FinanceAccountantMandate, FinanceCPAEvent
+    from backend.app.services.finance_cpa_mandate import invite_existing_accountant, accept_portal_invitation, read_portal_movements, revoke_mandate, list_owner_mandates
+    from backend.app.services.finance_journal import create_account, open_period, post_entry, PostingLine, JournalError
+    from backend.app.services.tenant_rls import apply_tenant_rls
+    from backend.app.services.auth_service import AuthService, AuthenticationError
+    import json
+
+    now = datetime.now(timezone.utc)
+    companies, actors, periods = [], [], []
+    with Session(pg.engine) as seed:
+        module = seed.scalar(select(Module).where(Module.code=="accounting"))
+        if module is None:
+            module=Module(code="accounting",name="Finance",description="CPA fixture");seed.add(module);seed.flush()
+        for n, amount in enumerate((12345, 99999)):
+            slug="cpa-pg-"+uuid4().hex
+            company=Company(name=slug,slug=slug,email=slug+"@example.test",country="CA",timezone="UTC",industry="Services",subscription_plan="enterprise")
+            seed.add(company);seed.flush()
+            user=User(company_id=company.id,first_name="CPA",last_name="Fixture",email=slug+"@example.test",password_hash=secrets.token_hex(32),role=UserRole.OWNER,is_active=True,email_verified_at=now,
+                      permission_grants=json.dumps(["users:manage","accounting:read","accounting:write"]))
+            seed.add(user);seed.flush();companies.append(company.id);actors.append(user.id)
+            seed.add(BillingAccount(company_id=company.id,plan_code="enterprise",status="active",billing_mode="test"))
+            seed.add(CompanyModule(company_id=company.id,module_id=module.id,activated_at=now,status=CompanyModuleStatus.ACTIVE))
+            apply_tenant_rls(seed,company.id,bypass=False)
+            cash=create_account(seed,company_id=company.id,code="1000",name="Cash",kind="asset")
+            sales=create_account(seed,company_id=company.id,code="4000",name="Sales",kind="revenue")
+            periods.append(open_period(seed,company_id=company.id,start=date(2027,1,1),end=date(2027,1,31),currency="CAD").id)
+            post_entry(seed,company_id=company.id,actor_id=user.id,day=date(2027,1,2),currency="CAD",description="Fixture sale",idempotency_key="sale",lines=(PostingLine(cash.id,amount),PostingLine(sales.id,credit_minor=amount)))
+        seed.commit()
+
+    client, source = companies; owner, accountant = actors
+    with Session(pg.engine) as db:
+        tenant(db,client);apply_tenant_rls(db,client,bypass=False)
+        row=invite_existing_accountant(db,company_id=client,owner_id=owner,accountant_id=accountant,duration_days=30,request_key="cpa-issue",now=now)
+        mandate_id=row.id;db.commit()
+        # SET LOCAL ROLE expires on commit. Re-enter the app role before
+        # asserting the read path; an administrative connection proves nothing.
+        tenant(db,client);apply_tenant_rls(db,client,bypass=False)
+        assert db.execute(text("SELECT current_user")).scalar_one()=="avenqo_app"
+        assert list_owner_mandates(db,company_id=client,owner_id=owner,now=now)["items"][0]["mandate_id"]==str(mandate_id)
+    args=dict(source_company_id=source,company_id=client,actor_id=accountant,mandate_id=mandate_id,period_id=periods[0],now=now)
+    with Session(pg.engine) as db:
+        tenant(db,source);apply_tenant_rls(db,source,bypass=False)
+        assert list_owner_mandates(db,company_id=source,owner_id=accountant,now=now)["items"]==[]
+        with pytest.raises(ValueError,match="access_denied"):
+            list_owner_mandates(db,company_id=client,owner_id=accountant,now=now)
+        assert db.scalar(select(FinanceAccountantMandate).where(FinanceAccountantMandate.id==mandate_id)) is None
+        with pytest.raises(ValueError,match="access_denied"):
+            read_portal_movements(db,**args)
+        assert db.execute(text("SELECT avenqo_tenant_id()")).scalar_one()==source
+        accept_portal_invitation(db,source_company_id=source,company_id=client,actor_id=accountant,mandate_id=mandate_id,now=now)
+        db.commit()
+    with Session(pg.engine) as db:
+        tenant(db,source);apply_tenant_rls(db,source,bypass=False)
+        report=read_portal_movements(db,**args)
+        assert report["revenue_minor"]==report["net_income_minor"]=="12345"
+        assert db.execute(text("SELECT avenqo_tenant_id()")).scalar_one()==source
+        assert db.scalar(select(FinanceCPAEvent.id).where(FinanceCPAEvent.mandate_id==mandate_id)) is None
+        with pytest.raises(JournalError,match="period_not_found"):
+            read_portal_movements(db,**(args|{"period_id":periods[1]}))
+        assert db.execute(text("SELECT avenqo_tenant_id()")).scalar_one()==source
+        assert db.get(User,accountant).company_id==source
+        db.commit()
+    with Session(pg.engine) as db:
+        tenant(db,client);apply_tenant_rls(db,client,bypass=False)
+        events=db.scalars(select(FinanceCPAEvent).where(FinanceCPAEvent.mandate_id==mandate_id)).all()
+        assert sorted(x.action for x in events)==["accepted","issued","report_read"]
+        # Even a SQL statement under the legitimate tenant application role
+        # must not edit the agreed terms or undo the accountant's acceptance.
+        for statement in (
+            "UPDATE finance_accountant_mandates SET expires_at=expires_at + interval '1 day' WHERE id=:id",
+            "UPDATE finance_accountant_mandates SET accepted_at=NULL WHERE id=:id",
+            "DELETE FROM finance_accountant_mandates WHERE id=:id",
+        ):
+            with pytest.raises(DBAPIError):
+                with db.begin_nested():
+                    db.execute(text(statement),{"id":mandate_id})
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                db.execute(text("UPDATE finance_cpa_events SET action='revoked' WHERE mandate_id=:id"),{"id":mandate_id})
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                db.execute(text("UPDATE company_memberships SET is_external_accountant=false WHERE company_id=:cid AND user_id=:uid"),{"cid":client,"uid":accountant})
+        db.commit()
+    with Session(pg.engine) as seed:
+        seed.scalar(select(BillingAccount).where(BillingAccount.company_id==client)).status="past_due"
+        seed.commit()
+    with Session(pg.engine) as db:
+        tenant(db,source);apply_tenant_rls(db,source,bypass=False)
+        with pytest.raises(ValueError,match="subscription_inactive"):
+            read_portal_movements(db,**args)
+        assert db.execute(text("SELECT avenqo_tenant_id()")).scalar_one()==source
+    with Session(pg.engine) as db:
+        tenant(db,client);apply_tenant_rls(db,client,bypass=False)
+        revoke_mandate(db,company_id=client,mandate_id=mandate_id,owner_id=owner,now=now+timedelta(seconds=1));db.commit()
+        tenant(db,client);apply_tenant_rls(db,client,bypass=False)
+        assert db.execute(text("SELECT current_user")).scalar_one()=="avenqo_app"
+        assert list_owner_mandates(db,company_id=client,owner_id=owner,now=now+timedelta(seconds=1))["items"][0]["state"]=="revoked"
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                db.execute(text("UPDATE finance_accountant_mandates SET revoked_at=NULL, revoked_by=NULL WHERE id=:id"),{"id":mandate_id})
+    with Session(pg.engine) as db:
+        tenant(db,source);apply_tenant_rls(db,source,bypass=False)
+        with pytest.raises(ValueError,match="access_denied"):
+            read_portal_movements(db,**args)
+        assert db.execute(text("SELECT avenqo_tenant_id()")).scalar_one()==source
 
