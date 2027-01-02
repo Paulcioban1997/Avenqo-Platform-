@@ -123,3 +123,20 @@ Heures Montreal (America/Toronto). Les observations sont distinctes des actions 
 - Tests: 200/200 Web component harness (8 suites, mocked API and map); 5/5 backend provider-contract tests, Python compilation successful. No hosted proof of worldwide coverage. No real Stripe action or protected tenant writes.
 - Sandbox previously verified SHA 461957ff4546c36e41f3f460245a42d213954f38 (Railway b2a5f746-0dc7-44f8-b129-9b61aeaef45b; Render dep-dcsm3ss0916s73d02020). No newer deployed candidate confirmed. Certifications remain 0/7; Production NO-GO.
 - Next: finish #362 exact CI, publish tested successor with a single fast-forward; verify complete CI/security, then merge and validate hosted version; real provider and urban 3D licensing/coverage remain outstanding.
+
+### 2027-01-02T16:23:00-05:00 — candidate and catalog reconciliation
+- Worldwide lot Git commit 328d3c734c737087ac323287b5386a6a4a97ad7d (12 verified files, parent dc23356), not yet attached to PR. CI original #362 progressed past Voice to Enterprise suite; no merge or deployment.
+- Exact source at 77477d6: master_2027_01 target catalog has Base 15,000 credits / 250 GB / 2 modules; Professional 45,000 / 750 GB / 5; Enterprise 100,000 / 2 TB / 11. Latest requested table: 6,500/100 GB/2; 25,000/300 GB/5; 50,000/1 TB/10. Deltas +8,500/+150 GB, +20,000/+450 GB, +50,000/+1 TB/+1 module. Price schedule identical. CAPACITY_CERTIFIED=False, previous version retained in code (including 11 Enterprise modules), runtime entitlements require separate verification. No rights or catalog mutation.
+- Margin actual remains unknown, six CAD price cost ceilings computed separately (not invoices or actual margin). Existing payment matrix 40/249 available quotes, 209 unavailable for verified local checkout; never imply all territories are commercially supported.
+
+### 2027-01-02T16:29:44-05:00 — world coordinate ingestion and real geographic links
+- #361 postmerge CI 53355793971 verified 5/5. #362 CI 53355823193 all four non-backend jobs pass; backend suites through Enterprise PASS, isolated PostgreSQL migration rehearsal active.
+- Added fallback preserving valid original coordinates even if the offline gazetteer has no locality; original source labels retained with explicit unresolved precision and no guessed timezone. Historical and live grouping avoid global collision of unknown localities; UI states locality unverified. Source-only addresses without coordinates are still not geocoded automatically.
+- Removed fabricated historical hub-to-marker arcs; arcs require explicit origin and destination coordinates in the imported record. These are endpoint relations, not street route geometry. No geographic data transmitted automatically to provider.
+- Local 200/200 Web tests, 13/13 backend provider/geographic unit tests, compilation PASS. Full snapshot integration attempted with exact source overlay; local dependency resolution ongoing. Not hosted or certified.
+
+### 2027-01-02T16:32:34-05:00 — original #362 CI green; consolidated successor ready
+- GitHub run 53355823193: 5/5 successful on original 77477d6; isolated PostgreSQL migration rehearsal passed; security run 53355823188 3/3 (licensed Falcon remains conditional).
+- Final local snapshot integration test passed 1/1 after fetching exact candidate dependencies into isolated overlay and setting a local SQLite test database. Earlier attempts failed due outdated checkout dependencies; resolved without weakening tests. Combined latest targeted 200 Web + 13 backend contract + 1 actual snapshot method test, all passing (214 total; not full CI and not hosted). Source ingestion and DB calls mocked.
+- Geographic selection now splits Americas into North/South while preserving six inhabited continents, Antarctic territories and 249 unique country codes. Explicit source-coordinate arcs validated.
+- Next: single fast-forward of existing #362 after original CI terminal. No production, provider purchase, Stripe LIVE, or protected data writes.

@@ -1220,6 +1220,9 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                       <p className="truncate font-extrabold text-cyan-200">
                         {[selected.city || selected.name, selected.country].filter(Boolean).join(", ")}
                       </p>
+                  {selected.precision === "source_coordinates_unresolved" && (
+                    <p className="mt-1 text-[11px] text-amber-400">{t("Coordonnées source; localité non vérifiée", "Source coordinates; locality not verified")}</p>
+                  )}
                       <p className="font-mono text-[10px] text-slate-300">{selected.timezone || t("Fuseau non déterminé", "Timezone undetermined")}</p>
                     </div>
                     <button
@@ -1349,6 +1352,9 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                   <p className="font-bold text-slate-900 dark:text-white">
                     {selected.city || selected.name} — {selected.country}
                   </p>
+                  {selected.precision === "source_coordinates_unresolved" && (
+                    <p className="mt-1 text-[11px] text-amber-400">{t("Coordonnées source; localité non vérifiée", "Source coordinates; locality not verified")}</p>
+                  )}
                   <p className="mt-1 font-mono text-[11px] text-slate-500 dark:text-cyan-200/80">
                     {selected.timezone || t("Fuseau non déterminé", "Timezone undetermined")}
                   </p>

@@ -39,9 +39,25 @@ export function sameOperationPlace(a: GeoIdentity, b: GeoIdentity): boolean {
   return Math.abs(a.latitude-b.latitude) <= 0.1 && longitudeDistance <= 0.1;
 }
 
+// ISO territories in the UN South America geographic grouping. All other
+// American territories remain in North America (including Central America
+// and the Caribbean); Antarctica retains its separate non-inhabited group.
+const SOUTH_AMERICA = new Set("AR BO BR CL CO EC FK GF GY PE PY SR UY VE".split(" "));
+
+export function worldCountryGroups(locale: string) {
+  const regionName = (code: string, fallback: string) => {
+    try { return new Intl.DisplayNames([locale], {type:"region"}).of(code) || fallback; }
+    catch { return fallback; }
+  };
+  return groupedCountryOptions(locale).flatMap<{key:string; label:string; options:ReturnType<typeof groupedCountryOptions>[number]["options"]}>(group => group.key !== "americas" ? [group] : [
+    {key:"north-america", label:regionName("003", "North America"), options:group.options.filter(c => !SOUTH_AMERICA.has(c.code))},
+    {key:"south-america", label:regionName("005", "South America"), options:group.options.filter(c => SOUTH_AMERICA.has(c.code))},
+  ]);
+}
+
 export function continentForPlace(code: string | null | undefined, locale: string): string | null {
   if (!code) return null;
-  return groupedCountryOptions(locale).find(group => group.options.some(option => option.code === code.toUpperCase()))?.label ?? null;
+  return worldCountryGroups(locale).find(group => group.options.some(option => option.code === code.toUpperCase()))?.label ?? null;
 }
 
 export function parseWorldPlace(value: unknown): WorldPlace | null {

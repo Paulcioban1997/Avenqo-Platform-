@@ -4,8 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Globe2, MapPin, Search } from "lucide-react";
 import { apiFetch } from "@/lib/api-request";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
-import { groupedCountryOptions } from "@/lib/i18n/region-menu-copy";
-import { normalizePlaceText, parseWorldPlace, validCoordinates, type WorldPlace } from "@/lib/world-explorer";
+import { normalizePlaceText, parseWorldPlace, validCoordinates, worldCountryGroups, type WorldPlace } from "@/lib/world-explorer";
 
 type OperationPlace = WorldPlace & { id: string };
 
@@ -25,7 +24,7 @@ export function WorldPlaceExplorer({ locale, places, onSelect, onSelectOperation
   const [status, setStatus] = useState<"idle" | "empty" | "unavailable" | "invalid">("idle");
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
-  const countries = useMemo(() => groupedCountryOptions(locale), [locale]);
+  const countries = useMemo(() => worldCountryGroups(locale), [locale]);
   const wanted = normalizePlaceText(query);
   const matched = wanted ? places.filter(p => normalizePlaceText([p.name,p.city,p.region,p.country].filter(Boolean).join(" ")).includes(wanted) &&
     (!country || p.country_code === country)).slice(0, 20) : [];

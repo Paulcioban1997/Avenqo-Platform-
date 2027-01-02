@@ -2,7 +2,7 @@ import React from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { WorldPlaceExplorer } from "@/components/global-intelligence/world-place-explorer";
-import { sameOperationPlace, parseWorldPlace, validCoordinates, continentForPlace } from "@/lib/world-explorer";
+import { sameOperationPlace, parseWorldPlace, validCoordinates, continentForPlace, worldCountryGroups } from "@/lib/world-explorer";
 const api = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api-request", () => ({ apiFetch: api }));
 describe("Global geographic discovery", () => {
@@ -40,5 +40,8 @@ describe("Global geographic discovery", () => {
     expect(validCoordinates(91,0)).toBe(false);
     expect(parseWorldPlace({name:"Invalid",country:"CA",latitude:99,longitude:0})).toBeNull();
     expect(continentForPlace("NZ","en")).toBeTruthy();
+    expect(continentForPlace("CA","en")).not.toEqual(continentForPlace("BR","en"));
+    expect(worldCountryGroups("en").filter(g=>g.key !== "antarctica")).toHaveLength(6);
+    expect(new Set(worldCountryGroups("en").flatMap(g=>g.options.map(c=>c.code))).size).toBe(249);
   });
 });
