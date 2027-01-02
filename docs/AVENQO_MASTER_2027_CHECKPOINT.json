@@ -1,42 +1,48 @@
 {
   "schema_version": 1,
-  "observed_at": "2027-01-02T12:47:01-05:00",
+  "observed_at": "2027-01-02T13:30:49-05:00",
   "mission": "AVENQO MASTER 2027 — P0 + Finance Intelligence & Autonomous Accounting",
-  "last_completed_step": "CI #359 head 7d0b0e0 all 5 jobs PASS; security 3/3 PASS conditional; local review regressions 39 PASS; CPA 35 PASS local; hosted Sandbox still a713eef",
-  "active_step": "Consolidate substantive review corrections before #359 merge",
-  "next_operation": "Publish exact review-corrected commit on #359 with compare-and-swap; verify new full CI, then merge to Sandbox only if green and review resolved; continue CPA and i18n.",
+  "last_completed_step": "PR #359 merged and two Sandbox deployments afc285e verified; live /ready exact SHA",
+  "active_step": "Postmerge CI 53339238458 running; successor CPA/i18n publication on exact merged base",
+  "next_operation": "Publish successor CPA/i18n on exact afc285e base (API unmounted), validate new CI and isolated PG, continue postmerge CI monitoring.",
   "github": {
     "repository": "Paulcioban1997/Avenqo-Platform-",
     "sandbox_branch": "integration/avenqo-sandbox-latest-20261113",
-    "sandbox_sha": "a713eef96b8302abdcaab9156477847d850fd24f",
-    "merged_pr": 358,
-    "post_merge_ci": 53257748404,
+    "sandbox_sha": "afc285e6737494971096613308d82923387d9f6e",
+    "merged_pr": 359,
+    "post_merge_ci": 53339238458,
     "active_pr": 359,
-    "active_sha": "7d0b0e0c46a901ae2177037f2d10e0ada3568b3a",
-    "ci": 53319748715,
-    "security_ci": 53319748766,
-    "ci_result": "5/5 jobs PASS on 7d0b0e0; security 3/3 PASS (Falcon conditional); merge held for substantive review, not yet deployed",
+    "active_sha": "b44cff023ac822511bb4fa3f3c393609ad082ada",
+    "ci": 53334419940,
+    "security_ci": 53334419991,
+    "ci_result": "5/5 PASS; 2704 overlapping backend test executions passed; 104 skipped, 39 deselected, 108 PostgreSQL PASS, Pyright 0 errors; separate security 3/3 PASS conditional Falcon",
     "pre_merge_ci": 53254482672,
     "pre_merge_security_ci": 53254482639,
     "pre_merge_head_sha": "100faf97ac37a4dd3310ec917acd9226dc6701ad",
-    "pr_state": "open"
+    "pr_state": "merged",
+    "live_log_attempt": "Backend job 165172221353 log download unavailable while in progress, earlier 404 BlobNotFound. Steps confirm Voice success, Enterprise running.",
+    "post_merge_security_ci": 53339238523,
+    "post_merge_result": "2/5 jobs PASS (Flutter, Cron), other jobs executing",
+    "merge_sha": "afc285e6737494971096613308d82923387d9f6e",
+    "successor_branch": "codex/avenqo-master-2027-cpa-i18n",
+    "successor_base": "afc285e6737494971096613308d82923387d9f6e"
   },
   "deployments": {
     "railway": {
       "status": "SUCCESS",
-      "id": "765a1656-026b-4df3-9e2d-99bae05d0814",
+      "id": "fd3f725d-5734-464d-8524-07c88afe6439",
       "project_id": "062bbe91-68e7-4e79-8de7-cffeb8a5f5cd",
       "environment_id": "e5adc24d-23b9-4275-84de-91a7801649b8",
       "service_id": "24a2afc3-36f8-46d0-b79d-b323755a83f3",
-      "sha": "a713eef96b8302abdcaab9156477847d850fd24f"
+      "sha": "afc285e6737494971096613308d82923387d9f6e"
     },
     "render": {
       "status": "live",
-      "id": "dep-dcs96m0473hc73fmesag",
+      "id": "dep-dcsk37m7bikc73fu2hj0",
       "service_id": "srv-dbr65pl6e07s73alev10",
-      "sha": "a713eef96b8302abdcaab9156477847d850fd24f"
+      "sha": "afc285e6737494971096613308d82923387d9f6e"
     },
-    "migration": "API /ready migrations=ok on a713eef; isolated rehearsal 0141/0142 PASS; hosted head not independently queried",
+    "migration": "Hosted /ready migrations=ok on afc285e, isolated PostgreSQL 108 PASS; active 0142 candidate, hosted alembic head not independently queried",
     "production": "NO-GO",
     "hosted_smoke": {
       "sha": "a713eef96b8302abdcaab9156477847d850fd24f",
@@ -103,6 +109,16 @@
       },
       "railway_deploy_still_success": true,
       "render_deploy_still_live": true
+    },
+    "hosted_smoke_current": {
+      "sha": "afc285e6737494971096613308d82923387d9f6e",
+      "ready": "ready",
+      "database": "ok",
+      "artifact_storage": "ok",
+      "migrations": "ok",
+      "ai_providers": {},
+      "stripe_configured": true,
+      "frontend": "Landing page rendered via browser; 11 module descriptions and plan cards visible; no authenticated functional claim"
     }
   },
   "tests": {
@@ -205,28 +221,59 @@
       "local_passed": 39,
       "local_failed": 0,
       "previous_ci_5_of_5": true,
-      "scope": "targeted candidate overlay; React TS syntax, Dart parser parsed but telemetry permission error thereafter; no hosted certification"
+      "scope": "targeted candidate overlay; React TS syntax, Dart parser parsed but telemetry permission error thereafter; no hosted certification",
+      "accounting_ai_scope_passed": 1
+    },
+    "local_locale_provider": {
+      "passed": 6,
+      "failed": 0,
+      "scope": "isolated JSDOM actual locale provider/catalog and quote parser; dictionary stub; seeded storage fixture; not hosted"
+    },
+    "local_cpa_frontend": {
+      "passed": 10,
+      "failed": 0,
+      "scope": "JSDOM HTTP fixture tests and exact Intl timestamp formatting, Toronto winter/summer and Auckland, invalid timezone UTC, ISO date only and malformed rejection; not hosted"
+    },
+    "local_postgres_cpa": {
+      "status": "blocked",
+      "reason": "PostgreSQL 18 initdb missing share/postgres.bki; Docker Linux engine unavailable; server never started"
+    },
+    "local_pricing_region_and_notes": {
+      "passed": 54,
+      "failed": 0,
+      "scope": "Actual isolated JSDOM PricingContent and LocaleProvider on exact candidate component/catalog files; HTTP quote fixtures and dictionary/globalV3/header/footer test doubles, 44 locale note structural checks; no hosted full language or billing certification.",
+      "cases": {
+        "locale_provider": 6,
+        "pricing_region_and_quote": 4,
+        "locale_note_coverage": 44
+      },
+      "previous_failed_cases": "2 exact currency string matches initially normalized NBSP; corrected matcher to compare exact raw DOM text. 1 Chinese case used arbitrary minimum length, replaced by script-independent non-empty and per-note fallback assertions."
+    },
+    "local_i18n_latest": {
+      "passed": 144,
+      "failed": 0,
+      "scope": "isolated Vitest JSDOM 3 files; 46 signup copy cases incl 40 non-FR/EN variants; 44 actual PricingContent renders, 44 note checks, 4 quote/regional cases, 6 locale provider/parser cases. Subset of exact application auth/globalV3 fields from candidate; complete exact public commercial/billing/country/locale catalogs, HTTP fixture, globalV3/header/footer/dictionary stubs. Not full hosted language certification.",
+      "typescript_copy_modules": "strict PASS with exact relevant catalog fields"
+    },
+    "pr359_final_ci": {
+      "passed_cumulative": 2704,
+      "failed": 0,
+      "skipped": 104,
+      "deselected": 39,
+      "postgres_rehearsal_passed": 108,
+      "pyright_errors": 0,
+      "note": "Counts are overlapping test executions across backend suites, not unique; all five workflow jobs and three security jobs passed (Falcon conditional)."
     }
   },
-  "unpublished": [
-    "pending_pr359_review/.github/workflows/ci.yml",
-    "pending_pr359_review/backend/app/ai/central/universal_planner.py",
-    "pending_pr359_review/backend/app/services/accounting_intelligence_service.py",
-    "pending_pr359_review/backend/app/services/cross_agent_intelligence_service.py",
-    "pending_pr359_review/backend/app/services/finance_cash_query.py",
-    "pending_pr359_review/backend/app/services/finance_forecast_evidence.py",
-    "pending_pr359_review/backend/app/services/finance_legacy_projection.py",
-    "pending_pr359_review/frontend/lib/pages/command_center_page.dart",
-    "pending_pr359_review/tests/backend/test_finance_cash_query.py",
-    "pending_pr359_review/tests/backend/test_finance_forecast_evidence.py",
-    "pending_pr359_review/tests/backend/test_finance_legacy_projection.py",
-    "pending_pr359_review/tests/backend/test_finance_projection_consumers.py",
-    "pending_pr359_review/web/src/components/accounting/accounting-view.tsx"
-  ],
+  "unpublished": [],
   "blockers": [
     {
       "type": "external",
       "description": "13 supplier invoices not fully reconciled; actual margin not certified. Real antivirus scanning of 5/10GB requires compatible capacity, not purchased."
+    },
+    {
+      "type": "technical",
+      "description": "CPA local PostgreSQL initdb blocked by missing system share/postgres.bki; Docker engine unavailable. Run full 0143 migration in successor CI; do not mount before PostgreSQL RLS checks."
     }
   ],
   "certification_remaining": [
@@ -247,8 +294,8 @@
   },
   "progress_metrics": {
     "sandbox_deployment": {
-      "last_verified_sha": "43d63fb22e71c1ff55791a7fc55592a6dd4455ea",
-      "current_candidate_services": 0,
+      "last_verified_sha": "afc285e6737494971096613308d82923387d9f6e",
+      "current_candidate_services": 2,
       "last_verified_services": 2,
       "required_services": 2
     },
@@ -264,7 +311,7 @@
     },
     "security": {
       "last_security_scan_jobs_passed": 3,
-      "current_ci_status": "Security workflow 53319748766 PASS 3/3; backend security suite PASS; PostgreSQL rehearsal pending; Falcon not activated",
+      "current_ci_status": "3/3 PASS on b44cff0; Falcon conditional, not activated",
       "falcon": "not activated"
     },
     "commercial_readiness": {
@@ -284,7 +331,11 @@
       "next_lot_local_tests_passed": 30,
       "current_ci_jobs_passed": 5,
       "next_lot_local_tests_failed": 0,
-      "current_ci_jobs_total": 5
+      "current_ci_jobs_total": 5,
+      "latest_review_local_passed": 40,
+      "local_cpa_tests_passed": 46,
+      "local_i18n_tests_passed": 144,
+      "counts_note": "Distinct current local suites; 144 includes earlier signup and locale suites, not additive. Current CI backend pending."
     }
   },
   "unpublished_manifest": "work/finance2027/verification/next_finance_lot_manifest.json (local only)",
@@ -295,7 +346,7 @@
     "finding": "accounting:cpa_workspace UI check exists but permission absent from backend role registry of #358; explicit mandate lifecycle not implemented"
   },
   "staged_cpa_lot": {
-    "status": "Local mandate invitation/acceptance/list/report/revoke, audit events, ordinary session denial, unmounted HTTP router and staged PG scenario; no actual external account granted or remote migration",
+    "status": "36 backend + 10 frontend local PASS. FR/EN/RO/TR labels; expiry explicit timezone with DST Toronto/Auckland; date-only ledger periods. Other languages not completed. API unmounted; real PG needed.",
     "files": [
       "work/finance2027/pending_cpa_lot/alembic/versions/0143_finance_cpa_mandates.py",
       "work/finance2027/pending_cpa_lot/backend/app/models/company_membership.py",
@@ -308,13 +359,18 @@
       "work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_mandate.py",
       "work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_mandate_migration.py",
       "work/finance2027/pending_cpa_lot/tests/backend/test_finance_cpa_policy.py",
-      "work/finance2027/pending_cpa_lot/tests/security/test_platform_metrics_postgres.py"
+      "work/finance2027/pending_cpa_lot/tests/security/test_platform_metrics_postgres.py",
+      "work/finance2027/pending_cpa_lot/web/src/components/accounting/finance-cpa-portal.tsx",
+      "work/finance2027/pending_cpa_lot/web/tests/finance-cpa-portal.test.tsx"
     ],
     "provisional_design": "explicit accepted, revocable, time-limited read-only mandate, max 365 days; no posting or payment",
     "tests_failed": 0,
-    "remaining": "PostgreSQL scenario prepared but not executed (Docker unavailable); exact full CI, API mount after RLS tests, actual session/consent delivery, portal UI and hosted certification",
-    "tests_passed": 35,
-    "recent_fix": "Portal listing prioritizes current live mandate over future grant; future is scheduled, not active; SQLite regression PASS."
+    "remaining": "Local PostgreSQL 18 initdb failed missing share/postgres.bki, Docker engine unavailable. Full migration chain & RLS scenario must run in future authorized CI; dedicated HTTP API remains unmounted, consent delivery/authorized role and real hosted verification pending.",
+    "tests_passed": 36,
+    "recent_fix": "Portal listing prioritizes current live mandate over future grant; future is scheduled, not active; SQLite regression PASS.",
+    "frontend_tests_passed": 10,
+    "postgres_test_status": "Compiled isolated PostgreSQL test includes tenant role restored after commit, immutable terms/acceptance/revocation and denied deletion. Not executed against PostgreSQL locally.",
+    "strict_typescript": "PASS local CPA component, exact TS ES2017 target (BigInt constructor rather than literals); not full next.js CI"
   },
   "resolved_blockers": [
     {
@@ -368,12 +424,23 @@
   },
   "staged_signup_i18n": {
     "files": [
+      "work/finance2027/pending_signup_i18n/web/src/components/pricing-content.tsx",
       "work/finance2027/pending_signup_i18n/web/src/components/onboarding/cosmic-signup-wizard.tsx",
+      "work/finance2027/pending_signup_i18n/web/src/lib/i18n/locale-context.tsx",
+      "work/finance2027/pending_signup_i18n/web/src/lib/i18n/pricing-faq-capacity-copy.ts",
+      "work/finance2027/pending_signup_i18n/web/src/lib/i18n/signup-account-notes.ts",
       "work/finance2027/pending_signup_i18n/web/src/lib/i18n/signup-visible-copy.ts",
+      "work/finance2027/pending_signup_i18n/web/tests/locale-region.test.tsx",
+      "work/finance2027/pending_signup_i18n/web/tests/pricing-region-initialization.test.tsx",
       "work/finance2027/pending_signup_i18n/web/tests/signup-visible-copy.test.ts"
     ],
-    "status": "RO/TR visible copy 6/6 Vitest local; initial wrong-region CAD flash fix staged, test authored but not executed; not deployed",
-    "scope": "Romanian/Turkish visible step 1 and navigation; language-neutral numeric progress other locales; remaining 42 locales and steps unverified"
+    "status": "144/144 tests local, 3 files: six locale/quote parser, 46 signup-copy, 92 pricing/locale (44 render, 44 note structure, 4 region/quote); exact catalog fields, fixture HTTP, globalV3/header/footer and dictionary test doubles. Strict TS checks of copy modules PASS. No hosted full translation or native-review certification.",
+    "scope": "26 visible signup account-shell keys: 40 non-FR/EN locale variants; explicit RO/TR and stable shared catalog + new account notes for others. FR/EN preserve existing catalog. Some shared Company/Plan values in RU/UK/EL were literal question marks; scoped overrides correct these. 44 pricing locale scenarios render selected hero, EUR quote, locale and direction and signup links. Further signup steps and authenticated pages not yet certified.",
+    "pricing_faq_gap": {
+      "observed_in_exact_remote_catalog": "Two updated capacity FAQ answer strings missing for 38 locale variants (application + generated + commercial event lookup inspected).",
+      "fix": "Stable localized annual credit and storage economic-status notes; all plan quota amounts and labels from canonical commercial catalog; no prices, plans or quotas changed.",
+      "status": "local only, 54 tests passed"
+    }
   },
   "provider_cost_query": {
     "scope": "Railway project exact 062bbe91-68e7-4e79-8de7-cffeb8a5f5cd, before credits, not settled invoice",
@@ -383,7 +450,7 @@
   },
   "staged_pr359_review": {
     "base_sha": "7d0b0e0c46a901ae2177037f2d10e0ada3568b3a",
-    "status": "13 files staged, 39 tests PASS (local). Pending publication/new CI.",
+    "status": "Published 16 files; new CI running",
     "review_url": "https://github.com/Paulcioban1997/Avenqo-Platform-/pull/359",
     "files": [
       "pending_pr359_review/.github/workflows/ci.yml",
@@ -399,6 +466,8 @@
       "pending_pr359_review/tests/backend/test_finance_legacy_projection.py",
       "pending_pr359_review/tests/backend/test_finance_projection_consumers.py",
       "pending_pr359_review/web/src/components/accounting/accounting-view.tsx"
-    ]
-  }
+    ],
+    "published_sha": "b44cff023ac822511bb4fa3f3c393609ad082ada"
+  },
+  "profitability_ceiling_reference": "verification/margin-ceilings.csv (mathematical upper cost bounds 70%, 80%, 85%, no actual margin asserted)"
 }

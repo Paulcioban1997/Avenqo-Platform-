@@ -450,6 +450,7 @@ def _get_user_organizations(db: Session, user: User) -> list[OrganizationMembers
         .where(
             CompanyMembership.user_id == user.id,
             CompanyMembership.is_active == True,
+            CompanyMembership.is_external_accountant.is_(False),
         )
     ).all()
 
@@ -556,6 +557,8 @@ def switch_tenant(
         CompanyMembership.company_id == target_company.id,
         CompanyMembership.is_active.is_(True),
     ))
+    if membership is not None and membership.is_external_accountant:
+        raise HTTPException(403, "external_accountant_portal_required")
     # Membership first: a non-member must not learn the status of a foreign company.
     if target_company.id != identity.company_id and membership is None:
         from backend.app.security.crowdstrike_siem import SecurityEventType, get_crowdstrike_connector
@@ -599,6 +602,8 @@ def switch_tenant(
         CompanyMembership.user_id == identity.user.id,
         CompanyMembership.company_id == source_company_id,
     ))
+    if membership is not None and membership.is_external_accountant:
+        raise HTTPException(403, "external_accountant_portal_required")
     if source_membership is not None and not source_membership.is_active:
         raise HTTPException(403, "membership_inactive")
     if target_company.id != source_company_id:
@@ -676,7 +681,7 @@ def configure_membership_permissions(
     if user is None or not user.is_active or is_platform_operator(user):
         raise HTTPException(403, "membership_permission_management_forbidden")
     db.refresh(member)
-    if not member.is_active or member.role == UserRole.OWNER:
+    if not member.is_active or member.role == UserRole.OWNER or member.is_external_accountant:
         raise HTTPException(403, "membership_permission_management_forbidden")
     requested = tuple(dict.fromkeys(payload.permissions))
     if not set(requested).issubset(allowed) or set(requested) & {"company:manage", "billing:manage"}:

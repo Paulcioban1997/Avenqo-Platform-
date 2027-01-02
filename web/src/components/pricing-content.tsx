@@ -17,6 +17,7 @@ import { billingCountry, countryForLocale, formatLocalPrice, type MasterPlanCode
 import { useLocalPlanQuote } from "@/lib/use-local-plan-quote";
 import { localPriceUnavailable } from "@/lib/i18n/local-price-status";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
+import { pricingFaqNotes } from "@/lib/i18n/pricing-faq-capacity-copy";
 
 function signupHref(plan: string, interval: BillingInterval, locale: string, country: string, currency: string, pack?: string) {
   const params = new URLSearchParams({ plan, interval, lang: locale, country, currency });
@@ -25,9 +26,9 @@ function signupHref(plan: string, interval: BillingInterval, locale: string, cou
 }
 
 export function PricingContent() {
-  const { locale, billingCountryCode } = useLocale();
+  const { locale, billingCountryCode, regionReady } = useLocale();
   const country = billingCountry(billingCountryCode || "") ?? countryForLocale(locale) ?? billingCountry("CA")!;
-  const { quote, pending } = useLocalPlanQuote(country.code === "CA" ? null : country.code);
+  const { quote, pending } = useLocalPlanQuote(!regionReady || country.code === "CA" ? null : country.code);
   const available = country.code === "CA" || Boolean(quote);
   const unavailable = localPriceUnavailable(locale);
   const isFr = locale.startsWith("fr");
@@ -43,6 +44,12 @@ export function PricingContent() {
     .replace("{pro}", formatCommercialCapacity(COMMERCIAL_PREVIEW.professional.storageQuotaBytes, locale))
     .replace("{enterprise}", formatCommercialCapacity(COMMERCIAL_PREVIEW.enterprise.storageQuotaBytes, locale));
   const packTerms = billing.packTerms.replace("{starter}", packPrices[0]).replace("{growth}", packPrices[1]).replace("{scale}", packPrices[2]);
+  // Capacity changes must never invalidate translation keys or leave stale figures in a FAQ.
+  const [creditPolicy, storagePolicy] = pricingFaqNotes(locale);
+  const capacityPlans = [["Base", COMMERCIAL_PREVIEW.base], ["Professional", COMMERCIAL_PREVIEW.professional], ["Enterprise", COMMERCIAL_PREVIEW.enterprise]] as const;
+  const creditsAnswer = capacityPlans.map(([name, plan]) => `${name}: ${billing.credits.replace("{n}", new Intl.NumberFormat(locale).format(plan.monthlyCredits))}`).join(" · ") + `. ${creditPolicy} (Starter, Growth, Scale)`;
+  const customStorage = [5, 10, 25].map((terabytes, index) => formatCommercialCapacity(terabytes * 10 ** 12, locale) + (index === 2 ? "+" : "")).join(" / ");
+  const storageAnswer = `${storagePolicy} ${billing.comparison.totalStorage} (S3): ` + capacityPlans.map(([name, plan]) => `${name}: ${formatCommercialCapacity(plan.storageQuotaBytes, locale)} (${billing.comparison.maxFile}: ${formatCommercialCapacity(plan.maxFileBytes, locale)})`).join(" · ") + `. ${customStorage} — ${billing.comparison.custom}.`;
 
   const plans = useMemo(() => {
     const copy = commercialPlanCopy(locale);
@@ -99,11 +106,11 @@ export function PricingContent() {
         ["Le sélecteur change-t-il le prix facturé ?", "Oui. Le montant et la devise sélectionnés sont vérifiés avant paiement. Un tarif Stripe différent est refusé."],
         ...(country.code === "CA" ? [["Quelles sont les économies annuelles ?", "Base économise 89,89 $ par année. Professional économise 249,89 $. Enterprise économise 599,89 $."]] : []),
         ["Puis-je annuler avant le premier prélèvement ?", "Oui. L’annulation avant la fin de l’essai empêche le premier prélèvement de l’abonnement."],
-        ["Comment fonctionnent les crédits IA ?", "Base inclut 15 000 crédits par mois. Professional inclut 45 000 et Enterprise 100 000. Les packs Starter, Growth et Scale s’ajoutent ensuite, sans remise annuelle. Les crédits annuels sont distribués mensuellement."],
+        ["Comment fonctionnent les crédits IA ?", creditsAnswer],
         ["Tous mes employés peuvent-ils utiliser AVENQO ?", "Oui. Chaque forfait inclut des comptes utilisateurs sans plafond commercial. Les permissions par rôle restent applicables et les crédits IA et le stockage sont partagés au niveau de l’entreprise."],
         ["Enterprise est-il facturé tout de suite ?", "Non. Enterprise propose également un essai de 7 jours. Le tarif local et les conditions sont confirmés avant autorisation."],
         ["Les anciens abonnements changent-ils de prix ?", "Non. Les abonnements existants conservent leur tarif acquis."],
-        ["Les minutes vocales et le stockage sont-ils inclus ?", "Les minutes vocales restent facturées séparément. Stockage documentaire privé S3 cible (en cours de certification économique) : Base 250 Go (max 1 Go/fichier), Professional 750 Go (max 5 Go/fichier), Enterprise 2 To (max 10 Go/fichier ; 5 To, 10 To et 25 To+ sur devis)."],
+        ["Les minutes vocales et le stockage sont-ils inclus ?", storageAnswer],
         ["Mes données sont-elles isolées ?", "Oui. Chaque entreprise est isolée par le contexte serveur. Le Super Admin n’accède pas au contenu métier."],
       ]
     : isTr ? [
@@ -111,11 +118,11 @@ export function PricingContent() {
         ["Seçim, faturalandırılan fiyatı değiştirir mi?", "Evet. Seçilen tutar ve para birimi ödemeden önce doğrulanır. Farklı bir Stripe fiyatı reddedilir."],
         ...(country.code === "CA" ? [["Yıllık tasarruf ne kadar?", "Base yılda 89,89 CAD, Professional 249,89 CAD ve Enterprise 599,89 CAD tasarruf sağlar."]] : []),
         ["İlk ödeme öncesinde iptal edebilir miyim?", "Evet. Deneme süresi bitmeden iptal etmek ilk abonelik ödemesini önler."],
-        ["Yapay zekâ kredileri nasıl çalışır?", "Base aylık 15.000, Professional 45.000 ve Enterprise 100.000 kredi içerir. Starter, Growth ve Scale paketleri yıllık indirim olmadan ayrıca satın alınabilir."],
+        ["Yapay zekâ kredileri nasıl çalışır?", creditsAnswer],
         ["Tüm çalışanlarım AVENQO kullanabilir mi?", "Evet. Her planda ticari çalışan hesabı sınırı yoktur. Rol izinleri geçerlidir; yapay zekâ kredileri ve depolama şirket genelinde paylaşılır."],
         ["Enterprise ücreti hemen alınır mı?", "Hayır. Enterprise da 7 günlük deneme sunar. Yerel ücret ve koşullar yetkilendirmeden önce onaylanır."],
         ["Mevcut aboneliklerin fiyatı değişir mi?", "Hayır. Mevcut aboneliklerin kazanılmış fiyatları korunur."],
-        ["Sesli görüşme dakikaları ve depolama dahil mi?", "Sesli görüşme dakikaları ayrı ücretlendirilir. Özel S3 belge depolama hedefi: Base 250 GB, Professional 750 GB, Enterprise 2 TB."],
+        ["Sesli görüşme dakikaları ve depolama dahil mi?", storageAnswer],
         ["Verilerim birbirinden ayrılıyor mu?", "Evet. Her şirket sunucu bağlamıyla yalıtılır. Süper yönetici ticari içeriğe erişmez."],
       ]
     : isRo ? [
@@ -123,24 +130,28 @@ export function PricingContent() {
         ["Selectorul modifică prețul facturat?", "Da. Suma și moneda selectate sunt verificate înainte de plată. Un preț Stripe diferit este refuzat."],
         ...(country.code === "CA" ? [["Care sunt economiile anuale?", "Base: 89,89 CAD anual; Professional: 249,89 CAD; Enterprise: 599,89 CAD."]] : []),
         ["Pot anula înainte de prima debitare?", "Da. Anularea înainte de sfârșitul perioadei de probă împiedică prima debitare a abonamentului."],
-        ["Cum funcționează creditele IA?", "Base include 15.000 de credite lunar, Professional include 45.000, iar Enterprise 100.000. Pachetele Starter, Growth și Scale se adaugă ulterior, fără reducere anuală."],
+        ["Cum funcționează creditele IA?", creditsAnswer],
         ["Toți angajații mei pot folosi AVENQO?", "Da. Fiecare abonament include conturi de angajați fără limită comercială. Permisiunile în funcție de rol rămân aplicabile, iar creditele IA și stocarea sunt partajate la nivel de companie."],
         ["Enterprise este facturat imediat?", "Nu. Enterprise oferă și o perioadă de probă de 7 zile. Tariful local și condițiile sunt confirmate înainte de autorizare."],
         ["Se modifică prețurile abonamentelor existente?", "Nu. Abonamentele existente păstrează tariful dobândit."],
-        ["Sunt incluse minutele de voce și stocarea?", "Minutele de voce sunt facturate separat. Țintă de stocare privată S3: Base 250 GB, Professional 750 GB, Enterprise 2 TB."],
+        ["Sunt incluse minutele de voce și stocarea?", storageAnswer],
         ["Datele mele sunt izolate?", "Da. Fiecare companie este izolată prin contextul serverului. Superadministratorul nu accesează conținutul de afaceri."],
       ] : [
         ["What does the 7-day trial include?", "All three plans start with a 7-day trial. The card is stored by Stripe. No charge without explicit confirmation of paid continuation. The amount and date are shown before confirmation."],
         ["Does the selector change the billed price?", "Yes. The selected amount and currency are verified before payment. A different Stripe price is refused."],
         ...(country.code === "CA" ? [["What are the yearly savings?", "Base saves 89.89 per year. Professional saves 249.89. Enterprise saves 599.89."]] : []),
         ["Can I cancel before the first charge?", "Yes. Cancelling before the trial ends prevents the first subscription charge."],
-        ["How do AI credits work?", "Base includes 15,000 credits per month. Professional includes 45,000 and Enterprise 100,000. Starter, Growth and Scale packs are added later, with no yearly discount. Annual plan credits are distributed monthly."],
+        ["How do AI credits work?", creditsAnswer],
         ["Can all my employees use AVENQO?", "Yes. Every plan includes employee accounts without a commercial seat cap. Role permissions still apply, and AI credits and storage are shared across the company."],
         ["Is Enterprise billed immediately?", "No. Enterprise also offers a 7-day trial. Its local rate and terms are confirmed before authorization."],
         ["Do existing subscriptions change price?", "No. Existing subscriptions keep their acquired price."],
-        ["Are voice minutes and storage included?", "Voice minutes stay billed separately. Target private S3 document storage (pending economic certification): Base 250 GB (1 GB max file), Professional 750 GB (5 GB max file), Enterprise 2 TB (10 GB max file; 5 TB, 10 TB and 25 TB+ on quote)."],
+        ["Are voice minutes and storage included?", storageAnswer],
         ["Is my data isolated?", "Yes. Each company is isolated by the server context. Super Admin does not access business content."],
       ].map(([q, a]) => [globalV3Text(locale, q, q), globalV3Text(locale, a, a)]);
+
+  // The server cannot know an explicit browser query/storage preference yet.
+  // Never publish a fallback CAD amount or checkout link while it resolves.
+  if (!regionReady) return <main aria-busy="true" className="min-h-screen" />;
 
   return (
     <main>

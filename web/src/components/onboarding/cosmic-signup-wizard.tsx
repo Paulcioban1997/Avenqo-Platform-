@@ -32,6 +32,7 @@ import { countryCode, countryOptions, timezoneOptions, timezoneLabel } from "@/l
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getAuthStrings } from "@/lib/i18n/auth-dictionary";
 import { globalV3Text } from "@/lib/i18n/global-v3-copy";
+import { signupText, signupProgress } from "@/lib/i18n/signup-visible-copy";
 import { customSectorSignupCopy } from "@/lib/i18n/custom-sector-signup-copy";
 import { localizeModuleDescription, localizeModuleName } from "@/lib/i18n/status-labels";
 import { CANONICAL_LOCALES } from "@/lib/i18n/canonical-locales.generated";
@@ -231,7 +232,7 @@ export function CosmicSignupWizard() {
   const { locale, billingCountryCode } = useLocale();
   const billingCopy = commercialBillingCopy(locale);
   const isFr = locale.startsWith("fr");
-  const t = (fr: string, en: string) => globalV3Text(locale, fr, en);
+  const t = (fr: string, en: string) => signupText(locale, en) ?? globalV3Text(locale, fr, en);
   const customCopy = customSectorSignupCopy(locale);
   const s = getAuthStrings(locale);
   const localeDefaults = CANONICAL_LOCALES.find((item) => item.code === locale);
@@ -692,10 +693,7 @@ export function CosmicSignupWizard() {
             {t("AVENQO — Configuration de votre espace", "AVENQO — Configure your workspace")}
           </h1>
           <p className="mt-1.5 text-sm text-slate-600 dark:text-blue-100/75">
-            {t(
-              `Étape ${step} sur 9 · ${steps[step - 1].label}`,
-              `Step ${step} of 9 · ${steps[step - 1].label}`,
-            )}
+            {signupProgress(locale, step, steps.length, steps[step - 1].label)}
           </p>
         </div>
 
