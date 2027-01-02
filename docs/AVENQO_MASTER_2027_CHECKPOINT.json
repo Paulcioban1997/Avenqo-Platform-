@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "observed_at": "2027-01-02T16:41:19-05:00",
+  "observed_at": "2027-01-02T16:42:57-05:00",
   "mission": "AVENQO MASTER 2027 — Finance Intelligence, Autonomous Accounting & Global Intelligence 3D Cosmic Premium",
-  "last_completed_step": "Targeted workspace regression fix 4/4, finance readiness 3/3, worldwide urban fallback projection 9/9; all preserved locally.",
-  "active_step": "CI exact d891d85 web failed obsolete assertions; backend migration and native security image scan active.",
-  "next_operation": "After backend/security terminal, publish exact same PR #362 corrective candidate, verify CI and security then merge only Sandbox. Preserve Finance follow-up pending integration.",
+  "last_completed_step": "Root causes corrected; workspace 4/4, urban projection 9/9, backend contract 13/13 after fix. Finance readiness 3/3 local.",
+  "active_step": "Creating final same-line corrective candidate and publishing fast-forward",
+  "next_operation": "Verify final head and full CI/security before Sandbox merge. Finance readiness retained locally pending integrated validation.",
   "github": {
     "repository": "Paulcioban1997/Avenqo-Platform-",
     "sandbox_branch": "integration/avenqo-sandbox-latest-20261113",
@@ -15,7 +15,7 @@
     "active_sha": "d891d85bd1ccac5721a9b50ae349861425e29cad",
     "ci": 53361448540,
     "security_ci": 53361448726,
-    "ci_result": "Web failure 1481 pass/2 fail; Cron Flutter Secret Guard pass; Backend migration rehearsal active",
+    "ci_result": "Terminal 3/5, Web two failures and Backend Pyright one error; isolated PostgreSQL migration passed",
     "pre_merge_ci": 53344671198,
     "pre_merge_security_ci": 53344671240,
     "pre_merge_head_sha": "92fa0c1d3cbe78cfbc0f5677984dedffdc307988",
@@ -32,7 +32,8 @@
     "predecessor_security_ci": 53334419991,
     "original_362_sha": "77477d6c39b919b83c864cd9e35f266f874d89d6",
     "original_362_ci": 53355823193,
-    "original_362_ci_result": "5/5 success"
+    "original_362_ci_result": "5/5 success",
+    "security_result": "3/3 successful; Falcon conditional"
   },
   "deployments": {
     "railway": {
@@ -898,6 +899,12 @@
       "tests_passed": 4,
       "test_scope": "actual workspace component with mocked unrelated dependencies",
       "status": "local"
+    },
+    "backend_typecheck": {
+      "tests_passed": 13,
+      "directory": "pending_ci362_fix",
+      "pyright": "unavailable locally",
+      "status": "prepared for publication"
     }
   }
 }

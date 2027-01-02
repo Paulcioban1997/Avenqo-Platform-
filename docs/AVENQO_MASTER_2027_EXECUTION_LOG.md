@@ -150,3 +150,8 @@ Heures Montreal (America/Toronto). Les observations sont distinctes des actions 
 - Urban fallback: 9/9 local projection tests (six inhabited continents, antimeridian, poles), TSX transpilation PASS. Fixes wraparound, marker clicks, cancellation and scale; no geometric buildings or terrain claim. Files pending_urban_worldwide.
 - GitHub Cron, Flutter, Secret Guard PASS; Backend migration rehearsal running; native image scan running, SBOM PASS. No new deployment and no protected tenant mutation.
 - Next: wait for terminal backend/security controls; publish same-line correction; full CI required before merge.
+
+### 2027-01-02T16:42:57-05:00 - backend type-check correction and final candidate preparation
+- CI 53361448540 terminal: Web failure (1481 pass, 2 prior assertions); Backend failure (Pyright reportOptionalMemberAccess at world_place_search.py:62, address closure), remaining backend validation suites skipped automatically after this failure; isolated PostgreSQL migration rehearsal PASS. Cron, Flutter, Secret Guard PASS. Security 53361448726 3/3 successful, Falcon licensing conditional.
+- Corrected typed closure default capturing only the validated mapping. Backend contracts 13/13 retested locally; Pyright not installed locally, full CI required. No skipped or weakened check.
+- Git object fd6fd13d0a452395ed577a186bb840eec857d58d contains Web correction, urban fallback and checkpoints; final child will contain backend correction plus updated checkpoints. Finance follow-up remains local.

@@ -57,9 +57,9 @@ def search_world_places(settings: Settings, query: str, country_code: str | None
         address = row.get("address")
         if not isinstance(address, dict):
             continue
-        def field(*keys: str) -> str | None:
+        def field(*keys: str, source_address: dict[str, Any] = address) -> str | None:
             for key in keys:
-                value = address.get(key)
+                value = source_address.get(key)
                 if isinstance(value, str) and value.strip():
                     return value.strip()[:200]
             return None
