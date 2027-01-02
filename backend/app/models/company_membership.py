@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, Enum as SAEnum, ForeignKey, UniqueConstraint
+from sqlalchemy import Boolean, Enum as SAEnum, ForeignKey, Text, UniqueConstraint, false
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -47,6 +47,10 @@ class CompanyMembership(TimestampMixin, Base):
         default=UserRole.USER,
     )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # The active User grant is only a compatibility projection of this tenant.
+    # False means an older affiliation whose individualized rights were never verified.
+    permission_grants: Mapped[str | None] = mapped_column(Text, nullable=True)
+    permission_scope_initialized: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     reports_to_user_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),
@@ -56,3 +60,4 @@ class CompanyMembership(TimestampMixin, Base):
 
     user: Mapped["User"] = relationship(foreign_keys=[user_id])
     company: Mapped["Company"] = relationship(foreign_keys=[company_id])
+

@@ -160,6 +160,13 @@ jobs:
           tests/backend/test_finance_cash_forecast.py
           tests/backend/test_finance_forecast_evidence.py
           tests/backend/test_finance_savings.py
+          tests/backend/test_stripe_invoice_money.py
+          tests/backend/test_stripe_invoice_pdf_currency.py
+          tests/backend/test_document_stream_scan.py
+          tests/backend/test_document_stream_delivery.py
+          tests/backend/test_document_vault_delivery_integration.py
+          tests/backend/test_tenant_permission_scope.py
+          tests/backend/test_membership_permission_scope_migration.py
           -q
         env:
           PYTHONPATH: .

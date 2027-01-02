@@ -248,3 +248,76 @@ def test_central_ai_tool_inventory_exposes_no_user_or_membership_tool() -> None:
     forbidden = re.compile(r"user|member|employee|staff|password|session|credential|token|secret")
     offenders = [name for name in names if forbidden.search(name)]
     assert offenders == [], f"Central AI tools touching identity data: {offenders}"
+
+
+@pytest.mark.parametrize('grant', ['["users:manage", "accounting:write"]', '[]', 'invalid'])
+def test_switch_tenant_refuses_unscoped_individual_grants(db_session, client: TestClient, grant: str) -> None:
+    company_a, company_b = _company(db_session, 'um-grants-a'), _company(db_session, 'um-grants-b')
+    user_a = _user(db_session, company_a, role=UserRole.ADMIN, tag='custom')
+    user_a.permission_grants = grant
+    db_session.add(CompanyMembership(user_id=user_a.id, company_id=company_b.id, role=UserRole.VIEWER, is_active=True))
+    db_session.commit()
+    headers = _headers(db_session, user_a)
+    response = client.post('/api/v1/auth/switch-tenant', json={'company_id': str(company_b.id)}, headers=headers)
+    assert response.status_code == 409
+    assert response.json()['detail'] == 'tenant_specific_permissions_required'
+    db_session.refresh(user_a)
+    assert user_a.company_id == company_a.id
+    assert user_a.role == UserRole.ADMIN
+    assert user_a.permission_grants == grant
+    assert client.get('/api/v1/auth/me', headers=headers).status_code == 200
+
+
+def test_explicit_target_grants_are_used_and_source_grants_restored(db_session, client: TestClient) -> None:
+    from backend.app.core.permission_grants import effective_permissions
+    company_a, company_b = _company(db_session, 'scope-a'), _company(db_session, 'scope-b')
+    worker = _user(db_session, company_a, role=UserRole.ADMIN, tag='scope-worker')
+    owner_b = _user(db_session, company_b, tag='scope-owner')
+    worker.permission_grants = '["users:manage", "accounting:write"]'
+    db_session.add(CompanyMembership(user_id=worker.id, company_id=company_b.id, role=UserRole.VIEWER, is_active=True))
+    db_session.commit()
+    response = client.put(f'/api/v1/auth/organizations/{company_b.id}/memberships/{worker.id}/permissions',
+                          json={'permissions': ['accounting:read']}, headers=_headers(db_session, owner_b))
+    assert response.status_code == 200, response.text
+    assert worker.company_id == company_a.id
+    assert 'accounting:write' in effective_permissions(worker)
+    response = client.post('/api/v1/auth/switch-tenant', json={'company_id': str(company_b.id)},
+                           headers=_headers(db_session, worker))
+    assert response.status_code == 200, response.text
+    db_session.refresh(worker)
+    assert worker.role == UserRole.VIEWER
+    assert effective_permissions(worker) == ('accounting:read',)
+    assert client.get('/api/v1/employees', headers={'Authorization': 'Bearer ' + response.json()['access_token']}).status_code == 403
+    response = client.post('/api/v1/auth/switch-tenant', json={'company_id': str(company_a.id)},
+                           headers={'Authorization': 'Bearer ' + response.json()['access_token'], 'X-Requested-With': 'avenqo-web'})
+    assert response.status_code == 200, response.text
+    db_session.refresh(worker)
+    assert worker.role == UserRole.ADMIN
+    assert effective_permissions(worker) == ('users:manage', 'accounting:write')
+
+
+def test_membership_grant_configuration_refuses_foreign_tenant_and_privilege_escalation(db_session, client: TestClient) -> None:
+    company_a, company_b = _company(db_session, 'scope-deny-a'), _company(db_session, 'scope-deny-b')
+    owner = _user(db_session, company_a, tag='scope-owner')
+    user = _user(db_session, company_b, role=UserRole.VIEWER, tag='scope-viewer')
+    db_session.add(CompanyMembership(user_id=user.id, company_id=company_a.id, role=UserRole.VIEWER, is_active=True))
+    db_session.commit()
+    headers = _headers(db_session, owner)
+    def configure(cid, grants):
+        return client.put(f'/api/v1/auth/organizations/{cid}/memberships/{user.id}/permissions', json={'permissions': grants}, headers=headers)
+    assert configure(company_b.id, ['accounting:read']).status_code == 404
+    assert configure(company_a.id, ['billing:manage']).status_code == 403
+    assert configure(company_a.id, ['unknown:privilege']).status_code == 403
+    db_session.refresh(user)
+    assert user.company_id == company_b.id and user.permission_grants is None
+
+
+def test_explicit_membership_revocation_blocks_existing_access(db_session, client: TestClient) -> None:
+    company = _company(db_session, 'scope-revoked')
+    worker = _user(db_session, company, role=UserRole.VIEWER, tag='revoked')
+    headers = _headers(db_session, worker)
+    membership = db_session.scalar(select(CompanyMembership).where(CompanyMembership.user_id == worker.id, CompanyMembership.company_id == company.id))
+    membership.is_active = False
+    db_session.commit()
+    assert client.get('/api/v1/auth/me', headers=headers).status_code == 401
+

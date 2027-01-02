@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -19,6 +21,20 @@ from backend.app.services.document_vault_service import (
 from backend.app.services.tenant_rls import apply_tenant_rls
 
 router = APIRouter(prefix="/documents-vault", tags=["documents-vault"])
+
+
+def _download_headers(filename: str, byte_size: int, *, inline: bool = False) -> dict[str, str]:
+    # RFC 5987 encoding protects legacy filenames from header injection while preserving Unicode.
+    disposition = "inline" if inline else "attachment"
+    encoded = quote(filename or "document", safe="")
+    fallback = re.sub(r"[^A-Za-z0-9._-]", "_", filename or "document")[:160] or "document"
+    return {
+        "Content-Disposition": f'{disposition}; filename="{fallback}"; filename*=UTF-8' + "''" + encoded,
+        "Content-Length": str(byte_size),
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "X-AI-Credits-Consumed": "0",
+    }
 
 
 class BulkZipRequest(BaseModel):
@@ -105,6 +121,7 @@ def get_multipart_session_status(
         return DocumentVaultService(db).list_multipart_parts(
             company_id=identity.user.company_id,
             session_id=session_id,
+            actor_user_id=identity.user.id,
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
@@ -123,6 +140,7 @@ def get_multipart_part_url(
         return DocumentVaultService(db).presign_multipart_part(
             company_id=identity.user.company_id,
             session_id=payload.session_id,
+            actor_user_id=identity.user.id,
             part_number=payload.part_number,
         )
     except FileNotFoundError as exc:
@@ -144,6 +162,7 @@ def complete_multipart_upload(
         return DocumentVaultService(db).complete_multipart_upload(
             company_id=identity.user.company_id,
             session_id=payload.session_id,
+            actor_user_id=identity.user.id,
             parts=[{"part_number": p.part_number, "etag": p.etag} for p in payload.parts],
             sha256_hex=payload.sha256_hex,
         )
@@ -168,6 +187,7 @@ def abort_multipart_upload(
         return DocumentVaultService(db).abort_multipart_upload(
             company_id=identity.user.company_id,
             session_id=payload.session_id,
+            actor_user_id=identity.user.id,
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
@@ -238,6 +258,21 @@ async def upload_vault_document(
     return svc.serialize(doc)
 
 
+@router.post("/{document_id}/scan")
+def retry_document_scan(
+    document_id: UUID,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    apply_tenant_rls(db, identity.user.company_id)
+    try:
+        return DocumentVaultService(db).rescan_document(identity.user, document_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
 @router.get("/{document_id}/download")
 def download_vault_document(
     document_id: UUID,
@@ -246,18 +281,15 @@ def download_vault_document(
 ) -> Response:
     apply_tenant_rls(db, identity.user.company_id)
     try:
-        doc, raw = DocumentVaultService(db).get_document_bytes(identity.user, document_id)
+        doc, chunks = DocumentVaultService(db).get_document_stream(identity.user, document_id)
     except PermissionError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    return Response(
-        content=raw,
+    return StreamingResponse(
+        content=chunks,
         media_type=doc.mime_type or "application/octet-stream",
-        headers={
-            "Content-Disposition": f'attachment; filename="{doc.filename}"',
-            "X-AI-Credits-Consumed": "0",
-        },
+        headers=_download_headers(doc.filename, int(doc.byte_size or 0)),
     )
 
 
@@ -271,12 +303,11 @@ def create_signed_url(
     svc = DocumentVaultService(db)
     # Verify tenant access & quarantine status before signing
     try:
-        svc.get_document_bytes(identity.user, document_id)
+        token = svc.create_signed_download_token(identity.user, document_id, ttl_seconds=300)
     except PermissionError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    token = svc.create_signed_download_token(identity.user, document_id, ttl_seconds=300)
     return {"url": f"/api/v1/documents-vault/signed/{token}", "expires_in_seconds": "300"}
 
 
@@ -286,15 +317,18 @@ def fetch_signed_document(
     db: Session = Depends(get_db),
 ) -> Response:
     try:
-        doc, raw = DocumentVaultService(db).resolve_signed_token(token)
+        doc, chunks = DocumentVaultService(db).resolve_signed_stream(token)
     except PermissionError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    return Response(
-        content=raw,
-        media_type=doc.mime_type or "application/octet-stream",
-        headers={"Content-Disposition": f'inline; filename="{doc.filename}"'},
+    media_type = doc.mime_type or "application/octet-stream"
+    # Preview passive formats only; never render active legacy content on our origin.
+    previewable = media_type.lower() in {"application/pdf", "image/png", "image/jpeg", "image/webp", "image/tiff"}
+    return StreamingResponse(
+        content=chunks,
+        media_type=media_type if previewable else "application/octet-stream",
+        headers=_download_headers(doc.filename, int(doc.byte_size or 0), inline=previewable),
     )
 
 
@@ -305,7 +339,12 @@ def bulk_zip_download(
     db: Session = Depends(get_db),
 ) -> Response:
     apply_tenant_rls(db, identity.user.company_id)
-    zip_bytes = DocumentVaultService(db).build_zip(identity.user, payload.document_ids)
+    try:
+        zip_bytes = DocumentVaultService(db).build_zip(identity.user, payload.document_ids)
+    except StorageLimitExceededError as exc:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     return Response(
         content=zip_bytes,
         media_type="application/zip",
@@ -411,3 +450,4 @@ def delete_vault_document(
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+

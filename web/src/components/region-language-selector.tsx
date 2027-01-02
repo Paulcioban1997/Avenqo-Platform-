@@ -5,6 +5,7 @@ import { Globe, Search, Check } from "lucide-react";
 import { REGIONS, LOCALES } from "@/lib/i18n/locales";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { groupedCountryOptions, regionMenuLabel } from "@/lib/i18n/region-menu-copy";
+import { internationalSelectorCopy } from "@/lib/i18n/international-selector-copy";
 import { billingCountry, countryForLocale } from "@/lib/master-local-prices";
 import type { RegionCode } from "@/lib/i18n/types";
 import { useOptionalSession } from "@/lib/session-context";
@@ -74,7 +75,13 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
           entry.code.toLowerCase().includes(normQ)),
     );
 
-  const isFr = locale.startsWith("fr");
+  const labels = internationalSelectorCopy(locale);
+  const number = new Intl.NumberFormat(locale);
+  const totalCountries = useMemo(
+    () => groupedCountryOptions(locale).reduce((sum, group) => sum + group.options.length, 0),
+    [locale],
+  );
+  const languageMatches = REGIONS.some((region) => byRegion(region.code).length > 0);
   const appTrigger = appearance === "app";
   const persistLocale = (code: string) => {
     if (identity?.user.id) {
@@ -128,7 +135,7 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
                 onClick={() => { setTab("countries"); setQuery(""); }}
                 className={`rounded-lg px-2 py-1.5 transition ${tab === "countries" ? "bg-[#0076FF] text-white" : "text-slate-600 dark:text-slate-300"}`}
               >
-                {isFr ? "Pays (249)" : "Countries (249)"}
+                {labels[0]} ({number.format(totalCountries)})
               </button>
               <button
                 type="button"
@@ -136,7 +143,7 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
                 onClick={() => { setTab("languages"); setQuery(""); }}
                 className={`rounded-lg px-2 py-1.5 transition ${tab === "languages" ? "bg-[#0076FF] text-white" : "text-slate-600 dark:text-slate-300"}`}
               >
-                {isFr ? "Langues (44)" : "Languages (44)"}
+                {labels[1]} ({number.format(LOCALES.length)})
               </button>
             </div>
             <label className="relative block">
@@ -147,9 +154,7 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
                 onChange={(e) => setQuery(e.target.value)}
                 data-testid="international-selector-search"
                 placeholder={
-                  tab === "countries"
-                    ? (isFr ? "Rechercher pays, code ou devise..." : "Search country, code or currency...")
-                    : (isFr ? "Rechercher une langue..." : "Search a language...")
+                  tab === "countries" ? labels[2] : labels[3]
                 }
                 className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pe-2.5 ps-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#0076FF] focus:outline-none dark:border-white/15 dark:bg-white/5 dark:text-white"
               />
@@ -160,13 +165,13 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
             {tab === "countries" ? (
               countryGroups.length === 0 ? (
                 <p className="px-3 py-6 text-center text-xs text-slate-400">
-                  {isFr ? "Aucun pays trouvé." : "No country found."}
+                  {labels[4]}
                 </p>
               ) : (
                 countryGroups.map((group) => (
                   <div key={group.key} className="py-1">
                     <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-cyan-300/80">
-                      {group.label} ({group.options.length})
+                      {group.label} ({number.format(group.options.length)})
                     </div>
                     {group.options.map((option) => {
                       const isSelected = option.code === selectedCountryCode;
@@ -197,6 +202,8 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
                   </div>
                 ))
               )
+            ) : !languageMatches ? (
+              <p className="px-3 py-6 text-center text-xs text-slate-400">{labels[5]}</p>
             ) : (
               REGIONS.map((region) => {
                 const entries = byRegion(region.code);
@@ -237,3 +244,4 @@ export function RegionLanguageSelector({ appearance = "marketing" }: { appearanc
     </div>
   );
 }
+

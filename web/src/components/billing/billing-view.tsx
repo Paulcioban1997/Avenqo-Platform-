@@ -36,6 +36,7 @@ import { getAppTranslations } from "@/lib/i18n/app-dictionary";
 import { getApplicationCatalog } from "@/lib/i18n/generated-app-catalogs";
 import { localizeModuleCategory, localizeModuleName } from "@/lib/i18n/status-labels";
 import { formatTrialCountdown } from "@/lib/billing/trial-countdown";
+import { formatStripeInvoiceAmount } from "@/lib/billing/stripe-invoice-money";
 import { TrialLifecycleTimestampCard, type TrialLifecycleState } from "./trial-lifecycle-modals";
 import { TrialDecisionBanner } from "./trial-decision-banner";
 
@@ -1315,7 +1316,7 @@ export function BillingView() {
                       inv.period_start && inv.period_end
                         ? `${formatStripeDate(inv.period_start) || inv.period_start.slice(0, 10)} → ${formatStripeDate(inv.period_end) || inv.period_end.slice(0, 10)}`
                         : "Courante";
-                    const amountStr = `${((inv.total || 0) / 100).toFixed(2)} ${(inv.currency || "CAD").toUpperCase()}`;
+                    const amountStr = formatStripeInvoiceAmount(inv.total, inv.currency || "CAD", locale);
                     const localPaid = (inv.status || "").toLowerCase() === "paid";
                     const isPaid = inv.stripe_confirmed === true;
                     const unconfirmed = localPaid && !isPaid;
@@ -1421,7 +1422,7 @@ export function BillingView() {
                 <div key={document.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 dark:bg-white/5 p-3">
                   <div className="space-y-1 text-xs">
                     <p className="font-semibold text-slate-900 dark:text-white">{document.number} <span className="ml-2 text-amber-700 dark:text-amber-300">TEST</span></p>
-                    <p className="text-slate-500 dark:text-slate-400">{document.issued_at?.slice(0, 10)} · {new Intl.NumberFormat(locale, { style: "currency", currency: document.currency.toUpperCase() }).format((document.total ?? 0) / 100)}</p>
+                    <p className="text-slate-500 dark:text-slate-400">{document.issued_at?.slice(0, 10)} · {formatStripeInvoiceAmount(document.total, document.currency, locale)}</p>
                   </div>
                   <button type="button" onClick={() => handleDownloadInvoice(document, "pdf", true)} disabled={downloadingId === `${document.id}-pdf`}
                     className="inline-flex items-center gap-2 rounded-lg bg-[#0076FF] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
@@ -1679,3 +1680,4 @@ export function BillingView() {
     </div>
   );
 }
+
