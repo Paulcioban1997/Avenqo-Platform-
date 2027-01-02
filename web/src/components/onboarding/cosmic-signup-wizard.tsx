@@ -232,7 +232,7 @@ function defaultDraft(defaultCurrency: string): WizardDraft {
 }
 
 export function CosmicSignupWizard() {
-  const { locale, billingCountryCode } = useLocale();
+  const { locale, billingCountryCode, setBillingCountry } = useLocale();
   const billingCopy = commercialBillingCopy(locale);
   const isFr = locale.startsWith("fr");
   const t = (fr: string, en: string) => signupText(locale, en) ?? globalV3Text(locale, fr, en);
@@ -692,7 +692,10 @@ export function CosmicSignupWizard() {
         </Link>
         <div className="flex items-center gap-2">
           <div className="rounded-xl border border-slate-300 bg-slate-900 px-1.5 py-0.5 text-white dark:border-white/15 dark:bg-white/10">
-            <RegionLanguageSelector appearance="app" />
+            <RegionLanguageSelector appearance="app" onBillingCountryChange={(code) => {
+              const selected = billingCountry(code);
+              if (selected) setDraft((prev) => ({ ...prev, country: selected.value, currencyCode: selected.currency, geoStatus: "idle" }));
+            }} />
           </div>
           <ThemeToggle />
           <Link
@@ -1022,7 +1025,7 @@ export function CosmicSignupWizard() {
                   <span>{t("Pays", "Country")}</span>
                   <select
                     value={draft.country}
-                    onChange={(e) => { const value = e.target.value; setDraft((prev) => ({ ...prev, country: value, currencyCode: billingCountry(value)?.currency || "CAD", geoStatus: "idle" })); }}
+                    onChange={(e) => { const value = e.target.value; const selected = billingCountry(value); if (selected) setBillingCountry?.(selected.code); setDraft((prev) => ({ ...prev, country: value, currencyCode: selected?.currency || "CAD", geoStatus: "idle" })); }}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-white/15 dark:bg-[#0c1d38] dark:text-white"
                   >
                     {countryOptions(locale, draft.country).map(option => (

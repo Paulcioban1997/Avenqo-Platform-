@@ -170,15 +170,15 @@ export function PricingContent() {
       <section className="section" style={{ paddingTop: 0, paddingBottom: 48 }}>
         <div className="page-shell">
           <CommercialBillingPeriod locale={locale} interval={interval} onChange={setInterval} />
-          <div className="pricing-grid">
+          <div className="pricing-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))" }}>
             {plans.map((plan) => (
-              <article key={plan.tier} className={`price-card ${plan.featured ? "featured-price" : ""}`}>
+              <article key={plan.tier} className={`price-card ${plan.featured ? "featured-price" : ""}`} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
                 <span>{plan.tier}</span>
                 <h3 style={plan.featured ? { color: "#7dd3fc" } : undefined}>{plan.title}</h3>
                 {plan.from && <div style={{ fontSize: 13, opacity: 0.75 }}>{billing.from}</div>}
                 <div style={{ margin: "8px 0 4px" }}>
-                  <span style={{ fontSize: 36, fontWeight: 800 }}>{plan.price}</span>
-                  <span style={{ fontSize: 14, marginLeft: 6, opacity: 0.75 }}>{plan.period}</span>
+                  <span style={{ fontSize: "clamp(26px, 3.5vw, 36px)", fontWeight: 800, overflowWrap: "anywhere" }}>{plan.price}</span>
+                  <span style={{ fontSize: 14, marginInlineStart: 6, opacity: 0.75 }}>{plan.period}</span>
                 </div>
                 <div style={{borderTop:"1px solid var(--border)", paddingTop:16, marginTop:12}}><strong style={{fontSize:22}}>{plan.moduleCount}</strong><p style={{color:"var(--muted)"}}>{plan.moduleSubtitle}</p></div>
                 <ul>
@@ -253,3 +253,4 @@ export function PricingContent() {
     </main>
   );
 }
+

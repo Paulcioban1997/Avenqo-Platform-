@@ -32,7 +32,13 @@ export function regionQueryUrl(href: string, values: { lang?: LocaleCode; countr
     url.searchParams.set("lang", values.lang);
     url.searchParams.delete("locale");
   }
-  if (values.country) url.searchParams.set("country", values.country);
+  if (values.country) {
+    url.searchParams.set("country", values.country);
+    const country = billingCountry(values.country);
+    // Never retain a currency query belonging to the previous country.
+    if (country?.currency && country.currency !== "XXX") url.searchParams.set("currency", country.currency);
+    else url.searchParams.delete("currency");
+  }
   return url;
 }
 
@@ -176,3 +182,4 @@ export function useLocale() {
 export function useTranslations(): ReturnType<typeof getTranslations> {
   return useLocaleContext().t;
 }
+
