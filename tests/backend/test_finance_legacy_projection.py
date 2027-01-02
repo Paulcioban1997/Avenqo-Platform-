@@ -126,3 +126,10 @@ def test_overdue_obligations_are_not_assumed_in_future_cash():
     assert r["overdue_or_due_now_excluded"] == 2
     assert r["amounts_minor"]["overdue_receivables_excluded"] == "3000"
     assert r["amounts_minor"]["overdue_payables_excluded"] == "2500"
+
+def test_invalid_settlement_discards_other_evidence():
+    r = documented_cash_projection([tx(100), tx(-1)], [invoice(20)], NOW, 30)
+    assert r["forecast_status"] == "invalid_amount"
+    assert r["currencies"] == []
+    assert r["amounts_minor"] is None
+    assert r["projected_net_cash_flow"] is None

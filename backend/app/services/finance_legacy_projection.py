@@ -47,6 +47,9 @@ def documented_cash_projection(
         and i.issue_date is not None and _aware(i.issue_date) <= now
     ]
     movements: list[tuple[str, Decimal]] = []
+    due: list[tuple[str, str, Decimal]] = []
+    invoice_components: list[Decimal] = []
+    overdue: list[tuple[str, str, Decimal]] = []
     try:
         for t in transactions:
             if (not t.is_confirmed or t.status in {"draft", "proposed", "rejected", "voided"}
@@ -70,9 +73,6 @@ def documented_cash_projection(
             if not amount.is_finite() or amount < 0:
                 raise ValueError("invalid_forecast_amount")
             movements.append((t.currency, amount * sign))
-        due: list[tuple[str, str, Decimal]] = []
-        invoice_components: list[Decimal] = []
-        overdue: list[tuple[str, str, Decimal]] = []
         for i in open_invoices:
             total, paid = Decimal(str(i.total_amount)), Decimal(str(i.paid_amount))
             if (not total.is_finite() or not paid.is_finite()
@@ -83,6 +83,7 @@ def documented_cash_projection(
             target.append((i.currency, i.invoice_type, total - paid))
     except (InvalidOperation, ValueError):
         movements, due, overdue = [], [], []
+        invoice_components = []
         invalid = True
     else:
         invalid = False
