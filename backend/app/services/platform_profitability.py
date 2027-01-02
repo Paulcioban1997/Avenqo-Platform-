@@ -128,11 +128,10 @@ def build_platform_profitability(db: Session) -> dict[str, Any]:
 
     infra_entries = overview.get("infrastructure_costs") or []
     infra_status = (overview.get("metric_availability") or {}).get("infrastructure_costs", "unavailable")
-    recorded_providers = {
-        str(entry.get("provider") or "").strip().lower()
-        for entry in infra_entries
-        if isinstance(entry, dict)
-    }
+    # The overview cost amounts are currency totals, not vendor records.
+    # Only this period's typed, attributable operating invoices satisfy the checklist.
+    infra_reconciliation = overview.get("infrastructure_cost_reconciliation") or {}
+    recorded_providers = set(infra_reconciliation.get("current_period_operating_vendors") or [])
     vendor_checklist = [
         {
             "vendor": name,
@@ -257,6 +256,7 @@ def build_platform_profitability(db: Session) -> dict[str, Any]:
             for product in _PRODUCT_COST_CENTERS
         ],
         "vendor_invoice_checklist": vendor_checklist,
+        "infrastructure_cost_reconciliation": infra_reconciliation,
         "catalog_reference": catalog_reference,
         "candidate_policy": candidate_policy_view(),
         "infrastructure_costs": {
@@ -338,3 +338,4 @@ def build_platform_profitability(db: Session) -> dict[str, Any]:
             "scale_matrix_count": len(simulate_2027_scale_matrix()),
         },
     }
+

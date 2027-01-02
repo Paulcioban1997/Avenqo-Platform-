@@ -135,7 +135,7 @@ def build_platform_overview(
     trial_ends_granted = platform_can_read_column(db, "billing_accounts", "trial_ends_at")
     trial_ends_col = BillingAccount.trial_ends_at if trial_ends_granted else literal(None)
 
-    rows = db.execute(
+    company_rows = db.execute(
         select(
             Company.id,
             Company.name,
@@ -304,7 +304,7 @@ def build_platform_overview(
     scoped_companies = 0
     companies = []
 
-    for row in rows:
+    for row in company_rows:
         company_class = row.classification if row.classification in _CLASSIFICATIONS else "to_verify"
         classification_counts[company_class] += 1
         billing_status = row.billing_status or "none"
@@ -592,28 +592,26 @@ def build_platform_overview(
 
     infra_granted = platform_can_read_table(db, "platform_infrastructure_costs")
     infra_entries: list[dict[str, Any]] | None = None
+    infra_reconciliation: dict[str, Any] | None = None
     if infra_granted:
-        # Append-only ledger: the latest entry per period/provider/category/currency
-        # supersedes earlier ones, so a correction never double counts.
-        latest_entries: dict[tuple[str, str, str, str], dict[str, Any]] = {}
-        for entry in db.execute(
+        from backend.app.services.vendor_invoice_ledger import project_avenqo_operating_costs
+
+        cost_rows = db.execute(
             select(
                 PlatformInfrastructureCost.period,
                 PlatformInfrastructureCost.provider,
                 PlatformInfrastructureCost.category,
                 PlatformInfrastructureCost.currency,
                 PlatformInfrastructureCost.amount_minor,
+                PlatformInfrastructureCost.note,
+                PlatformInfrastructureCost.product_center,
+                PlatformInfrastructureCost.cost_basis,
+                PlatformInfrastructureCost.import_key,
             ).order_by(PlatformInfrastructureCost.created_at, PlatformInfrastructureCost.id)
-        ).all():
-            key = (entry.period, entry.provider.lower(), entry.category.lower(), entry.currency.upper())
-            latest_entries[key] = {
-                "period": entry.period,
-                "provider": entry.provider,
-                "category": entry.category,
-                "currency": entry.currency,
-                "amount_minor": entry.amount_minor,
-            }
-        infra_entries = list(latest_entries.values())
+        ).all()
+        infra_entries, infra_reconciliation = project_avenqo_operating_costs(
+            list(cost_rows), current.strftime("%Y-%m")
+        )
     statistics = build_statistics(
         current=current,
         ai_period=period,
@@ -694,7 +692,7 @@ def build_platform_overview(
         "company_scope": company_scope,
         "generated_at": current,
         "last_reconciliation_at": last_reconciliation_at,
-        "companies_count": len(rows),
+        "companies_count": len(company_rows),
         "scoped_companies_count": scoped_companies,
         "company_classifications": dict(classification_counts),
         "active_subscriptions": active_subscriptions,
@@ -751,6 +749,7 @@ def build_platform_overview(
         "mrr": recurring["mrr"] if mrr_marker in ("stored", "zero") else [],
         "arr": recurring["arr"] if mrr_marker in ("stored", "zero") else [],
         "infrastructure_costs": infra.get("current_month", []) if infra_connected else [],
+        "infrastructure_cost_reconciliation": infra_reconciliation,
         "ai_model_costs": ai_model_costs_rows,
         "ai_model_costs_usd_30d": ai_model_cost_usd_total,
         "ai_model_costs_credits_30d": ai_model_cost_credits_30d,
@@ -793,3 +792,4 @@ def build_platform_overview(
         "business_access": False,
         "impersonation": False,
     }
+

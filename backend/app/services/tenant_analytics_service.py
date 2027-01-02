@@ -217,6 +217,7 @@ class TenantAnalyticsSnapshot:
             "source_total_amount",
             "source_refund_amount",
             "exchange_rate",
+            "exchange_rate_basis",
         })
         from backend.app.services.currency_service import CurrencyService
 
@@ -244,6 +245,7 @@ class TenantAnalyticsSnapshot:
                     normalized["source_currency"] = row_currency
                     rate = float(currency_service.get_rate(row_currency, base_currency))
                     normalized["exchange_rate"] = rate
+                    normalized["exchange_rate_basis"] = "historical_estimate"
                     if "total_amount" in row and row["total_amount"] is not None:
                         try:
                             s_amt = _safe_float(row["total_amount"])
@@ -272,6 +274,7 @@ class TenantAnalyticsSnapshot:
                 else:
                     normalized["currency"] = base_currency
                     normalized["exchange_rate"] = 1.0
+                    normalized["exchange_rate_basis"] = "same_currency"
 
                 if "total_amount" in normalized and normalized["total_amount"] is not None:
                     try:
@@ -817,3 +820,4 @@ class TenantAnalyticsService:
         if statuses and all(status == "failed" for status in statuses):
             return "error"
         return "processing"
+

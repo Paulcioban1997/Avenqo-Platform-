@@ -15,6 +15,7 @@ class ConversionResult:
     target_currency: str
     exchange_rate: Decimal
     formula: str
+    rate_basis: str = "historical_estimate"
 
 
 class CurrencyService:
@@ -50,6 +51,8 @@ class CurrencyService:
     def get_rate(self, source_currency: str, target_currency: str) -> Decimal:
         src = source_currency.strip().upper()
         tgt = target_currency.strip().upper()
+        if not src or not tgt:
+            raise ValueError("MISSING_CURRENCY")
         if src == tgt:
             return Decimal("1.0")
 
@@ -57,8 +60,7 @@ class CurrencyService:
         tgt_per_usd = self._rates.get(tgt)
 
         if src_per_usd is None or tgt_per_usd is None:
-            # Fallback for unlisted currencies: 1.0
-            return Decimal("1.0")
+            raise ValueError("UNKNOWN_EXCHANGE_RATE")
 
         # 1 unit of SRC in USD = 1 / src_per_usd
         # in TGT = (1 / src_per_usd) * tgt_per_usd = tgt_per_usd / src_per_usd
@@ -74,7 +76,9 @@ class CurrencyService:
         src = source_currency.strip().upper()
         tgt = target_currency.strip().upper()
 
-        if src == tgt or not src:
+        if not src or not tgt:
+            raise ValueError("MISSING_CURRENCY")
+        if src == tgt:
             return ConversionResult(
                 source_amount=dec_amount,
                 source_currency=src or tgt,
@@ -82,6 +86,7 @@ class CurrencyService:
                 target_currency=tgt,
                 exchange_rate=Decimal("1.0"),
                 formula=f"{dec_amount} {tgt}",
+                rate_basis="same_currency",
             )
 
         rate = self.get_rate(src, tgt)
@@ -96,3 +101,4 @@ class CurrencyService:
             exchange_rate=rate,
             formula=formula,
         )
+

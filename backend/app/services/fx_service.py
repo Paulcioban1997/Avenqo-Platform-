@@ -74,6 +74,8 @@ class FXRateRecord:
         A rate fetched 5 minutes ago with an observation date from 20 days ago is economically
         stale and must be rejected.
         """
+        if not self.rate.is_finite() or self.rate <= 0:
+            return True
         ref_date = as_of_date or datetime.now(timezone.utc).date()
         try:
             obs_d = date.fromisoformat(self.observation_date)
@@ -203,6 +205,10 @@ class BankOfCanadaFXService:
             logger.warning("Valeur de taux invalide renvoyée par la Banque du Canada pour %s: %s", series, exc)
             return self._fallback_cached(cached, today, curr)
 
+        if not rate_dec.is_finite() or rate_dec <= 0:
+            logger.warning("Observation Banque du Canada non positive ou non finie pour %s.", series)
+            return self._fallback_cached(cached, today, curr)
+
         # 6. Economic staleness check on published observation date
         age_days = (today - obs_date).days
         if age_days < 0 or age_days > self.max_staleness_days:
@@ -236,6 +242,8 @@ class BankOfCanadaFXService:
         """Computes direct or cross exchange rate between any two supported currencies."""
         src = from_currency.upper().strip()
         dst = to_currency.upper().strip()
+        if not src or not dst:
+            return None
         now = datetime.now(timezone.utc)
         today = now.date()
 
@@ -264,7 +272,7 @@ class BankOfCanadaFXService:
             logger.warning("Calcul croisé impossible: au moins un taux composant est économiquement périmé.")
             return None
 
-        if rate_b.rate <= Decimal("0.00000000"):
+        if not rate_a.rate.is_finite() or not rate_b.rate.is_finite() or rate_a.rate <= 0 or rate_b.rate <= 0:
             return None
 
         cross_rate = (rate_a.rate / rate_b.rate).quantize(Decimal("0.00000001"))
@@ -279,3 +287,4 @@ class BankOfCanadaFXService:
             fetched_at=now,
             expires_at=min(rate_a.expires_at, rate_b.expires_at),
         )
+

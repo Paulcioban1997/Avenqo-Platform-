@@ -329,3 +329,23 @@ def test_pmc_mission_control_company_fields_match_the_ui_allowlist(stats_db):
     assert not (emitted & forbidden)
     assert "private-" not in str(overview)
 
+
+
+def test_company_count_independent_of_vendor_invoice_lines(stats_db):
+    from backend.app.services.vendor_invoice_ledger import VendorInvoiceLine, append_invoice_line
+
+    db, now, ids = stats_db
+    for index in range(4):
+        append_invoice_line(db, VendorInvoiceLine(
+            period=now.strftime("%Y-%m"), provider="Railway", category="Hosting",
+            currency="USD", amount_minor=100, product_center="AVENQO",
+            invoice_reference="TEST-INVOICE", invoice_line_reference=str(index),
+            cost_basis="operating_invoice",
+        ), uuid4())
+    db.commit()
+    overview = build_platform_overview(db, company_scope="all", now=now)
+    assert overview["companies_count"] == 3
+    assert {row["id"] for row in overview["companies"]} == {str(value) for value in ids.values()}
+    assert overview["avenqo_collected_revenue"] == [{"currency": "CAD", "amount_minor": 4999}]
+    assert "TEST-INVOICE" not in str(overview)
+

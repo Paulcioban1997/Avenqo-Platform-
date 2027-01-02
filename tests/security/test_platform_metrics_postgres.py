@@ -303,10 +303,48 @@ def test_migrations_0109_0110_downgrade_and_upgrade_keep_data(pg):
     assert _count(pg, "platform_health_probes") == before
     command.upgrade(pg.config, "head")
     command.upgrade(pg.config, "head")
-    assert pg.version() == "0139_super_admin_notifications_and_esignature"
+    assert pg.version() == "0140_vendor_invoice_provenance"
     assert _count(pg, "platform_health_probes") == before
 
 
 def _count(pg, table: str) -> int:
     with pg.engine.connect() as connection:
         return connection.execute(text(f"SELECT count(*) FROM {table}")).scalar_one()
+
+
+def test_vendor_invoice_replay_concurrent_under_platform_rls(pg):
+    """Two simultaneous imports under the real platform role create one line."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from backend.app.services.vendor_invoice_ledger import VendorInvoiceLine, append_invoice_line
+
+    actor = uuid4()
+    line = VendorInvoiceLine(
+        period="2026-12", provider="Railway", category="Hosting", currency="USD",
+        amount_minor=1200, product_center="AVENQO",
+        invoice_reference="qa-" + uuid4().hex, invoice_line_reference="whole",
+        cost_basis="operating_invoice",
+    )
+    barrier = Barrier(2)
+
+    def import_one():
+        with Session(pg.engine) as session:
+            session.execute(text("SET LOCAL ROLE avenqo_platform"))
+            session.execute(text("SELECT set_config('app.platform_operator', 'on', true)"))
+            barrier.wait(timeout=10)
+            result = append_invoice_line(session, line, actor)
+            session.commit()
+            return result
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first, second = list(executor.map(lambda _: import_one(), range(2)))
+    assert first.id == second.id
+    assert int(first.created) + int(second.created) == 1
+    with Session(pg.engine) as session:
+        session.execute(text("SET LOCAL ROLE avenqo_platform"))
+        session.execute(text("SELECT set_config('app.platform_operator', 'on', true)"))
+        assert session.scalar(text(
+            "SELECT count(*) FROM platform_infrastructure_costs WHERE import_key=:key"
+        ), {"key": line.key}) == 1
+
