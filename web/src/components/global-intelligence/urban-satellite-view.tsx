@@ -21,6 +21,7 @@ interface UrbanSatelliteViewProps {
   center: { latitude: number; longitude: number };
   initialZoom?: number;
   city: string | null;
+  continent?: string | null;
   region?: string | null;
   country: string;
   activeTab?: "history" | "live";
@@ -30,7 +31,7 @@ interface UrbanSatelliteViewProps {
   selectedMarkerId?: string | null;
   onSelectMarker?: (marker: EarthMarker) => void;
   onBackToWorld: () => void;
-  onBreadcrumbLevel?: (level: "world" | "country" | "region" | "city") => void;
+  onBreadcrumbLevel?: (level: "world" | "continent" | "country" | "region" | "city") => void;
 }
 
 const TILE_SIZE = 256;
@@ -73,6 +74,7 @@ export function UrbanSatelliteView({
   center,
   initialZoom = 12,
   city,
+  continent,
   region,
   country,
   activeTab,
@@ -185,10 +187,12 @@ export function UrbanSatelliteView({
     setZoom(Math.max(3, Math.min(17, nextZoom)));
   };
 
-  const jumpLevel = (level: "world" | "country" | "region" | "city") => {
+  const jumpLevel = (level: "world" | "continent" | "country" | "region" | "city") => {
     if (onBreadcrumbLevel) onBreadcrumbLevel(level);
     if (level === "world") {
       onBackToWorld();
+    } else if (level === "continent") {
+      setZoom(3);
     } else if (level === "country") {
       setZoom(5);
     } else if (level === "region") {
@@ -205,7 +209,7 @@ export function UrbanSatelliteView({
       data-testid="urban-satellite-view"
       className="relative h-[clamp(440px,62vh,680px)] min-h-0 overflow-hidden rounded-3xl border border-cyan-400/30 bg-[#071426] select-none shadow-2xl shadow-cyan-950/30"
     >
-      {/* Interactive satellite tile plane with optional 3D aerial perspective */}
+      {/* Perspective projection of raster imagery; not a building or terrain mesh. */}
       <div
         className="absolute inset-0 cursor-grab active:cursor-grabbing"
         style={{
@@ -332,6 +336,12 @@ export function UrbanSatelliteView({
             {t("Monde", "World")}
           </button>
           <span className="text-slate-500">/</span>
+          {continent && (
+            <>
+              <span aria-hidden="true">/</span>
+              <button type="button" onClick={() => jumpLevel("continent")} className="text-cyan-200 hover:underline">{continent}</button>
+            </>
+          )}
           <button type="button" onClick={() => jumpLevel("country")} className="text-cyan-200 hover:underline">
             {country}
           </button>
@@ -436,7 +446,7 @@ export function UrbanSatelliteView({
           type="button"
           onClick={() => setTilt3d((v) => !v)}
           aria-pressed={tilt3d}
-          title={tilt3d ? t("Vue 2D satellite", "2D satellite view") : t("Vue 3D inclinée", "3D tilted view")}
+          title={tilt3d ? t("Vue 2D satellite", "2D satellite view") : t("Vue satellite inclinée", "Tilt satellite imagery")}
           className={`flex size-9 items-center justify-center rounded-xl border text-[10px] font-extrabold backdrop-blur transition ${
             tilt3d
               ? "border-cyan-300 bg-cyan-500 text-slate-950"
@@ -444,7 +454,7 @@ export function UrbanSatelliteView({
           }`}
         >
           <Layers size={14} className="sr-only" />
-          {tilt3d ? "3D" : "2D"}
+          {tilt3d ? "↗" : "2D"}
         </button>
       </div>
 
@@ -475,3 +485,4 @@ export function UrbanSatelliteView({
     </div>
   );
 }
+

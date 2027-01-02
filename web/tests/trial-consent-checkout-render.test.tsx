@@ -56,3 +56,33 @@ describe("card-first checkout shows localized non-renewal terms", () => {
     })));
   });
 });
+
+describe("commercial payment verification", () => {
+  afterEach(() => { cleanup(); vi.clearAllMocks(); });
+  it("renders a masked method from authenticated billing evidence, not a payment number", async () => {
+    stubs.locale = "fr";
+    stubs.apiFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      json: async () => url.endsWith("/state")
+        ? { subscription: { status: "trialing", selected_plan: "base", currency: "TRY", billing_cycle: "monthly" } }
+        : url.endsWith("/workspace-access") ? { stripe_confirmed: true }
+        : url.endsWith("/subscription") ? { payment_method: { brand: "visa", last4: "4242", exp_month: 12, exp_year: 2030 } }
+        : { eligible_methods: [] },
+    }));
+    render(<OnboardingCheckoutPage />);
+    expect(await screen.findByTestId("commercial-payment-step")).toHaveTextContent("Étape 10 sur 10");
+    expect(screen.getByTestId("payment-method-status")).toHaveTextContent("visa •••• 4242");
+    expect(screen.queryByTestId("card-first-checkout-btn")).not.toBeInTheDocument();
+  });
+  it("fails closed if account status cannot be verified and permits a retry", async () => {
+    stubs.locale = "fr";
+    stubs.apiFetch.mockResolvedValue({ ok: false, json: async () => ({}) });
+    render(<OnboardingCheckoutPage />);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByTestId("card-first-checkout-btn")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    await waitFor(() => expect(stubs.apiFetch.mock.calls.filter(([url]) => url.endsWith("/state"))).toHaveLength(2));
+  });
+});
+
+

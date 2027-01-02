@@ -1084,6 +1084,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
               : undefined
           }
           isFr={locale.startsWith("fr")}
+          locale={locale}
         />
 
         {/* Center Stage: Dominant 3D Globe <-> Google-Earth-Style Satellite View */}
@@ -1094,6 +1095,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
               center={{ latitude: selected.latitude, longitude: selected.longitude }}
               initialZoom={urbanInitialZoom}
               city={selected.city}
+              continent={selected.continent}
               region={selected.region}
               country={selected.country}
               activeTab={activeTab}
@@ -1109,6 +1111,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
               onBackToWorld={() => setUrbanMode(false)}
               onBreadcrumbLevel={(lvl) => {
                 if (lvl === "world") setUrbanMode(false);
+                else if (lvl === "continent") setUrbanInitialZoom(3);
                 else if (lvl === "country") setUrbanInitialZoom(5);
                 else if (lvl === "region") setUrbanInitialZoom(8);
                 else setUrbanInitialZoom(13);
@@ -1152,6 +1155,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
               {/* Floating dark-glass Breadcrumb (top center/left inside globe frame) */}
               <div className="pointer-events-auto absolute start-14 top-3.5 z-20 max-w-[calc(100%-9rem)] rounded-2xl border border-cyan-400/25 bg-[#040d1b]/85 px-2.5 py-1 backdrop-blur">
                 <GeoExplorerBreadcrumb
+                  continent={selected?.continent ?? null}
                   country={selected?.country ?? null}
                   region={selected?.region ?? null}
                   city={selected?.city ?? null}
@@ -1161,7 +1165,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                       setUrbanMode(false);
                       setSelected(null);
                     } else if (selected) {
-                      setUrbanInitialZoom(level === "country" ? 5 : level === "region" ? 8 : 13);
+                      setUrbanInitialZoom(level === "continent" ? 3 : level === "country" ? 5 : level === "region" ? 8 : 13);
                       setUrbanMode(true);
                     }
                   }}
@@ -1690,3 +1694,4 @@ function Detail({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
+

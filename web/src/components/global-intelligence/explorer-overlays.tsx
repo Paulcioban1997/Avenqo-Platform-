@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, ChevronRight, Globe2, TrendingUp } from "lucide-react";
+import { ArrowRight, ChevronRight, Globe2 } from "lucide-react";
+import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 
 /** Lightweight reusable SVG sparkline for Global Intelligence Cosmic KPI cards (Maquette 2). */
-export function CosmicSparkline({ stroke = "#22d3ee", values = [18, 22, 19, 28, 33, 30, 42] }: { stroke?: string; values?: number[] }) {
-  const max = Math.max(1, ...values);
+export function CosmicSparkline({ stroke = "#22d3ee", values = [] }: { stroke?: string; values?: number[] }) {
+  if (values.length < 2 || !values.every(Number.isFinite)) return null;
+  const max = Math.max(...values);
   const min = Math.min(...values);
   const span = Math.max(1, max - min);
   const pts = values
@@ -24,16 +26,18 @@ export function CosmicSparkline({ stroke = "#22d3ee", values = [18, 22, 19, 28, 
 
 /** Floating Breadcrumb bar matching Maquette 1 (Monde / Pays / Région / Ville). */
 export function GeoExplorerBreadcrumb({
+  continent,
   country,
   region,
   city,
   onSelectLevel,
   worldLabel = "Monde",
 }: {
+  continent?: string | null;
   country?: string | null;
   region?: string | null;
   city?: string | null;
-  onSelectLevel: (level: "world" | "country" | "region" | "city") => void;
+  onSelectLevel: (level: "world" | "continent" | "country" | "region" | "city") => void;
   worldLabel?: string;
 }) {
   return (
@@ -46,6 +50,15 @@ export function GeoExplorerBreadcrumb({
         <Globe2 size={13} className="text-cyan-400" />
         {worldLabel}
       </button>
+      {continent && (
+        <>
+          <ChevronRight size={12} className="text-slate-500" />
+          <button type="button" onClick={() => onSelectLevel("continent")}
+            className="rounded-lg px-2 py-1 text-slate-200 transition hover:bg-white/10 hover:text-white">
+            {continent}
+          </button>
+        </>
+      )}
       {country && (
         <>
           <ChevronRight size={12} className="text-slate-500" />
@@ -115,6 +128,7 @@ export function GlobalTransactionsKpiStrip({
   currencyCode,
   onSelectCurrency,
   isFr = true,
+  locale = isFr ? "fr" : "en",
   stacked = false,
 }: {
   transactionsCount: number;
@@ -124,6 +138,7 @@ export function GlobalTransactionsKpiStrip({
   currencyCode?: string | null;
   onSelectCurrency?: () => void;
   isFr?: boolean;
+  locale?: string;
   stacked?: boolean;
 }) {
   return (
@@ -133,18 +148,18 @@ export function GlobalTransactionsKpiStrip({
     >
       <div className="min-w-0 rounded-2xl border border-cyan-400/25 bg-gradient-to-br from-[#071733]/95 to-[#040d1b]/95 p-3.5 shadow-lg shadow-cyan-950/20 backdrop-blur">
         <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-300">
-          <span className="truncate">{primaryMetricLabel || (isFr ? "Transactions" : "Transactions")}</span>
-          <TrendingUp size={13} className="shrink-0 text-cyan-400" />
+          <span className="truncate">{primaryMetricLabel || globalV3Text(locale, "Transactions", "Transactions")}</span>
+
         </div>
         <div className="mt-1.5 text-lg font-extrabold tabular-nums text-white sm:text-2xl">
-          {new Intl.NumberFormat(isFr ? "fr" : "en").format(transactionsCount)}
+          {new Intl.NumberFormat(locale).format(transactionsCount)}
         </div>
-        <CosmicSparkline stroke="#22d3ee" values={[10, 14, 13, 18, 24, 22, 30]} />
+
       </div>
 
       <div className="min-w-0 rounded-2xl border border-emerald-400/25 bg-gradient-to-br from-[#071a2f]/95 to-[#040d1b]/95 p-3.5 shadow-lg shadow-emerald-950/20 backdrop-blur">
         <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-300">
-          <span className="truncate">{isFr ? "Chiffre d'affaires" : "Revenue"}</span>
+          <span className="truncate">{globalV3Text(locale, "Chiffre d’affaires", "Revenue")}</span>
           {currencyCode ? (
             <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
               {currencyCode}
@@ -155,26 +170,27 @@ export function GlobalTransactionsKpiStrip({
               onClick={onSelectCurrency}
               className="shrink-0 rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px] font-bold text-cyan-200 hover:bg-cyan-500/30"
             >
-              {isFr ? "Devise" : "Currency"}
+              {globalV3Text(locale, "Devise", "Currency")}
             </button>
           ) : null}
         </div>
         <div className="mt-1.5 break-words text-lg font-extrabold leading-tight tabular-nums text-white sm:text-xl">
           {revenueLabel}
         </div>
-        <CosmicSparkline stroke="#34d399" values={[12, 16, 15, 20, 26, 29, 34]} />
+
       </div>
 
       <div className="min-w-0 rounded-2xl border border-violet-400/25 bg-gradient-to-br from-[#121132]/95 to-[#040d1b]/95 p-3.5 shadow-lg shadow-violet-950/20 backdrop-blur">
         <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-300">
-          <span className="truncate">{isFr ? "Pays actifs" : "Active countries"}</span>
+          <span className="truncate">{globalV3Text(locale, "Pays actifs", "Active countries")}</span>
           <Link href="/transactions" className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-bold text-cyan-300 hover:underline">
-            {isFr ? "Reçus" : "Receipts"} <ArrowRight size={10} />
+            {globalV3Text(locale, "Reçus", "Receipts")} <ArrowRight size={10} />
           </Link>
         </div>
-        <div className="mt-1.5 text-lg font-extrabold tabular-nums text-white sm:text-2xl">{activeCountries}</div>
-        <CosmicSparkline stroke="#a78bfa" values={[4, 6, 7, 8, 10, 11, Math.max(12, activeCountries)]} />
+        <div className="mt-1.5 text-lg font-extrabold tabular-nums text-white sm:text-2xl">{new Intl.NumberFormat(locale).format(activeCountries)}</div>
+
       </div>
     </div>
   );
 }
+

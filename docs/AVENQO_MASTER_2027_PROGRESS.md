@@ -4,40 +4,34 @@
 | Indicateur | Etat verifie |
 |---|---|
 | Mission | AVENQO MASTER 2027 — P0 + Finance Intelligence & Autonomous Accounting |
-| Observation | 2027-01-02T14:11:54-05:00 |
-| Etape active | 🔵 EXÉCUTION EN COURS — Consolidating remaining seven code/test/evidence paths on latest same-branch successor, preserving concurrent fixes. |
-| Dernier commit publie | [`42689c4ec9a4a01ac221dddbb7c02501742338ac`](https://github.com/Paulcioban1997/Avenqo-Platform-/commit/42689c4ec9a4a01ac221dddbb7c02501742338ac) |
-| PR active / derniere fusion | [#360](https://github.com/Paulcioban1997/Avenqo-Platform-/pull/360) - draft |
-| CI | 🟡 ATTENTE CI OU DÉPLOIEMENT — [53344285129](https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/53344285129) : 2/5 PASS (Flutter/Cron), Web bundle and backend Pyright running; successor fixes old fixtures. Original full CI 53339769158 failure evidence retained. |
-| CI post-fusion | [53339238458](https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/53339238458) - 5/5 PASS; backend log retrieved, 2704 cumulative passing executions incl 108 isolated PostgreSQL, 104 skipped, 39 deselected, zero Pyright errors; security 3/3 PASS conditional Falcon. |
+| Observation | 2027-01-02T15:19:46-05:00 |
+| Etape active | ⚪ EN ATTENTE — Wait on independent CI runs; hosted full certification blocked by disposable owner access |
+| Dernier commit publie | [`08deee8484ad6aaa923791830e2813220aeebb64`](https://github.com/Paulcioban1997/Avenqo-Platform-/commit/08deee8484ad6aaa923791830e2813220aeebb64) |
+| PR active / derniere fusion | [#361](https://github.com/Paulcioban1997/Avenqo-Platform-/pull/361) - draft |
+| CI | 🟡 ATTENTE CI OU DÉPLOIEMENT — [53351871054](https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/53351871054) : #361 four jobs PASS; Web 125 files / 1425 tests PASS incl seven gate tests, TypeScript and Next build PASS; Backend active |
+| CI post-fusion | [53350964816](https://github.com/Paulcioban1997/Avenqo-Platform-/actions/runs/53350964816) - 4/5 PASS on merge #360; backend running; security 3/3 PASS (Falcon conditional) |
 | Tests locaux (suites distinctes) | 🟠 PARTIELLEMENT VALIDÉ — PR en revue: 40 PASS; CPA: 37 PASS; i18n: 235 PASS; 0 FAIL lors de la derniere execution des suites locales; pas de certification Sandbox |
-| Fichiers locaux non publiés | 7 fichiers de code, de test ou de preuve dans les lots listés ci-dessous |
+| Fichiers locaux non publiés | 0 fichiers de code, de test ou de preuve dans les lots listés ci-dessous |
 | Politique CPA separee | 🟠 PARTIELLEMENT VALIDÉ — 37 tests locaux; pas de mandat ni de portail operationnel |
-| Inscription RO/TR | 235/235 isolated Vitest PASS incl. 44 pricing locale renders, original 89 billing cases and timezone DST/alias tests; 249/249 separate server country policy tests. Correction staged, not deployed. |
-| Securite | Both #359 postmerge and #360 separate security CI 3/3 PASS conditional Falcon; no Falcon activation. |
-| Railway Sandbox | 🟢 TERMINÉ ET VÉRIFIÉ pour SHA afc285e - SUCCESS `fd3f725d-5734-464d-8524-07c88afe6439` |
-| Render Sandbox | 🟢 TERMINÉ ET VÉRIFIÉ pour SHA afc285e - live `dep-dcsk37m7bikc73fu2hj0` |
-| Migration PostgreSQL | Hosted /ready migrations=ok on afc285e, isolated PostgreSQL 108 PASS; active 0142 candidate, hosted alembic head not independently queried |
-| Derniere etape terminee | Postmerge #359 CI 5/5 PASS and #360 full failed backend log reviewed; 7 migration test fixtures corrected without removing checks, 37/37 CPA local retest. |
+| Inscription RO/TR | 235 local PASS, 249 country policy PASS, deployed exact merge; RO first screen Romanian and six prices RON, TR annual TRY checked; not complete 44-language certification. |
+| Correctif initialisation inscription | PR #361 : draft published; not merged or deployed ; 7 tests locaux PASS |
+| Securite | #360 postmerge 3/3 native/conditional Falcon PASS; #361 SBOM PASS, native image scan active |
+| Railway Sandbox | 🟢 TERMINÉ ET VÉRIFIÉ pour SHA 775f539 - SUCCESS `4f9ee894-2f5b-4c58-bdf4-205799d5096a` |
+| Render Sandbox | 🟢 TERMINÉ ET VÉRIFIÉ pour SHA 775f539 - live `dep-dcslh2bncjis73d1dh7g` |
+| Migration PostgreSQL | Hosted /ready migrations=ok on 775f539; premerge isolated PostgreSQL 109/109 PASS including 0143 CPA; actual hosted alembic revision not independently queried. |
+| Derniere etape terminee | PR #360 merged and both Sandbox deployments verified; published narrow successor #361 for observed signup language flash |
 | Développement | 🟠 PARTIELLEMENT VALIDÉ — journal, closure, bank review, document stream, scenario and agent tool code implemented in distinct lots; not exhaustive |
-| Intégration | 🟠 PARTIELLEMENT VALIDÉ — PR #359 merged and verified deployed; CPA/i18n draft #360 published, awaiting isolated PostgreSQL and application integration. |
-| Automatisation | 2/5 jobs CI du candidat actuel; les tests locaux ne sont pas comptés comme CI |
-| Déploiement du candidat courant | 0/2 services; dernier SHA vérifié afc285e |
+| Intégration | 🟠 PARTIELLEMENT VALIDÉ — PR #360 deployed exact merge; draft successor #361 localized signup gate only. CPA route unmounted. |
+| Automatisation | 4/5 jobs CI du candidat actuel; les tests locaux ne sont pas comptés comme CI |
+| Déploiement du candidat courant | 0/2 services; dernier SHA vérifié 775f539 |
 | Stripe TEST / international | 40/249 pays avec 240 montants concordants (204 prix TEST, 34 devises); 209 sans tarif; aucun checkout ou facture certifie |
 | Rentabilite | 🔒 VALIDATION EXTERNE REQUISE — preuves fournisseurs incompletes; marge reelle inconnue |
 | Certifications fonctionnelles | 0/7 completes dans les preuves consolidees; preuves partielles conservees |
 | Préparation commerciale | NO-GO — factures fournisseurs réconciliées 0/13; marge réelle non établie |
 | Production | NO-GO |
-| Prochaine action | Fast-forward from verified 42689c4 with exact-head lease, publish only seven independent changes plus three docs. Supersede early intermediate CI only once to get one consolidated candidate; do not merge until green and CPA review. |
+| Prochaine action | Resume exact #360 postmerge 53350964816, #361 CI 53351871054 and security 53351871078 terminal. Validate all controls and exact head before Sandbox merge; no Production. Continue authorized test session setup and CPA integration after CI. |
 
 ### Developpements non publies — lot Finance
-- `pending_cpa_lot/backend/app/services/finance_cpa_mandate.py`
-- `pending_cpa_lot/tests/backend/test_finance_cpa_mandate.py`
-- `pending_cpa_lot/tests/security/test_platform_metrics_postgres.py`
-- `pending_signup_i18n/tests/backend/test_worldwide_catalogs_and_sector_ai.py`
-- `pending_signup_i18n/web/src/lib/worldwide-location.ts`
-- `pending_signup_i18n/web/tests/locale-region.test.tsx`
-- `docs/AVENQO_MASTER_2027_COUNTRY_PAYMENT_MATRIX.csv`
 
 ### Lot CPA - publié PR #360 (brouillon)
 - `work/finance2027/pending_cpa_lot/alembic/versions/0143_finance_cpa_mandates.py`
@@ -66,6 +60,11 @@
 - `work/finance2027/pending_signup_i18n/web/tests/pricing-region-initialization.test.tsx`
 - `work/finance2027/pending_signup_i18n/web/tests/signup-visible-copy.test.ts`
 
+### Correctif de langue publie - PR #361
+- `web/src/app/signup/page.tsx`
+- `web/src/components/onboarding/signup-region-gate.tsx`
+- `web/tests/signup-region-gate.test.tsx`
+
 ### Certifications restantes
 - ⚪ EN ATTENTE — Onboarding 10 steps and workspace
 - ⚪ EN ATTENTE — Stripe TEST lifecycle and signed replay
@@ -77,9 +76,10 @@
 
 ### Blocages
 - 13 supplier invoices not fully reconciled; actual margin not certified. Real antivirus scanning of 5/10GB requires compatible capacity, not purchased.
-- CPA local PostgreSQL initdb blocked by missing system share/postgres.bki; Docker engine unavailable. Run full 0143 migration in successor CI; do not mount before PostgreSQL RLS checks.
 - Stripe TEST 209 country quotes unavailable (200 review required, 2 blocked, 7 missing active master catalog). Provider support and FX provenance for seven require verification before provisioning; actual Railway account identity/checkout/invoices not certified.
 - Both Sandbox PostgreSQL services have 5,000 MB physical volume, zero configured backup schedules and PITR off according to Railway. No new backup or paid capacity activated. Verify app database binding, retention and restoration before certification; object file storage is separate.
+- CPA isolated PostgreSQL premerge PASS; router deliberately unmounted, application integration and hosted genuine accepted mandate remain outstanding.
+- AVENQO_CERT_TOKEN_A/B not present; two verified, activated disposable owners with exact test tenant IDs and accounting permissions needed for hosted journal scenario. No protected company touched.
 
 <!-- CURRENT_EXECUTION_SNAPSHOT_END -->
 # AVENQO MASTER 2027 — Point de contrôle P0 + Finance
@@ -254,3 +254,14 @@ Date de reprise : 2027-01-01 (Montréal). État non final. Production NO-GO jusq
 - 2027-01-02T00:52:48.4112321-05:00: 22 tests du lot CPA local PASS apres correction de l'environnement (modele exact #358). Persistance SQLite et cycle issue/accept/revoke, rejeu idempotent, refus autre tenant et expiration; aucune adhesion ni privilege modifie. Ce service est non expose et non integre auth, aucune certification Sandbox. Voice CI #358 en cours.
 
 - 2027-01-02T00:54:40.0252825-05:00: lot CPA local 24 tests PASS; migration 0143 preparee, table tenant-only, RLS FORCE et permissions SQL minimales, trigger immutabilite/revocation monotone (PostgreSQL non teste), replay SQLite non destructif. Ne pas publier isolément ni accorder d'acces avant integration auth, revocation sessions et audit. Revision a reverifier apres #358.
+
+## 2027-01-02 — Finance / Cosmic Premium / inscription 10 (lot suivant de #361)
+- Dernier Sandbox vérifié: 775f539e5a0103c1be41b37d48d6681237e0a0f9. #360 postmerge CI 53350964816 et #361 CI 53351871054: 4/5 (Backend actif au dernier contrôle); #361 security 53351871078 3/3 avec Falcon conditionnel.
+- Lot local: vraie navigation publique 10 étapes, formulaire et prix de l'offre avant création de compte, aucun appel Stripe avant vérification; reprise du parcours authentifié existant (SetupIntent/consentements) avec échec fermé si statut inconnu, affichage masqué serveur, pas de confusion entre confirmation Stripe et activation payante.
+- 44 variantes linguistiques du nouveau titre, statut et instruction; traduction complète de tous les écrans non certifiée.
+- Globe: réutilisation de Three.js existant; suppression de trois sparklines fictives dès les données réelles; ajout continent si fourni; vue satellite inclinée n'est pas une ville 3D géométrique. Aucune nouvelle licence ni terrain/bâtiments 3D ajoutés.
+- Transactions: protection des exports CSV, réponses obsolètes annulées/ignorées, sélection réinitialisée par source/page, identification explicite des copies.
+- Validation locale: 5 suites ciblées, 101 PASS, 0 FAIL, sur composants et catalogues du candidat dans harness isolé avec API/WebGL simulés. Pas de certification navigateur hébergé, pas de paiement Stripe effectué. Tests CI complets encore requis.
+- Les limites de crédits et stockage observées sur le catalogue existant divergent du nouveau tableau fourni par Paul. Aucun tarif ou droit historique changé. Établir politique versionnée des nouvelles offres avant modification.
+- Branche prévue: codex/avenqo-master-2027-payment-cosmic-integrity, parent 08deee8484ad6aaa923791830e2813220aeebb64 (#361); ne pas ouvrir de PR à diff dupliqué avant fusion de #361.
+- 0/7 certifications intégrales. Production NO-GO. Prochaine action: vérifier CI #360/#361, fusionner uniquement après PASS et ouvrir le successeur sur Sandbox; poursuivre valid. fonctionnelles avec deux comptes QA isolés.

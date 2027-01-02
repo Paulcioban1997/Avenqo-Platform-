@@ -51,9 +51,9 @@ describe("Phase 5A: 9-step signup wizard & My Day workspace", () => {
     }) as unknown as typeof fetch;
   });
 
-  it("renders 9 steps and displays Step 5 Enterprise Configuration after Sector without team size field", async () => {
+  it("renders 10 steps and displays Step 5 Enterprise Configuration after Sector without team size field", async () => {
     render(<CosmicSignupWizard />);
-    expect(screen.getByText(/Étape 1 sur 9/i)).toBeTruthy();
+    expect(screen.getByText(/Étape 1 sur 10/i)).toBeTruthy();
 
     // Workspace configuration starts without a separate age gate.
     expect(screen.queryByTestId("age-eligibility-gate")).toBeNull();
@@ -109,3 +109,4 @@ describe("Phase 5A: 9-step signup wizard & My Day workspace", () => {
     expect(screen.getByText(/0 crédit IA consommé/i)).toBeTruthy();
   });
 });
+
