@@ -11,13 +11,14 @@ from sqlalchemy.orm import Session
 
 from backend.app.config.settings import get_settings
 from backend.app.core.error_localization import catalog_message, localized_api_message
-from backend.app.core.permission_grants import effective_permissions
+from backend.app.core.permission_grants import effective_permissions, encode_grants
+from backend.app.core.tenant_permission_scope import TenantPermissionScopeRequired, target_permission_grants
 from backend.app.core.platform_privacy import is_platform_operator, require_business_identity
 from backend.app.core.rate_limit import rate_limit
 from backend.app.database import get_db
 from backend.app.dependencies.auth import CurrentIdentity, get_account_notifier, get_auth_service, get_current_identity
 from backend.app.models import AuditLogEntry, AuthSession, Company, CompanyMembership, User
-from backend.app.models.base import CompanyStatus, OnboardingStatus
+from backend.app.models.base import CompanyStatus, OnboardingStatus, UserRole
 from backend.app.core.locale_catalog import BY_BCP47, BY_LOCALE, resolve_locale
 from backend.app.schemas.auth import (
     AuthResponse,
@@ -576,18 +577,48 @@ def switch_tenant(
             detail="Organisation inactive",
         )
 
-    # Preserve the existing primary membership and never carry its role into
-    # another organization. Platform administration grants no tenant bypass.
+    # Serialize workspace changes for the same account. A request authenticated
+    # before a concurrent switch must not mint a session in the new workspace.
+    source_company_id = identity.company_id
+    locked_user = db.scalar(select(User).where(User.id == identity.user.id).with_for_update()
+                            .execution_options(populate_existing=True))
+    if locked_user is None or locked_user.company_id != source_company_id:
+        raise HTTPException(409, "workspace_session_changed")
+    if identity.auth_session is not None:
+        db.refresh(identity.auth_session)
+        if identity.auth_session.revoked_at is not None:
+            raise HTTPException(409, "workspace_session_changed")
+    # Re-read target after taking the same account lock used by grant changes.
+    membership = db.scalar(select(CompanyMembership).where(
+        CompanyMembership.user_id == locked_user.id,
+        CompanyMembership.company_id == target_company.id,
+        CompanyMembership.is_active.is_(True),
+    ).execution_options(populate_existing=True))
+
     source_membership = db.scalar(select(CompanyMembership).where(
         CompanyMembership.user_id == identity.user.id,
-        CompanyMembership.company_id == identity.company_id,
+        CompanyMembership.company_id == source_company_id,
     ))
-    if source_membership is None:
-        db.add(CompanyMembership(user_id=identity.user.id, company_id=identity.company_id,
-                                 role=identity.user.role, is_active=True))
-    source_company_id = identity.company_id
-    if membership is not None:
-        identity.user.role = membership.role
+    if source_membership is not None and not source_membership.is_active:
+        raise HTTPException(403, "membership_inactive")
+    if target_company.id != source_company_id:
+        if membership is None:  # invariant checked above
+            raise HTTPException(403, "membership_inactive")
+        try:
+            target_grants = target_permission_grants(locked_user.permission_grants,
+                initialized=membership.permission_scope_initialized, target_grants=membership.permission_grants)
+        except TenantPermissionScopeRequired as exc:
+            raise HTTPException(409, detail={"code": "tenant_specific_permissions_required"}) from exc
+        if source_membership is None:
+            source_membership = CompanyMembership(user_id=locked_user.id, company_id=source_company_id,
+                                                  role=locked_user.role, is_active=True)
+            db.add(source_membership)
+        source_membership.permission_grants = locked_user.permission_grants
+        source_membership.permission_scope_initialized = True
+        membership.permission_grants = target_grants
+        membership.permission_scope_initialized = True
+        locked_user.role = membership.role
+        locked_user.permission_grants = target_grants
     now = datetime.now(timezone.utc)
     for session in db.scalars(select(AuthSession).where(AuthSession.user_id == identity.user.id,
                                                        AuthSession.revoked_at.is_(None))):
@@ -608,6 +639,65 @@ def switch_tenant(
         company=_company_response(target_company),
         organizations=_get_user_organizations(db, identity.user),
     )
+
+
+class MembershipPermissionsRequest(BaseModel):
+    permissions: list[str] = Field(max_length=100)
+
+
+@router.put("/organizations/{company_id}/memberships/{user_id}/permissions")
+def configure_membership_permissions(
+    company_id: UUID,
+    user_id: UUID,
+    payload: MembershipPermissionsRequest,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Explicitly authorize individualized rights in an existing affiliation.
+
+    This does not create a membership, promote its role, or grant CPA status.
+    Only the tenant owner can configure an already-authorized member.
+    """
+    require_business_identity(identity.user)
+    if company_id != identity.company_id:
+        raise HTTPException(404, "membership_not_found")
+    owner = identity.user
+    allowed = set(effective_permissions(owner))
+    if owner.role != UserRole.OWNER or "users:manage" not in allowed or owner.id == user_id:
+        raise HTTPException(403, "membership_permission_management_forbidden")
+    member = db.scalar(select(CompanyMembership).where(
+        CompanyMembership.company_id == company_id, CompanyMembership.user_id == user_id,
+        CompanyMembership.is_active.is_(True),
+    ))
+    if member is None:
+        raise HTTPException(404, "membership_not_found")
+    user = db.scalar(select(User).where(User.id == user_id).with_for_update()
+                     .execution_options(populate_existing=True))
+    if user is None or not user.is_active or is_platform_operator(user):
+        raise HTTPException(403, "membership_permission_management_forbidden")
+    db.refresh(member)
+    if not member.is_active or member.role == UserRole.OWNER:
+        raise HTTPException(403, "membership_permission_management_forbidden")
+    requested = tuple(dict.fromkeys(payload.permissions))
+    if not set(requested).issubset(allowed) or set(requested) & {"company:manage", "billing:manage"}:
+        raise HTTPException(403, "permission_grant_not_authorized")
+    encoded = encode_grants(requested)
+    member.permission_grants = encoded
+    member.permission_scope_initialized = True
+    if user.company_id == company_id:
+        user.permission_grants = encoded
+        now = datetime.now(timezone.utc)
+        for auth_session in db.scalars(select(AuthSession).where(
+            AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None),
+        )):
+            auth_session.revoked_at = now
+    db.add(AuditLogEntry(actor_user_id=owner.id, company_id=company_id,
+                        action="membership_permissions_configured", target_type="company_membership",
+                        target_id=str(member.id), safe_metadata={"permission_count": len(requested)}))
+    db.commit()
+    from backend.app.core.cache import tenant_cache
+    tenant_cache.invalidate_tenant(company_id)
+    return {"company_id": str(company_id), "user_id": str(user_id), "permissions": list(requested)}
 
 
 @router.post("/logout", response_model=MessageResponse)
@@ -710,3 +800,4 @@ def submit_minor_eligibility_application(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+

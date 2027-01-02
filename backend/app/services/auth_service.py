@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from backend.app.config.settings import get_settings
+from backend.app.core.platform_privacy import is_platform_operator
 from backend.app.core.security import (
     create_access_token,
     decode_access_token,
@@ -442,6 +443,7 @@ class AuthService:
             if user is not None:
                 self._register_failure(user, ip_address, user_agent, now)
             raise AuthenticationError("Email ou mot de passe incorrect")
+        self._assert_active_membership(user)
         if user.email_verified_at is None:
             raise AuthenticationError("L'adresse email doit être vérifiée")
         if getattr(user, "mfa_enabled", False):
@@ -498,6 +500,17 @@ class AuthService:
             )
         )
 
+    def _assert_active_membership(self, user: User) -> None:
+        # Older primary accounts without a membership row remain supported;
+        # an explicitly revoked membership must never be treated as absent.
+        if is_platform_operator(user):
+            return
+        active = self._session.scalar(select(CompanyMembership.is_active).where(
+            CompanyMembership.user_id == user.id, CompanyMembership.company_id == user.company_id,
+        ))
+        if active is False:
+            raise AuthenticationError("Session invalide ou expirée")
+
     def authenticate(self, access_token: str) -> tuple[AuthSession, User]:
         try:
             claims = decode_access_token(access_token)
@@ -521,6 +534,7 @@ class AuthService:
             or auth_session.user.company_id != company_id
         ):
             raise AuthenticationError("Session invalide ou expirée")
+        self._assert_active_membership(auth_session.user)
         return auth_session, auth_session.user
 
     def refresh(self, refresh_token: str) -> AuthResult:
@@ -536,6 +550,7 @@ class AuthService:
         ):
             raise AuthenticationError("Refresh token invalide ou expiré")
 
+        self._assert_active_membership(auth_session.user)
         rotated_refresh_token = generate_token()
         auth_session.token_hash = hash_token(rotated_refresh_token)
         access_token, access_expires_at = create_access_token(
@@ -680,4 +695,5 @@ class AuthService:
     @staticmethod
     def _aware(value: datetime) -> datetime:
         return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
 

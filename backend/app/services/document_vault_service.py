@@ -12,13 +12,14 @@ SECURITY & INFRASTRUCTURE INVARIANTS:
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
-import hmac
 import io
 import os
 import re
 import time
 import zipfile
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -28,10 +29,14 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.app.config.settings import get_settings
+from backend.app.core.platform_privacy import is_platform_operator
 from backend.app.models.base import UserRole
 from backend.app.models.commercial_documents import CompanyVaultDocument
 from backend.app.models.company import Company
 from backend.app.models.user import User
+from backend.app.services.document_stream_delivery import iter_document_bytes, sign_document_grant, verify_document_grant
+from backend.app.services.tenant_rls import apply_tenant_rls
+from backend.app.services.document_stream_scan import ScanResult, document_read_allowed, scan_document_stream
 
 MIB = 1024 ** 2
 GIB = 1024 ** 3
@@ -52,6 +57,7 @@ PLAN_MAX_FILE_BYTES: dict[str, int] = {
 }
 
 MULTIPART_CHUNK_BYTES = 8 * MIB
+MAX_BUFFERED_DOWNLOAD_BYTES = 100 * MIB
 
 class StorageLimitExceededError(ValueError):
     """Raised when an upload exceeds the plan single-file limit or total quota (maps to HTTP 413)."""
@@ -396,6 +402,19 @@ class DocumentVaultService:
             raise
 
         storage_key = key if s3_cfg else str(local_path)
+        scan_result = await asyncio.to_thread(
+            self._scan_stored_payload, backend, storage_key, total_bytes,
+            max_file_bytes, hasher.hexdigest()
+        )
+        # Recheck under the same company lock as direct multipart reservations.
+        self._lock_storage_company(company_id)
+        current_quota = self.storage_quota(company_id)
+        if total_bytes > int(current_quota["available_bytes"]) or total_bytes > int(current_quota["max_file_bytes"]):
+            if s3_cfg:
+                self._s3_client(s3_cfg).delete_object(Bucket=s3_cfg["bucket"], Key=key)
+            elif local_path is not None:
+                local_path.unlink(missing_ok=True)
+            raise StorageLimitExceededError("Quota de stockage de votre abonnement dépassé.")
         doc = CompanyVaultDocument(
             company_id=company_id,
             source_module=source_module,
@@ -411,13 +430,74 @@ class DocumentVaultService:
             version_number=1,
             is_original=is_original,
             visibility_roles_json=[],
-            metadata_json={"multipart": bool(parts)},
+            metadata_json={"multipart": bool(parts), **self._scan_metadata(scan_result)},
             uploaded_by_user_id=uploaded_by_user_id,
         )
         self._db.add(doc)
         self._db.commit()
         self._db.refresh(doc)
         return doc
+
+    def _lock_storage_company(self, company_id: UUID) -> None:
+        if self._db.get_bind().dialect.name == "postgresql":
+            self._db.execute(
+                select(Company.id).where(Company.id == company_id).with_for_update()
+            ).scalar_one_or_none()
+
+    def _scan_options(self) -> dict[str, Any]:
+        """Private scanner only; never infer antivirus availability from signature checks."""
+        try:
+            timeout = min(900.0, max(1.0, float(os.getenv("DOCUMENT_SCAN_TIMEOUT_SECONDS", "60"))))
+            port = int(os.getenv("DOCUMENT_CLAMD_PORT", "3310"))
+            clamd_max_bytes = int(os.getenv("DOCUMENT_CLAMD_MAX_BYTES", str(100 * MIB)))
+        except ValueError:
+            timeout, port, clamd_max_bytes = 60.0, 0, 0
+        return {
+            "clamd_host": (os.getenv("DOCUMENT_CLAMD_HOST") or "").strip() or None,
+            "clamd_port": port,
+            "clamd_max_bytes": clamd_max_bytes,
+            "timeout_seconds": timeout,
+            "require_antivirus": (os.getenv("DOCUMENT_ANTIVIRUS_REQUIRED") or "").strip().lower() in {"1", "true", "yes", "on"},
+        }
+
+    def _scan_stored_payload(
+        self, backend: str, key: str, size: int, max_bytes: int, claimed_sha: str | None
+    ) -> ScanResult:
+        options = self._scan_options()
+        try:
+            if backend == "s3":
+                cfg = self._s3_config()
+                if not cfg:
+                    return ScanResult("pending", 0, None, "stream", "storage_unavailable")
+                body = self._s3_client(cfg).get_object(Bucket=cfg["bucket"], Key=key)["Body"]
+                try:
+                    return scan_document_stream(
+                        body.iter_chunks(chunk_size=MIB), expected_bytes=size, max_bytes=max_bytes,
+                        claimed_sha256=claimed_sha, **options,
+                    )
+                finally:
+                    body.close()
+            path = Path(key)
+            with path.open("rb") as source:
+                return scan_document_stream(
+                    iter(lambda: source.read(MIB), b""), expected_bytes=size, max_bytes=max_bytes,
+                    claimed_sha256=claimed_sha, **options,
+                )
+        except Exception:
+            # Storage errors and timeouts never imply a clean document; avoid
+            # exposing object contents, storage credentials or scanner errors.
+            return ScanResult("pending", 0, None, "stream", "storage_scan_failed")
+
+    @staticmethod
+    def _scan_metadata(result: ScanResult) -> dict[str, Any]:
+        return {
+            "scan_status": result.status,
+            "scan_engine": result.engine,
+            "scan_reason": result.reason,
+            "sha256_verified": result.sha256 is not None and result.reason != "sha256_mismatch",
+            "scan_byte_count": result.byte_count,
+            "scan_completed_at": datetime.now(timezone.utc).isoformat(),
+        }
 
     def _store_bytes(self, company_id: UUID, sha256_hex: str, filename: str, content: bytes, mime_type: str) -> tuple[str, str]:
         safe_name = _safe_filename(filename)[:64]
@@ -442,27 +522,35 @@ class DocumentVaultService:
         path.write_bytes(content)
         return "local_volume", str(path)
 
-    def _read_bytes(self, doc: CompanyVaultDocument) -> bytes:
+    def _stream_bytes(self, doc: CompanyVaultDocument) -> Iterator[bytes]:
+        # Capture metadata while the authenticated DB session is active.
+        expected = int(doc.byte_size or 0)
+        key = str(doc.storage_key)
         if doc.storage_backend == "s3":
-            s3_cfg = self._s3_config()
-            if not s3_cfg:
-                raise RuntimeError("Stockage S3 non configuré pour lire ce document.")
-            import boto3  # type: ignore[import-untyped]
+            cfg = self._s3_config()
+            if not cfg:
+                raise RuntimeError("Document storage unavailable.")
+            def read_s3() -> Iterator[bytes]:
+                client = self._s3_client(cfg)
+                try:
+                    yield from iter_document_bytes(
+                        lambda: client.get_object(Bucket=cfg["bucket"], Key=key)["Body"],
+                        expected,
+                    )
+                finally:
+                    client.close()
+            return read_s3()
+        path = Path(key)
+        if not path.is_file():
+            raise FileNotFoundError("Document storage object not found.")
+        if path.stat().st_size != expected:
+            raise OSError("Stored document length mismatch")
+        return iter_document_bytes(lambda: path.open("rb"), expected)
 
-            kwargs: dict[str, Any] = {
-                "aws_access_key_id": s3_cfg["ak"],
-                "aws_secret_access_key": s3_cfg["sk"],
-                "region_name": s3_cfg["region"],
-            }
-            if s3_cfg["endpoint"]:
-                kwargs["endpoint_url"] = s3_cfg["endpoint"]
-            client = boto3.client("s3", **kwargs)
-            resp = client.get_object(Bucket=s3_cfg["bucket"], Key=doc.storage_key)
-            return bytes(resp["Body"].read())
-        path = Path(doc.storage_key)
-        if not path.exists():
-            raise FileNotFoundError("Fichier introuvable dans le coffre documentaire.")
-        return path.read_bytes()
+    def _read_bytes(self, doc: CompanyVaultDocument) -> bytes:
+        if int(doc.byte_size or 0) > MAX_BUFFERED_DOWNLOAD_BYTES:
+            raise StorageLimitExceededError("Use an individual streaming download.")
+        return b"".join(self._stream_bytes(doc))
 
     def store_document(
         self,
@@ -488,11 +576,23 @@ class DocumentVaultService:
     ) -> CompanyVaultDocument:
         if not skip_upload_scan:
             validate_upload_security(filename, mime_type, content)
+        self._lock_storage_company(company_id)
         quota = self.storage_quota(company_id)
-        if quota["used_bytes"] + len(content) > quota["quota_bytes"]:
+        if len(content) > int(quota["available_bytes"]) or len(content) > int(quota["max_file_bytes"]):
             raise ValueError("Quota de stockage de votre abonnement dépassé.")
 
         sha256_hex = hashlib.sha256(content).hexdigest()
+        scan_meta: dict[str, Any] = {}
+        metadata = {
+            key: value for key, value in (metadata or {}).items()
+            if not key.startswith("scan_") and key != "sha256_verified"
+        }
+        if not skip_upload_scan:
+            result = scan_document_stream(
+                [content], expected_bytes=len(content), max_bytes=MAX_UPLOAD_BYTES,
+                claimed_sha256=sha256_hex, **self._scan_options(),
+            )
+            scan_meta = self._scan_metadata(result)
         # Deduplicate identical canonical references within the same company + linked entity
         if linked_sale_id and document_kind:
             existing = self._db.scalar(
@@ -538,7 +638,7 @@ class DocumentVaultService:
             linked_entity_id=linked_entity_id,
             is_original=is_original,
             visibility_roles_json=list(visibility_roles or []),
-            metadata_json=dict(metadata or {}),
+            metadata_json={**dict(metadata or {}), **scan_meta},
             uploaded_by_user_id=uploaded_by_user_id,
         )
         self._db.add(doc)
@@ -825,9 +925,19 @@ class DocumentVaultService:
         return user.role.value.lower() in allowed
 
     def _assert_not_quarantined(self, doc: CompanyVaultDocument) -> None:
-        scan_status = str((doc.metadata_json or {}).get("scan_status") or "").strip().lower()
-        if scan_status in {"quarantined", "infected"}:
+        if not document_read_allowed(doc.metadata_json or {}, require_antivirus=self._scan_options()["require_antivirus"]):
             raise PermissionError("Ce document est placé en quarantaine pour vérification de sécurité.")
+
+    def _can_return_deduplicated(self, doc: CompanyVaultDocument, actor_id: UUID | None) -> bool:
+        meta = doc.metadata_json or {}
+        if not meta.get("sha256_verified") or meta.get("scan_status") not in {"clean", "signature_clean"}:
+            return False
+        if not document_read_allowed(meta, require_antivirus=self._scan_options()["require_antivirus"]):
+            return False
+        if actor_id is None:
+            return False
+        actor = self._db.get(User, actor_id)
+        return actor is not None and self._can_view(actor, doc)
 
     def init_multipart_upload(
         self,
@@ -871,7 +981,7 @@ class DocumentVaultService:
                     func.coalesce(CompanyVaultDocument.document_kind, "") != "multipart_pending",
                 )
             )
-            if existing is not None:
+            if existing is not None and self._can_return_deduplicated(existing, uploaded_by_user_id):
                 return {
                     "deduplicated": True,
                     "session_id": str(existing.id),
@@ -880,9 +990,7 @@ class DocumentVaultService:
                 }
 
         # Atomic lock on company row in PostgreSQL before quota check
-        dialect = getattr(getattr(self._db.get_bind(), "dialect", None), "name", "")
-        if dialect == "postgresql":
-            self._db.execute(select(Company.id).where(Company.id == company_id).with_for_update()).scalar_one_or_none()
+        self._lock_storage_company(company_id)
 
         quota = self.storage_quota(company_id)
         max_file_bytes = int(quota["max_file_bytes"])
@@ -953,7 +1061,9 @@ class DocumentVaultService:
             "ai_credits_consumed": 0,
         }
 
-    def _get_pending_multipart(self, company_id: UUID, session_id: UUID) -> CompanyVaultDocument:
+    def _get_pending_multipart(
+        self, company_id: UUID, session_id: UUID, actor_user_id: UUID | None = None
+    ) -> CompanyVaultDocument:
         doc = self._db.scalar(
             select(CompanyVaultDocument).where(
                 CompanyVaultDocument.id == session_id,
@@ -963,6 +1073,12 @@ class DocumentVaultService:
         )
         if doc is None or (doc.metadata_json or {}).get("upload_status") != "pending":
             raise FileNotFoundError("Session de téléversement introuvable ou expirée.")
+        if actor_user_id is not None:
+            actor = self._db.get(User, actor_user_id)
+            if actor is None or actor.company_id != company_id or (
+                doc.uploaded_by_user_id != actor_user_id and actor.role not in {UserRole.OWNER, UserRole.ADMIN}
+            ):
+                raise FileNotFoundError("Session de téléversement introuvable ou expirée.")
         return doc
 
     def list_multipart_parts(
@@ -970,9 +1086,10 @@ class DocumentVaultService:
         *,
         company_id: UUID,
         session_id: UUID,
+        actor_user_id: UUID | None = None,
     ) -> dict[str, Any]:
         """List already-uploaded parts for resumable multipart uploads after interruption."""
-        doc = self._get_pending_multipart(company_id, session_id)
+        doc = self._get_pending_multipart(company_id, session_id, actor_user_id)
         meta = dict(doc.metadata_json or {})
         upload_id = str(meta["s3_upload_id"])
         uploaded_parts: list[dict[str, Any]] = []
@@ -1014,12 +1131,13 @@ class DocumentVaultService:
         *,
         company_id: UUID,
         session_id: UUID,
+        actor_user_id: UUID | None = None,
         part_number: int,
         expires_in_seconds: int = 900,
     ) -> dict[str, Any]:
         if part_number < 1 or part_number > 10_000:
             raise ValueError("Numéro de bloc invalide (1 à 10 000).")
-        doc = self._get_pending_multipart(company_id, session_id)
+        doc = self._get_pending_multipart(company_id, session_id, actor_user_id)
         meta = dict(doc.metadata_json or {})
         upload_id = str(meta["s3_upload_id"])
         ttl = min(max(int(expires_in_seconds), 60), 3600)
@@ -1051,6 +1169,7 @@ class DocumentVaultService:
         *,
         company_id: UUID,
         session_id: UUID,
+        actor_user_id: UUID | None = None,
         parts: list[dict[str, Any]],
         sha256_hex: str | None = None,
         actual_bytes_override: int | None = None,
@@ -1059,7 +1178,8 @@ class DocumentVaultService:
         """Complete multipart upload, verify actual HeadObject size, apply dedup & scan status."""
         from sqlalchemy.orm.attributes import flag_modified
 
-        doc = self._get_pending_multipart(company_id, session_id)
+        self._lock_storage_company(company_id)
+        doc = self._get_pending_multipart(company_id, session_id, actor_user_id)
         meta = dict(doc.metadata_json or {})
         upload_id = str(meta["s3_upload_id"])
         expected_bytes = int(meta.get("expected_bytes") or 0)
@@ -1099,8 +1219,16 @@ class DocumentVaultService:
                 self._db.commit()
                 raise StorageLimitExceededError("La taille réelle du fichier dépasse votre quota autorisé.")
 
-        norm_sha = (sha256_hex or doc.sha256_hex or "").strip().lower()
-        if norm_sha and len(norm_sha) == 64:
+        claimed_sha = (sha256_hex or doc.sha256_hex or "").strip().lower() or None
+        result = self._scan_stored_payload(
+            doc.storage_backend, doc.storage_key, actual_size,
+            int(quota["max_file_bytes"]), claimed_sha,
+        )
+        # An internal caller may explicitly quarantine, never override a pending or failed scan.
+        if scan_status.strip().lower() in {"quarantined", "infected"}:
+            result = ScanResult("quarantined", result.byte_count, result.sha256, result.engine, "manual_quarantine")
+        norm_sha = result.sha256 or ""
+        if result.status in {"clean", "signature_clean"} and norm_sha:
             existing = self._db.scalar(
                 select(CompanyVaultDocument).where(
                     CompanyVaultDocument.company_id == company_id,
@@ -1110,7 +1238,7 @@ class DocumentVaultService:
                     func.coalesce(CompanyVaultDocument.document_kind, "") != "multipart_pending",
                 )
             )
-            if existing is not None:
+            if existing is not None and self._can_return_deduplicated(existing, actor_user_id or doc.uploaded_by_user_id):
                 if doc.storage_backend == "s3" and s3_cfg:
                     try:
                         self._s3_client(s3_cfg).delete_object(Bucket=s3_cfg["bucket"], Key=doc.storage_key)
@@ -1120,15 +1248,13 @@ class DocumentVaultService:
                 self._db.commit()
                 return {"deduplicated": True, "document": self.serialize(existing), "ai_credits_consumed": 0}
 
-        safe_scan = scan_status.strip().lower() if scan_status.strip().lower() in {"clean", "quarantined", "infected", "pending"} else "clean"
         doc.document_kind = "upload"
         doc.byte_size = actual_size
-        if norm_sha and len(norm_sha) == 64:
-            doc.sha256_hex = norm_sha
+        doc.sha256_hex = norm_sha
         doc.deleted_at = None
         meta["upload_status"] = "completed"
         meta["reserved"] = False
-        meta["scan_status"] = safe_scan
+        meta.update(self._scan_metadata(result))
         meta["completed_at"] = datetime.now(timezone.utc).isoformat()
         doc.metadata_json = meta
         flag_modified(doc, "metadata_json")
@@ -1136,8 +1262,9 @@ class DocumentVaultService:
         self._db.refresh(doc)
         return {"deduplicated": False, "document": self.serialize(doc), "ai_credits_consumed": 0}
 
-    def abort_multipart_upload(self, *, company_id: UUID, session_id: UUID) -> dict[str, Any]:
-        doc = self._get_pending_multipart(company_id, session_id)
+    def abort_multipart_upload(self, *, company_id: UUID, session_id: UUID, actor_user_id: UUID | None = None) -> dict[str, Any]:
+        self._lock_storage_company(company_id)
+        doc = self._get_pending_multipart(company_id, session_id, actor_user_id)
         meta = dict(doc.metadata_json or {})
         s3_cfg = self._s3_config()
         if doc.storage_backend == "s3" and s3_cfg:
@@ -1153,32 +1280,77 @@ class DocumentVaultService:
         self._db.commit()
         return {"aborted": True, "session_id": str(session_id), "ai_credits_consumed": 0}
 
-    def get_document_bytes(self, user: User, document_id: UUID) -> tuple[CompanyVaultDocument, bytes]:
+    def rescan_document(self, user: User, document_id: UUID) -> dict[str, Any]:
+        """Retry an incomplete scan without allowing a quarantined file to be released."""
         doc = self._db.scalar(
             select(CompanyVaultDocument).where(
                 CompanyVaultDocument.id == document_id,
                 CompanyVaultDocument.company_id == user.company_id,
+                CompanyVaultDocument.deleted_at.is_(None),
+            ).with_for_update()
+        )
+        if doc is None or not self._can_view(user, doc) or (
+            doc.uploaded_by_user_id != user.id and user.role not in {UserRole.OWNER, UserRole.ADMIN}
+        ):
+            raise FileNotFoundError("Document introuvable ou accès refusé.")
+        meta = dict(doc.metadata_json or {})
+        if meta.get("scan_status") in {"quarantined", "infected"}:
+            raise PermissionError("Ce document exige une revue de sécurité.")
+        quota = self.storage_quota(user.company_id)
+        result = self._scan_stored_payload(
+            doc.storage_backend, doc.storage_key, int(doc.byte_size or 0),
+            int(quota["max_file_bytes"]), doc.sha256_hex or None,
+        )
+        meta.update(self._scan_metadata(result))
+        doc.metadata_json = meta
+        if result.sha256 is not None and result.reason != "sha256_mismatch":
+            doc.sha256_hex = result.sha256
+        self._db.commit()
+        self._db.refresh(doc)
+        return self.serialize(doc)
+
+    def get_download_document(self, user: User, document_id: UUID) -> CompanyVaultDocument:
+        doc = self._db.scalar(
+            select(CompanyVaultDocument).where(
+                CompanyVaultDocument.id == document_id,
+                CompanyVaultDocument.company_id == user.company_id,
+                CompanyVaultDocument.deleted_at.is_(None),
+                func.coalesce(CompanyVaultDocument.document_kind, "") != "multipart_pending",
             )
         )
         if doc is None or not self._can_view(user, doc):
             raise FileNotFoundError("Document introuvable ou accès refusé.")
         self._assert_not_quarantined(doc)
+        return doc
+
+    def get_document_bytes(self, user: User, document_id: UUID) -> tuple[CompanyVaultDocument, bytes]:
+        doc = self.get_download_document(user, document_id)
         return doc, self._read_bytes(doc)
+
+    def get_document_stream(self, user: User, document_id: UUID) -> tuple[CompanyVaultDocument, Iterator[bytes]]:
+        doc = self.get_download_document(user, document_id)
+        return doc, self._stream_bytes(doc)
 
     def build_zip(self, user: User, document_ids: list[UUID]) -> bytes:
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
             used_names: set[str] = set()
+            cumulative_bytes = 0
             for doc_id in document_ids[:50]:
                 try:
-                    doc, raw = self.get_document_bytes(user, doc_id)
+                    doc = self.get_download_document(user, doc_id)
                 except FileNotFoundError:
                     continue
+                cumulative_bytes += int(doc.byte_size or 0)
+                if cumulative_bytes > MAX_BUFFERED_DOWNLOAD_BYTES:
+                    raise StorageLimitExceededError("ZIP export exceeds 100 MiB; download documents individually.")
                 arcname = _safe_filename(doc.filename)
                 if arcname in used_names:
                     arcname = f"{doc.id.hex[:6]}_{arcname}"
                 used_names.add(arcname)
-                zf.writestr(arcname, raw)
+                with zf.open(arcname, "w") as entry:
+                    for chunk in self._stream_bytes(doc):
+                        entry.write(chunk)
         return buf.getvalue()
 
     def _signing_secret(self) -> bytes:
@@ -1188,35 +1360,29 @@ class DocumentVaultService:
         return secret
 
     def create_signed_download_token(self, user: User, document_id: UUID, ttl_seconds: int = 300) -> str:
+        self.get_download_document(user, document_id)
         exp = int(time.time()) + min(max(ttl_seconds, 30), 3600)
-        payload = f"{user.company_id}:{document_id}:{exp}"
-        sig = hmac.new(self._signing_secret(), payload.encode("utf-8"), hashlib.sha256).hexdigest()
-        return f"{payload}:{sig}"
+        return sign_document_grant(self._signing_secret(), user.company_id, document_id, user.id, exp)
+
+    def _resolve_signed_document(self, token: str) -> CompanyVaultDocument:
+        company_id, document_id, user_id = verify_document_grant(
+            self._signing_secret(), token, now=int(time.time())
+        )
+        apply_tenant_rls(self._db, company_id, bypass=False)
+        actor = self._db.scalar(
+            select(User).where(User.id == user_id, User.company_id == company_id, User.is_active.is_(True))
+        )
+        if actor is None or is_platform_operator(actor):
+            raise PermissionError("Document grant no longer authorized.")
+        return self.get_download_document(actor, document_id)
 
     def resolve_signed_token(self, token: str) -> tuple[CompanyVaultDocument, bytes]:
-        parts = (token or "").split(":")
-        if len(parts) != 4:
-            raise PermissionError("Jeton de téléchargement invalide.")
-        company_str, doc_str, exp_str, sig = parts
-        expected = hmac.new(
-            self._signing_secret(),
-            f"{company_str}:{doc_str}:{exp_str}".encode("utf-8"),
-            hashlib.sha256,
-        ).hexdigest()
-        if not hmac.compare_digest(expected, sig):
-            raise PermissionError("Signature de téléchargement invalide.")
-        if int(exp_str) < int(time.time()):
-            raise PermissionError("Lien de téléchargement expiré.")
-        doc = self._db.scalar(
-            select(CompanyVaultDocument).where(
-                CompanyVaultDocument.id == UUID(doc_str),
-                CompanyVaultDocument.company_id == UUID(company_str),
-            )
-        )
-        if doc is None:
-            raise FileNotFoundError("Document introuvable.")
-        self._assert_not_quarantined(doc)
+        doc = self._resolve_signed_document(token)
         return doc, self._read_bytes(doc)
+
+    def resolve_signed_stream(self, token: str) -> tuple[CompanyVaultDocument, Iterator[bytes]]:
+        doc = self._resolve_signed_document(token)
+        return doc, self._stream_bytes(doc)
 
     @staticmethod
     def serialize(doc: CompanyVaultDocument) -> dict[str, Any]:
@@ -1239,3 +1405,4 @@ class DocumentVaultService:
             "created_at": doc.created_at.isoformat() if doc.created_at else None,
             "metadata": dict(doc.metadata_json or {}),
         }
+

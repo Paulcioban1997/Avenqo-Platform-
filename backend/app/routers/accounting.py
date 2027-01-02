@@ -22,6 +22,7 @@ from backend.app.core.cache import tenant_cache
 from backend.app.database import get_db
 from backend.app.dependencies.auth import CurrentIdentity, get_current_identity, get_tenant_context
 from backend.app.models.accounting import AccountingInvoice, AccountingTransaction
+from backend.app.routers.finance_journal import router as finance_journal_router
 from backend.app.services.accounting_classification_service import (
     AccountingClassificationError,
     AccountingClassificationService,
@@ -67,6 +68,7 @@ router = APIRouter(
     tags=["accounting"],
     dependencies=[Depends(require_accounting_module)],
 )
+router.include_router(finance_journal_router)
 
 
 @router.get("/selected-documents")

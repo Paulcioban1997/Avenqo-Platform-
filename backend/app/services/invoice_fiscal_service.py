@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.models import BillingInvoice, Company
 from backend.app.config.settings import get_settings
+from backend.app.services.stripe_invoice_money import format_stripe_invoice_amount
 
 
 class InvoiceNotFoundError(LookupError):
@@ -186,7 +187,6 @@ class InvoiceFiscalService:
         *, simulation: bool = False,
     ) -> tuple[bytes, str, str]:
         """Render every persisted charge; never calculate prices with an LLM."""
-        from decimal import Decimal
         from xml.sax.saxutils import escape
         from reportlab.lib import colors
         from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -207,8 +207,7 @@ class InvoiceFiscalService:
         def paragraph(value, style=body):
             return Paragraph(escape(str(value or "")), style)
         def money(cents):
-            amount = Decimal(int(cents or 0)) / Decimal(100)
-            return f"{amount:,.2f}".replace(",", " ").replace(".", ",") + f" {currency}"
+            return format_stripe_invoice_amount(int(cents or 0), currency, french=True)
         def date(value):
             return value.strftime("%Y-%m-%d") if value else "Non renseignée"
         status = {"paid": "PAYÉE", "open": "À PAYER", "draft": "BROUILLON",
@@ -362,7 +361,7 @@ class InvoiceFiscalService:
             d_str = inv.issued_at.strftime("%Y-%m-%d") if inv.issued_at else "—"
             plan = (inv.plan_code or "Demo").capitalize()
             stat = (inv.status or "paid").upper()
-            amt = f"{(inv.total or 0) / 100:,.2f} {(inv.currency or 'CAD').upper()}"
+            amt = format_stripe_invoice_amount(inv.total, inv.currency or "CAD")
             doc.setFillColorRGB(0.15, 0.15, 0.2)
             doc.drawString(50, y, inv_num)
             doc.drawString(170, y, d_str)
@@ -423,9 +422,9 @@ class InvoiceFiscalService:
         y = 640
         for totals in summary["totals_by_currency"]:
             document.drawString(72, y, f"Currency: {totals['currency']}")
-            document.drawString(92, y - 18, f"Subscription subtotal: {totals['subscription_expense']}")
-            document.drawString(92, y - 36, f"Taxes paid: {totals['taxes_paid']}")
-            document.drawString(92, y - 54, f"Total paid: {totals['total_paid']}")
+            document.drawString(92, y - 18, f"Subscription subtotal: " + format_stripe_invoice_amount(int(totals["subscription_expense"]), str(totals["currency"])))
+            document.drawString(92, y - 36, f"Taxes paid: " + format_stripe_invoice_amount(int(totals["taxes_paid"]), str(totals["currency"])))
+            document.drawString(92, y - 54, f"Total paid: " + format_stripe_invoice_amount(int(totals["total_paid"]), str(totals["currency"])))
             y -= 90
         document.drawString(
             72,
@@ -522,3 +521,4 @@ class InvoiceFiscalService:
             "currency": invoice.currency.upper(),
             "issued_at": invoice.issued_at,
         }
+
