@@ -99,3 +99,27 @@ Heures Montreal (America/Toronto). Les observations sont distinctes des actions 
 - 2027-01-02T15:19:46-05:00 - Attempted explicit scheduled continuation after ongoing CI; tool returned plan limit 5/5 active automations, no new task created. No background Agent execution. Resume from persisted checkpoint and exact current CI without redoing completed checks.
 
 - 2027-01-02T15:43:03-05:00 — 101/101 tests ciblés PASS après correction de l'environnement de test (nettoyage entre tests et dépendances exactes). 13 fichiers de code/tests sauvegardés. #361 en attente backend; séparation stricte des données historique/live. Aucune nouvelle exécution Stripe/deploy.
+
+- 2027-01-02 15:45:37 EST — #361 merged 461957f after exact-head CI 5/5, native security and SBOM. #360 postmerge CI 5/5. 
+- 15:48:08 EST — Railway b2a5f746-0dc7-44f8-b129-9b61aeaef45b SUCCESS; Render dep-dcsm3ss0916s73d02020 LIVE on 461957f. #362 draft 77477d6, CI 53355823193 3/5 and security 53355823188 ongoing; #361 postmerge 53355793971 3/5. Browser Turkish first step labels correct, nine-step deployed predecessor; no submission. 101/101 targeted local tests on successor. Next: full CI and exact deployment verification, QA payment, CPA and geographic coverage. No Production or LIVE Stripe changes.
+
+- 15:52:29 EST — hosted Arabic RTL verified in browser; app header showed SA although URL specified AE. Exact #362 source staged locally in pending_region_selector_followup (4 files): correct billing country label, currency URL update, signup draft sync. 4/4 local targeted tests passed. #362 and #361 postmerge 4/5 CI (Web passed; backend pending). Candidate not modified while CI active.
+
+- 15:52:48 EST — consolidated local web harness: 6/6 suites, 103/103 tests passed, zero failed; no hosted payment result.
+
+- Post-deploy browser verified /api/v1/health healthy and /api/v1/ready ready, database/storage/migrations ok, exact SHA 461957f; Stripe configured but mode and payment not certified by health; ai_providers empty. No write.
+
+- Japanese pricing hosted screenshot and monthly/annual quote observations: 7909/22598/50847 JPY monthly; 84745/242937/542372 JPY annual. Local pricing responsive card grid follow-up staged after observing tablet clipping. Current #362 security native and SBOM PASS; backend type check and fast gate PASS, full suite still ongoing.
+
+- 15:56:14 EST — pricing-region-initialization.test.tsx run on local staged responsive correction: 92 PASS, zero failures. No rendering certification of responsive fix in browser yet. Cumulative distinct targeted test set 195 (103 + 92).
+
+- Session checkpoint: local changes preserved at pending_region_selector_followup, GitHub #362 draft unchanged. External CI jobs continue; no autonomous background execution. Resume from exact PR head and local 5 files; confirm CI and merge eligibility before publication/merge. No Production or Stripe LIVE action.
+
+## 2027-01-02T16:21:35-05:00 — Worldwide discovery and #362 consolidation
+- PR #362 remains draft on 77477d6 at last inspection. CI 53355823193: Web, Flutter, Cron and Secret Guard PASS; Backend Voice suite active, preceding backend gates PASS; migration and remaining enterprise suite still pending. Security 53355823188 native scans and SBOM PASS, conditional Falcon not a deployed certification. No CI cancellation or merge.
+- Five pricing/locale/onboarding files preserved and recorded as Git commit dc23356a1b73d41402549abbbd812056835c111c, verified diff exactly five files; not attached to PR yet.
+- Implemented worldwide explorer integrated into real Global Intelligence component: 249-country filter, explicit configured provider search, manual valid coordinates, dynamic authorized tenant-marker search, separate map exploration without synthetic transaction or revenue, correct same-name-city SSE aggregation, geographic back navigation. No hardcoded city list in new search.
+- Backend: authorized read-only POST places/search, explicit HTTPS provider configuration, bounded payload, validated coordinates, ISO-shaped country filter, IANA validation when provided. Provider not configured or exercised; public Nominatim not used. Existing urban view still raster, not geometric 3D. No new service purchase.
+- Tests: 200/200 Web component harness (8 suites, mocked API and map); 5/5 backend provider-contract tests, Python compilation successful. No hosted proof of worldwide coverage. No real Stripe action or protected tenant writes.
+- Sandbox previously verified SHA 461957ff4546c36e41f3f460245a42d213954f38 (Railway b2a5f746-0dc7-44f8-b129-9b61aeaef45b; Render dep-dcsm3ss0916s73d02020). No newer deployed candidate confirmed. Certifications remain 0/7; Production NO-GO.
+- Next: finish #362 exact CI, publish tested successor with a single fast-forward; verify complete CI/security, then merge and validate hosted version; real provider and urban 3D licensing/coverage remain outstanding.

@@ -25,6 +25,7 @@ from backend.app.models.company_legal_profile import CompanyLegalProfile
 from backend.app.models.live_intelligence import LiveBusinessEvent
 from backend.app.services.city_geocoding_service import CityGeocodingError, CityGeocodingService
 from backend.app.services.geo_resolver import infer_timezone_for_coords
+from backend.app.services.world_place_search import PlaceSearchUnavailable, search_world_places
 from backend.app.services.global_intelligence_service import (
     ALLOWED_LAYERS,
     ALLOWED_MODES,
@@ -124,6 +125,28 @@ def _location_response(company: Company, legal: CompanyLegalProfile | None) -> d
         "geolocation_status": geo_status,
         "platform_globe_visible": bool(company.platform_globe_visible),
     }
+
+
+class WorldPlaceQuery(BaseModel):
+    query: str = Field(min_length=2, max_length=200)
+    country_code: str | None = Field(default=None, min_length=2, max_length=2)
+
+
+@router.post("/places/search")
+def search_places(
+    payload: WorldPlaceQuery,
+    response: Response,
+    identity: CurrentIdentity = Depends(get_current_identity),
+    tenant: TenantContext = Depends(get_tenant_context),
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "private, no-store"
+    _require_global_read(identity)
+    try:
+        return {"places": search_world_places(get_settings(), payload.query, payload.country_code)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="invalid_place_query") from exc
+    except PlaceSearchUnavailable as exc:
+        raise HTTPException(status_code=503, detail="world_place_search_unavailable") from exc
 
 
 @router.get("/company-location")
@@ -514,3 +537,4 @@ async def stream_global_intelligence(
             "X-Accel-Buffering": "no",
         },
     )
+

@@ -265,3 +265,25 @@ Date de reprise : 2027-01-01 (Montréal). État non final. Production NO-GO jusq
 - Les limites de crédits et stockage observées sur le catalogue existant divergent du nouveau tableau fourni par Paul. Aucun tarif ou droit historique changé. Établir politique versionnée des nouvelles offres avant modification.
 - Branche prévue: codex/avenqo-master-2027-payment-cosmic-integrity, parent 08deee8484ad6aaa923791830e2813220aeebb64 (#361); ne pas ouvrir de PR à diff dupliqué avant fusion de #361.
 - 0/7 certifications intégrales. Production NO-GO. Prochaine action: vérifier CI #360/#361, fusionner uniquement après PASS et ouvrir le successeur sur Sandbox; poursuivre valid. fonctionnelles avec deux comptes QA isolés.
+
+### 2027-01-02 15:48 EST — deployment and successor
+- #361 merged and deployed SHA 461957f; Railway SUCCESS, Render live; Turkish public signup shown in browser; still nine steps on this predecessor.
+- #362 published draft SHA 77477d6: step 10, honest geography KPIs, receipt source isolation; 101 local tests PASS; CI and security running, not deployed or functionally certified.
+- Seven Master certifications remain incomplete; no Production, no Stripe LIVE, no protected tenant mutation.
+
+- 15:52 EST: #362 Web CI PASS; both CI runs 4/5, backend pending. Arabic RTL hosted first screen verified; country/locale label bug local fix 4/4 tests, not published. Preserve local follow-up before subsequent merge.
+
+- Consolidated local web harness with selector fix: 103/103 PASS, 6 suites; local fix remains uncommitted on disk.
+
+- Hosted API smoke validated exact 461957f, database/storage/migrations ok; no hosted revision, Stripe flow or provider calls certified by health.
+
+- 15:56 EST: Japanese six displayed amounts JPY verified in browser; third card at tablet width clipped, local responsive grid correction staged. Pricing local regression 92/92 PASS incl 44 locales, not viewport certification. #362 native security and SBOM pass; backend gates in progress.
+
+## 2027-01-02T16:21:35-05:00 — Worldwide discovery and #362 consolidation
+- PR #362 remains draft on 77477d6 at last inspection. CI 53355823193: Web, Flutter, Cron and Secret Guard PASS; Backend Voice suite active, preceding backend gates PASS; migration and remaining enterprise suite still pending. Security 53355823188 native scans and SBOM PASS, conditional Falcon not a deployed certification. No CI cancellation or merge.
+- Five pricing/locale/onboarding files preserved and recorded as Git commit dc23356a1b73d41402549abbbd812056835c111c, verified diff exactly five files; not attached to PR yet.
+- Implemented worldwide explorer integrated into real Global Intelligence component: 249-country filter, explicit configured provider search, manual valid coordinates, dynamic authorized tenant-marker search, separate map exploration without synthetic transaction or revenue, correct same-name-city SSE aggregation, geographic back navigation. No hardcoded city list in new search.
+- Backend: authorized read-only POST places/search, explicit HTTPS provider configuration, bounded payload, validated coordinates, ISO-shaped country filter, IANA validation when provided. Provider not configured or exercised; public Nominatim not used. Existing urban view still raster, not geometric 3D. No new service purchase.
+- Tests: 200/200 Web component harness (8 suites, mocked API and map); 5/5 backend provider-contract tests, Python compilation successful. No hosted proof of worldwide coverage. No real Stripe action or protected tenant writes.
+- Sandbox previously verified SHA 461957ff4546c36e41f3f460245a42d213954f38 (Railway b2a5f746-0dc7-44f8-b129-9b61aeaef45b; Render dep-dcsm3ss0916s73d02020). No newer deployed candidate confirmed. Certifications remain 0/7; Production NO-GO.
+- Next: finish #362 exact CI, publish tested successor with a single fast-forward; verify complete CI/security, then merge and validate hosted version; real provider and urban 3D licensing/coverage remain outstanding.

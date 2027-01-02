@@ -1,29 +1,29 @@
 {
   "schema_version": 1,
-  "observed_at": "2027-01-02T15:43:03-05:00",
+  "observed_at": "2027-01-02T16:21:35-05:00",
   "mission": "AVENQO MASTER 2027 — Finance Intelligence, Autonomous Accounting & Global Intelligence 3D Cosmic Premium",
-  "last_completed_step": "Local payment phase 10, checkout status, geo KPI honesty, receipt isolation/CSV hardening: 101/101 targeted tests",
-  "active_step": "Preserve successor after #361; CI backend still active",
-  "next_operation": "Verify #360/#361 CI terminal and security, merge #361 only on green, then open successor from published descendant on Sandbox; CI + deploy + authenticated QA required.",
+  "last_completed_step": "Validated 200 Web and 5 backend targeted local tests; five-file follow-up recorded as Git commit dc23356 (not attached to branch).",
+  "active_step": "PR #362 CI remains active, backend Voice suite; worldwide successor prepared locally.",
+  "next_operation": "Wait for CI 53355823193 terminal; inspect failure logs if any. Attach tested successor via single fast-forward to PR #362, run all CI and security gates, merge only exact green head to Sandbox, verify Railway and Render and actual registration/Stripe TEST. Configure approved geocoder only if available without unauthorized purchase; no public Nominatim fallback.",
   "github": {
     "repository": "Paulcioban1997/Avenqo-Platform-",
     "sandbox_branch": "integration/avenqo-sandbox-latest-20261113",
-    "sandbox_sha": "775f539e5a0103c1be41b37d48d6681237e0a0f9",
-    "merged_pr": 360,
-    "post_merge_ci": 53350964816,
-    "active_pr": 361,
-    "active_sha": "08deee8484ad6aaa923791830e2813220aeebb64",
-    "ci": 53351871054,
-    "security_ci": 53351871078,
-    "ci_result": "#361 4/5 as observed; backend running; security 3/3 (Falcon conditional)",
+    "sandbox_sha": "461957ff4546c36e41f3f460245a42d213954f38",
+    "merged_pr": 361,
+    "post_merge_ci": 53355793971,
+    "active_pr": 362,
+    "active_sha": "77477d6c39b919b83c864cd9e35f266f874d89d6",
+    "ci": 53355823193,
+    "security_ci": 53355823188,
+    "ci_result": "4/5 PASS; backend type, fast, validation, accounting, Finance, marketing, calendar, security PASS; Voice suite running; enterprise and migration pending.",
     "pre_merge_ci": 53344671198,
     "pre_merge_security_ci": 53344671240,
     "pre_merge_head_sha": "92fa0c1d3cbe78cfbc0f5677984dedffdc307988",
     "pr_state": "draft",
     "live_log_attempt": "Exact premerge backend 165205130117 fully retrieved; 2991 cumulative overlapping passes including 109 PostgreSQL, 105 skipped, 39 deselected, zero failures and Pyright errors.",
-    "post_merge_security_ci": 53350964749,
-    "post_merge_result": "4/5 PASS on merge #360; backend running; security 3/3 PASS (Falcon conditional)",
-    "merge_sha": "775f539e5a0103c1be41b37d48d6681237e0a0f9",
+    "post_merge_security_ci": 53355793972,
+    "post_merge_result": "4/5 PASS including Web; backend ongoing",
+    "merge_sha": "461957ff4546c36e41f3f460245a42d213954f38",
     "successor_branch": "codex/avenqo-master-2027-cpa-i18n",
     "successor_base": "afc285e6737494971096613308d82923387d9f6e",
     "predecessor_pr": 359,
@@ -34,19 +34,19 @@
   "deployments": {
     "railway": {
       "status": "SUCCESS",
-      "id": "4f9ee894-2f5b-4c58-bdf4-205799d5096a",
+      "id": "b2a5f746-0dc7-44f8-b129-9b61aeaef45b",
       "project_id": "062bbe91-68e7-4e79-8de7-cffeb8a5f5cd",
       "environment_id": "e5adc24d-23b9-4275-84de-91a7801649b8",
       "service_id": "24a2afc3-36f8-46d0-b79d-b323755a83f3",
-      "sha": "775f539e5a0103c1be41b37d48d6681237e0a0f9"
+      "sha": "461957ff4546c36e41f3f460245a42d213954f38"
     },
     "render": {
       "status": "live",
-      "id": "dep-dcslh2bncjis73d1dh7g",
+      "id": "dep-dcsm3ss0916s73d02020",
       "service_id": "srv-dbr65pl6e07s73alev10",
-      "sha": "775f539e5a0103c1be41b37d48d6681237e0a0f9"
+      "sha": "461957ff4546c36e41f3f460245a42d213954f38"
     },
-    "migration": "Hosted /ready migrations=ok on 775f539; premerge isolated PostgreSQL 109/109 PASS including 0143 CPA; actual hosted alembic revision not independently queried.",
+    "migration": "Hosted /ready migrations=ok on 461957f; 0143 isolated PostgreSQL and CI tests previously passed; actual hosted revision not independently queried",
     "production": "NO-GO",
     "hosted_smoke": {
       "sha": "a713eef96b8302abdcaab9156477847d850fd24f",
@@ -115,14 +115,29 @@
       "render_deploy_still_live": true
     },
     "hosted_smoke_current": {
-      "sha": "775f539e5a0103c1be41b37d48d6681237e0a0f9",
+      "sha": "461957ff4546c36e41f3f460245a42d213954f38",
+      "health": "healthy",
       "ready": "ready",
       "database": "ok",
       "artifact_storage": "ok",
       "migrations": "ok",
       "ai_providers": {},
       "stripe_configured": true,
-      "frontend": "Render exact SHA, 12 quoted prices for Romania/Turkey, first-screen localized after hydration; Turkish initial flash observed. /accounting/journal/accounts denied without session."
+      "frontend": "Render exact SHA live; Turkish and Arabic first screens in browser; Arabic RTL screenshot; app header SA vs AE issue local fix; no signup submission",
+      "japanese_pricing": {
+        "monthly": [
+          "7909 JPY",
+          "22598 JPY",
+          "50847 JPY"
+        ],
+        "annual": [
+          "84745 JPY",
+          "242937 JPY",
+          "542372 JPY"
+        ],
+        "scope": "actual public browser; localized amounts and signup query links, not checkout",
+        "responsive": "third card clipped at tablet width; local pricing fix staged"
+      }
     },
     "sandbox_db_baseline": {
       "observed_at": "2027-01-02T14:01:54-05:00",
@@ -697,7 +712,7 @@
   "staged_signup_region_gate": {
     "pr": 361,
     "sha": "08deee8484ad6aaa923791830e2813220aeebb64",
-    "status": "draft published; not merged or deployed",
+    "status": "merged and deployed",
     "files": [
       "web/src/app/signup/page.tsx",
       "web/src/components/onboarding/signup-region-gate.tsx",
@@ -734,12 +749,73 @@
       "failed": 0,
       "scope": "isolated UI/component harness, mocked API and globe; not deployed functional validation"
     },
-    "state": "local, awaiting publication behind #361",
+    "state": "published draft PR #362; not merged or deployed",
     "remaining": [
       "actual SetupIntent and explicit paid consent hosted flow incl declines/auth/cancel; manage/remove method; new catalog quota reconciliation",
       "3D urban terrain/buildings and verified geographic licensing",
       "fully localized 44 routes and 249 billing territories",
       "real connector data, authenticated CPA and finance, 7 Master certifications"
-    ]
+    ],
+    "published_sha": "77477d6c39b919b83c864cd9e35f266f874d89d6"
+  },
+  "pending_region_selector_followup": {
+    "parent": "77477d6c39b919b83c864cd9e35f266f874d89d6",
+    "state": "Git object created and verified, five exact files; branch not moved while prior CI runs.",
+    "dir": "pending_region_selector_followup",
+    "files": [
+      "web/src/components/region-language-selector.tsx",
+      "web/src/lib/i18n/locale-context.tsx",
+      "web/src/components/onboarding/cosmic-signup-wizard.tsx",
+      "web/tests/master-signup-country-selector.test.tsx",
+      "web/src/components/pricing-content.tsx"
+    ],
+    "tests_passed": 4,
+    "tests_failed": 0,
+    "scope": "two targeted suites, actual selector context + wizard mocked API",
+    "reason": "Hosted Arabic RTL showed SA flag instead of AE requested; fixed app selector country label, URL currency and draft sync",
+    "consolidated_tests": {
+      "suites": 6,
+      "passed": 103,
+      "failed": 0,
+      "scope": "targeted local component harness, not hosted"
+    },
+    "pricing_regression": {
+      "passed": 92,
+      "failed": 0,
+      "suite": "pricing-region-initialization.test.tsx",
+      "scope": "44 locales quote / direction / link tests, not real viewport certification"
+    },
+    "commit": "dc23356a1b73d41402549abbbd812056835c111c"
+  },
+  "world_explorer_lot": {
+    "parent": "dc23356a1b73d41402549abbbd812056835c111c",
+    "state": "local validated; not deployed or certified",
+    "directory": "pending_world_explorer",
+    "files": [
+      "backend/app/config/settings.py",
+      "backend/app/routers/global_intelligence.py",
+      "backend/app/services/world_place_search.py",
+      "tests/backend/test_world_place_search.py",
+      "web/src/components/global-intelligence/business-global-intelligence.tsx",
+      "web/src/components/global-intelligence/world-place-explorer.tsx",
+      "web/src/lib/world-explorer.ts",
+      "web/tests/business-global-intelligence.test.tsx",
+      "web/tests/master-world-explorer.test.tsx"
+    ],
+    "local_tests": {
+      "web_pass": 200,
+      "backend_pass": 5,
+      "failed": 0,
+      "scope": "isolated component/API mocks and provider response contract; not hosted functional evidence"
+    },
+    "provider": "WORLD_GEOCODING_URL operator-approved HTTPS endpoint; not configured or verified; default public Nominatim deliberately not used",
+    "limitations": [
+      "No urban photorealistic buildings/terrain engine integration",
+      "No real provider coverage or all six continent browser certification",
+      "New strings not certified across 44 locales",
+      "Existing satellite view is not geometric 3D",
+      "No provider funds or keys changed"
+    ],
+    "next": "Exact head CI, authorized provider configuration, authenticated QA with no protected tenant mutations"
   }
 }

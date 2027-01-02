@@ -35,6 +35,9 @@ import { globalV3Text } from "@/lib/i18n/global-v3-copy";
 import { EarthGlobe, type EarthArc, type EarthFocusTarget, type EarthMarker, type EarthPulse } from "./earth-globe";
 import { GeoArcLegend, GeoExplorerBreadcrumb, GlobalTransactionsKpiStrip } from "./explorer-overlays";
 import { UrbanSatelliteView } from "./urban-satellite-view";
+import { WorldPlaceExplorer } from "./world-place-explorer";
+import { continentForPlace, sameOperationPlace, validCoordinates, type WorldPlace } from "@/lib/world-explorer";
+import { countryCode as worldCountryCode } from "@/lib/worldwide-location";
 import { CompanyLocationModal, type CompanyLocationState } from "./company-location-modal";
 import { formatZonedDateTime, isDaylightAt } from "./solar-position";
 import type { DataMode } from "@/lib/intelligence-mode-context";
@@ -291,6 +294,8 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
 
   const [data, setData] = useState<SnapshotResponse | null>(null);
   const [selected, setSelected] = useState<CompanySiteMarker | null>(null);
+  const [explored, setExplored] = useState<WorldPlace | null>(null);
+  const viewTarget = explored ?? selected;
   const [selectedOp, setSelectedOp] = useState<OperationRow | null>(null);
   const [previousFocus, setPreviousFocus] = useState<CompanySiteMarker | null>(null);
   const [urbanMode, setUrbanMode] = useState(false);
@@ -417,7 +422,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
       document_ref: typeof raw.document_ref === "string" ? raw.document_ref : null,
     };
     setNotifications((prev) => [notif, ...prev.filter((n) => n.id !== notif.id)].slice(0, 25));
-    if (lat !== null && lng !== null) {
+    if (lat !== null && lng !== null && validCoordinates(lat, lng)) {
       setPulses((prev) =>
         [
           {
@@ -473,12 +478,15 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
       const nextOpsTotal = isDuplicateOp ? (prev.operations?.total ?? existingOps.length) : (prev.operations?.total ?? existingOps.length) + 1;
 
       let nextMarkers = prev.markers;
-      if (lat !== null && lng !== null && !isDuplicateOp) {
-        const already = prev.markers.some((m) => m.city && notif.city && m.city.toLowerCase() === notif.city.toLowerCase());
-        nextMarkers = already
-          ? prev.markers.map((m) =>
-              m.city && notif.city && m.city.toLowerCase() === notif.city.toLowerCase()
-                ? { ...m, operations_count: (m.operations_count ?? 1) + 1, wave_kind }
+      if (lat !== null && lng !== null && validCoordinates(lat, lng) && !isDuplicateOp) {
+        const layer = wave_kind === "delivery" ? "deliveries" : "orders";
+        const existingIndex = prev.markers.findIndex(m => m.layer === layer && sameOperationPlace(m, {
+          city: notif.city, country: notif.country, region: notif.region, latitude: lat, longitude: lng,
+        }));
+        nextMarkers = existingIndex >= 0
+          ? prev.markers.map((m, index) =>
+              index === existingIndex
+                ? { ...m, operations_count: (m.operations_count ?? 0) + 1, wave_kind }
                 : m,
             )
           : [
@@ -662,7 +670,9 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   const selectedDaylight = selected ? isDaylightAt(clock, selected.latitude, selected.longitude) : null;
 
   const focusNotification = (notif: GlobalActivityNotification) => {
-    if (notif.latitude === null || notif.longitude === null) return;
+    if (notif.latitude === null || notif.longitude === null || !validCoordinates(notif.latitude, notif.longitude)) return;
+    setExplored(null);
+    setSelectedOp(null);
     setPreviousFocus((cur) => cur ?? selected);
     const target: CompanySiteMarker = {
       id: `evt-${notif.id}`,
@@ -678,6 +688,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
       amount: notif.amount !== null ? formatOperationalAmount(notif.amount, notif.currency, locale) : null,
     };
     setSelected(target);
+    setUrbanMode(false);
     issueFocus(notif.latitude, notif.longitude, 0.84);
     setPulses((prev) =>
       [
@@ -695,6 +706,8 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   };
 
   const handleMarkerSelect = (marker: EarthMarker) => {
+    setExplored(null);
+    setSelectedOp(null);
     const full = markers.find((m) => m.id === marker.id) ?? (marker as CompanySiteMarker);
     setPreviousFocus((cur) => (cur && cur.id !== full.id ? cur : selected && selected.id !== full.id ? selected : null));
     setSelected(full);
@@ -703,6 +716,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
   };
 
   const handleLocationSaved = (saved: CompanyLocationState) => {
+    setExplored(null);
     if (saved.latitude !== null && saved.longitude !== null) {
       const marker: CompanySiteMarker = {
         id: "company-hq",
@@ -1041,7 +1055,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
       )}
 
       {/* Return banner when jumped via notification */}
-      {previousFocus && !urbanMode && (
+      {previousFocus && !urbanMode && !explored && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-400/35 bg-[#071936] px-3.5 py-2 text-xs text-cyan-100">
           <span>
             {t("Localisation active :", "Active location:")} <strong>{selected?.city || selected?.name}</strong>
@@ -1061,6 +1075,22 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
         </div>
       )}
 
+      <WorldPlaceExplorer locale={locale}
+        places={markers.filter(m => validCoordinates(m.latitude, m.longitude)).map(m => ({
+          ...m, country_code: m.country_code || worldCountryCode(m.country), source: "authorized_activity",
+        }))}
+        onSelect={place => {
+          setExplored(place);
+          setSelectedOp(null);
+          setInspectorOpen(true);
+          setUrbanInitialZoom(12);
+          setUrbanMode(Math.abs(place.latitude) <= 85.0511);
+          issueFocus(place.latitude, place.longitude, 0.82);
+        }}
+        onSelectOperation={id => {
+          const marker = markers.find(m => m.id === id);
+          if (marker) handleMarkerSelect(marker);
+        }} />
       {/* Maquettes 1, 2, 4, 5, 6 MAIN COSMIC STAGE: Left KPI Rail + Center Globe/Satellite + Retractable Right Panel */}
       <div
         ref={stageRef}
@@ -1089,15 +1119,15 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
 
         {/* Center Stage: Dominant 3D Globe <-> Google-Earth-Style Satellite View */}
         <div className="relative min-w-0">
-          {urbanMode && selected ? (
+          {urbanMode && viewTarget ? (
             <UrbanSatelliteView
               locale={locale}
-              center={{ latitude: selected.latitude, longitude: selected.longitude }}
+              center={{ latitude: viewTarget.latitude, longitude: viewTarget.longitude }}
               initialZoom={urbanInitialZoom}
-              city={selected.city}
-              continent={selected.continent}
-              region={selected.region}
-              country={selected.country}
+              city={viewTarget.city ?? null}
+              continent={explored ? continentForPlace(explored.country_code, locale) : selected?.continent}
+              region={viewTarget.region}
+              country={viewTarget.country}
               activeTab={activeTab}
               onSwitchTab={(next) => {
                 setActiveTab(next);
@@ -1106,11 +1136,11 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
               }}
               markers={markers}
               arcs={data?.arcs ?? []}
-              selectedMarkerId={selected.id}
+              selectedMarkerId={explored ? null : selected?.id}
               onSelectMarker={handleMarkerSelect}
-              onBackToWorld={() => setUrbanMode(false)}
+              onBackToWorld={() => { setExplored(null); setUrbanMode(false); }}
               onBreadcrumbLevel={(lvl) => {
-                if (lvl === "world") setUrbanMode(false);
+                if (lvl === "world") { setExplored(null); setUrbanMode(false); }
                 else if (lvl === "continent") setUrbanInitialZoom(3);
                 else if (lvl === "country") setUrbanInitialZoom(5);
                 else if (lvl === "region") setUrbanInitialZoom(8);
@@ -1143,6 +1173,8 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                 )}
                 onSelect={handleMarkerSelect}
                 onDeepZoom={({ marker }) => {
+                  if (explored && !marker) { setUrbanMode(Math.abs(explored.latitude) <= 85.0511); return; }
+                  setExplored(null);
                   const target = marker ? (markers.find((m) => m.id === marker.id) ?? (marker as CompanySiteMarker)) : selected;
                   if (target) {
                     setSelected(target);
@@ -1155,16 +1187,17 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
               {/* Floating dark-glass Breadcrumb (top center/left inside globe frame) */}
               <div className="pointer-events-auto absolute start-14 top-3.5 z-20 max-w-[calc(100%-9rem)] rounded-2xl border border-cyan-400/25 bg-[#040d1b]/85 px-2.5 py-1 backdrop-blur">
                 <GeoExplorerBreadcrumb
-                  continent={selected?.continent ?? null}
-                  country={selected?.country ?? null}
-                  region={selected?.region ?? null}
-                  city={selected?.city ?? null}
+                  continent={explored ? continentForPlace(explored.country_code, locale) : selected?.continent ?? null}
+                  country={viewTarget?.country ?? null}
+                  region={viewTarget?.region ?? null}
+                  city={viewTarget?.city ?? null}
                   worldLabel={t("Monde", "World")}
                   onSelectLevel={(level) => {
                     if (level === "world") {
                       setUrbanMode(false);
                       setSelected(null);
-                    } else if (selected) {
+                      setExplored(null);
+                    } else if (viewTarget && Math.abs(viewTarget.latitude) <= 85.0511) {
                       setUrbanInitialZoom(level === "continent" ? 3 : level === "country" ? 5 : level === "region" ? 8 : 13);
                       setUrbanMode(true);
                     }
@@ -1180,14 +1213,14 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
               )}
 
               {/* Floating Marker Callout Card (Maquettes 1 & 2) */}
-              {selected && (
+              {selected && !explored && (
                 <div className="absolute bottom-10 end-3.5 z-20 hidden w-[235px] rounded-2xl border border-cyan-400/35 bg-[#040d1b]/90 p-3 text-xs text-white shadow-2xl shadow-cyan-950/50 backdrop-blur sm:block">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate font-extrabold text-cyan-200">
                         {[selected.city || selected.name, selected.country].filter(Boolean).join(", ")}
                       </p>
-                      <p className="font-mono text-[10px] text-slate-300">{selected.timezone || "UTC"}</p>
+                      <p className="font-mono text-[10px] text-slate-300">{selected.timezone || t("Fuseau non déterminé", "Timezone undetermined")}</p>
                     </div>
                     <button
                       type="button"
@@ -1237,7 +1270,16 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
           aria-live="polite"
           className="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-5 dark:border-cyan-400/20 dark:bg-[#07152a]"
         >
-          {activeTab === "live" && !urbanMode ? (
+          {explored ? (
+            <div data-testid="world-exploration-inspector" className="space-y-3">
+              <h2 className="font-bold text-cyan-300">{explored.name}</h2>
+              <p className="text-xs text-slate-400">{t("Exploration cartographique - hors activités", "Map exploration - not business activity")}</p>
+              <p className="text-xs">{explored.latitude.toFixed(5)}, {explored.longitude.toFixed(5)}</p>
+              <p className="text-xs">{explored.timezone ? formatZonedDateTime(clock, explored.timezone, locale) : t("Fuseau non déterminé", "Timezone undetermined")}</p>
+              <p className="text-xs">{t("Cette localisation ne crée aucune transaction ni aucun revenu.", "This location creates no transaction or revenue.")}</p>
+              <button type="button" className="rounded border border-cyan-400/40 px-3 py-2 text-xs" onClick={() => { setExplored(null); setUrbanMode(false); setSelected(null); }}>{t("Retour au monde", "Back to world")}</button>
+            </div>
+          ) : activeTab === "live" && !urbanMode ? (
             <>
               <div className="flex items-center justify-between border-b border-slate-200 pb-3 dark:border-white/10">
                 <h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
@@ -1584,6 +1626,7 @@ export function BusinessGlobalIntelligence({ onOpenMode }: { onOpenMode?: (mode:
                   <tr
                     key={op.id}
                     onClick={() => {
+                      setExplored(null);
                       setSelectedOp(op);
                       if (op.latitude !== null && op.longitude !== null) {
                         setSelected({
