@@ -62,3 +62,17 @@ def test_unknown_route_returns_json_error() -> None:
     response = client.get("/does-not-exist")
     assert response.status_code == 404
     assert response.json()["success"] is False
+
+
+def test_api_robots_txt_disallows_crawling() -> None:
+    response = client.get("/robots.txt")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert response.text == "User-agent: *\nDisallow: /\n"
+    assert client.head("/robots.txt").status_code == 200
+
+
+def test_unknown_sensitive_paths_still_return_404() -> None:
+    for path in ("/backup.sql", "/dump.sql", "/.DS_Store", "/actuator/env", "/phpinfo.php", "/server-status", "/wp-config.php"):
+        response = client.get(path)
+        assert response.status_code == 404, path

@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import PlainTextResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend.app.api.router import api_router
@@ -160,6 +161,14 @@ def create_application() -> FastAPI:
     app.include_router(health_router)
     app.include_router(security_admin_router, prefix="/api/v1")
     app.include_router(api_router)
+
+    @app.api_route("/robots.txt", methods=["GET", "HEAD"], include_in_schema=False)
+    async def robots_txt() -> PlainTextResponse:
+        # This host is an API, not a public website. Publish only crawl policy.
+        return PlainTextResponse(
+            "User-agent: *\nDisallow: /\n",
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
 
     @app.get("/", tags=["root"])
     async def root() -> dict[str, str]:
