@@ -303,7 +303,7 @@ def test_migrations_0109_0110_downgrade_and_upgrade_keep_data(pg):
     assert _count(pg, "platform_health_probes") == before
     command.upgrade(pg.config, "head")
     command.upgrade(pg.config, "head")
-    assert pg.version() == "0140_vendor_invoice_provenance"
+    assert pg.version() == "0141_finance_journal"
     assert _count(pg, "platform_health_probes") == before
 
 
@@ -347,4 +347,257 @@ def test_vendor_invoice_replay_concurrent_under_platform_rls(pg):
         assert session.scalar(text(
             "SELECT count(*) FROM platform_infrastructure_costs WHERE import_key=:key"
         ), {"key": line.key}) == 1
+
+
+
+# Finance journal uses the same isolated PostgreSQL fixture (no network DB).
+from datetime import date
+from sqlalchemy import select
+from backend.app.models.company import Company
+from backend.app.models.finance_journal import FinanceBankReview, FinanceJournalAccount, FinanceJournalEntry, FinanceJournalLine, FinanceJournalPeriod
+from backend.app.services.finance_journal import PostingLine, post_entry
+def tenant(db, company_id):
+    db.execute(text("SET LOCAL ROLE avenqo_app"))
+    db.execute(text("SELECT set_config('app.current_company_id', :company, true), set_config('app.current_tenant_id', :company, true)"), {"company": str(company_id)})
+
+
+def test_journal_database_isolation_balance_and_immutability(pg):
+    with Session(pg.engine) as seed:
+        companies = []
+        for _ in range(2):
+            slug = "finance-journal-" + uuid4().hex
+            company = Company(name=slug, slug=slug, email=slug+"@example.test", country="CA", industry="Retail",
+                timezone="UTC", subscription_plan="enterprise")
+            seed.add(company)
+            seed.flush()
+            companies.append(company.id)
+        seed.commit()
+    first, second = companies
+    cash, revenue, period, actor = [uuid4() for _ in range(4)]
+    with Session(pg.engine) as db:
+        tenant(db, first)
+        db.add_all([FinanceJournalAccount(id=cash, company_id=first, code="1000", name="Cash", kind="asset", active=True),
+            FinanceJournalAccount(id=revenue, company_id=first, code="4000", name="Revenue", kind="revenue", active=True),
+            FinanceJournalPeriod(id=period, company_id=first, period_start=date(2027,1,1), period_end=date(2027,1,31),
+                currency="CAD", minor_unit=2, closed=False)])
+        db.commit()
+        tenant(db, first)
+        entry = post_entry(db, company_id=first, actor_id=actor, day=date(2027,1,2), currency="CAD", description="Fixture sale",
+            idempotency_key="isolated-sale", lines=(PostingLine(cash, 100), PostingLine(revenue, credit_minor=100)))
+        entry_id = entry.id
+        db.commit()
+        tenant(db, second)
+        assert db.scalar(select(FinanceJournalEntry).where(FinanceJournalEntry.id == entry_id)) is None
+        db.rollback()
+        tenant(db, first)
+        with pytest.raises(DBAPIError):
+            db.execute(text("UPDATE finance_journal_entries SET description='tampered' WHERE id=:id"), {"id": entry_id})
+        db.rollback()
+        tenant(db, first)
+        # Bypass the Python service in the isolated test only, to prove that
+        # the database itself rejects an entry without its balanced lines.
+        db.add(FinanceJournalEntry(company_id=first, period_id=period, entry_date=date(2027,1,2), currency="CAD",
+            total_minor=100, idempotency_key="unbalanced-fixture", payload_hash="0"*64, description="Fixture only", posted_by_user_id=actor))
+        with pytest.raises(DBAPIError, match="finance_journal_unbalanced"):
+            db.commit()
+        db.rollback()
+        tenant(db, first)
+        assert db.scalar(select(FinanceJournalEntry).where(FinanceJournalEntry.idempotency_key == "unbalanced-fixture")) is None
+        from backend.app.services.finance_bank_review import accept_review
+        line = db.scalar(select(FinanceJournalLine).where(FinanceJournalLine.entry_id == entry_id,
+                                                        FinanceJournalLine.account_id == cash))
+        assert line is not None
+        line_id = line.id
+        with pytest.raises(DBAPIError, match="finance_bank_review_evidence_mismatch"):
+            db.add(FinanceBankReview(company_id=first, line_id=line_id, statement_reference=uuid4(),
+                row_id="invalid", statement_day=date(2027,1,2), currency="CAD", minor_unit=2, signed_minor=99, actor_id=actor,
+                decision="accepted", idempotency_key="invalid", payload_hash="0"*64))
+            db.flush()
+        db.rollback()
+        tenant(db, first)
+        review = accept_review(db, company_id=first, actor_id=actor, account_id=cash, line_id=line_id,
+            statement_reference=uuid4(), row_id="valid", statement_day=date(2027,1,2), currency="CAD",
+            signed_minor=100, idempotency_key="valid-review", confirmed_manual_review=True)
+        review_id = review.id
+        db.commit()
+        tenant(db, second)
+        assert db.scalar(select(FinanceBankReview).where(FinanceBankReview.id == review_id)) is None
+        db.rollback()
+        tenant(db, first)
+        with pytest.raises(DBAPIError):
+            db.execute(text("UPDATE finance_bank_reviews SET signed_minor=999 WHERE id=:id"), {"id": review_id})
+        db.rollback()
+        tenant(db, first)
+        with pytest.raises(DBAPIError):
+            db.execute(text("DELETE FROM finance_bank_reviews WHERE id=:id"), {"id": review_id})
+        db.rollback()
+        tenant(db, first)
+        assert db.scalar(select(FinanceBankReview.signed_minor).where(FinanceBankReview.id == review_id)) == 100
+
+
+def test_finance_journal_routes_permission_and_scope(pg):
+    from backend.app.dependencies.auth import get_auth_service
+    from backend.app.database import get_db
+    from backend.app.models import User, UserRole, Module, CompanyModule, CompanyModuleStatus
+    from backend.app.models.accounting import AccountingInvoice
+    from backend.app.routers.accounting import router
+    from sqlalchemy import select
+    import json
+
+    with Session(pg.engine, expire_on_commit=False) as db:
+        companies = []
+        users = {}
+        for i in range(2):
+            slug = "finance-api-" + uuid4().hex
+            company = Company(name=slug, slug=slug, email=slug+"@example.test", country="CA",
+                              timezone="UTC", industry="Services", subscription_plan="enterprise")
+            db.add(company)
+            db.flush()
+            companies.append(company.id)
+        module = db.scalar(select(Module).where(Module.code=="accounting"))
+        if module is None:
+            module = Module(code="accounting", name="Finance", description="Finance fixture")
+            db.add(module)
+            db.flush()
+        db.add(CompanyModule(company_id=companies[0], module_id=module.id, activated_at=datetime.now(timezone.utc), status=CompanyModuleStatus.ACTIVE))
+        for name, company_id, role, grants in [
+            ("owner",companies[0],UserRole.OWNER,["accounting:read","accounting:write"]),
+            ("writer",companies[0],UserRole.ANALYST,["accounting:read","accounting:write"]),
+            ("reader",companies[0],UserRole.VIEWER,["accounting:read"]),
+            ("unrelated",companies[0],UserRole.USER,["tasks:own"]),
+            ("inactive",companies[1],UserRole.OWNER,["accounting:read","accounting:write"]),
+        ]:
+            user=User(company_id=company_id,first_name=name,last_name="Fixture",email=name+uuid4().hex+"@example.test",
+                      password_hash=secrets.token_hex(32),role=role,is_active=True,permission_grants=json.dumps(grants))
+            db.add(user)
+            db.flush()
+            users[name]=user
+        invoice = AccountingInvoice(company_id=companies[0], invoice_number="FIN-QA-1", invoice_type="receivable",
+            document_nature="customer_invoice",direction="revenue",company_role="issuer_supplier",
+            party_name="Synthetic fixture",issue_date=datetime(2027,1,2,tzinfo=timezone.utc),
+            due_date=datetime(2027,2,1,tzinfo=timezone.utc),subtotal_amount=100.0,total_amount=115.0,
+            tax_amount=15.0,paid_amount=0.0,currency="CAD",status="unpaid",is_confirmed=True,
+            verification_status="approved",accounting_status="posted")
+        db.add(invoice)
+        db.flush()
+        invoice_id = invoice.id
+        db.commit()
+        for user in users.values():
+            db.expunge(user)
+
+    app = FastAPI()
+    app.include_router(router, prefix="/api/v1")
+    def db_dependency():
+        with Session(pg.engine, expire_on_commit=False) as db:
+            db.execute(text("SET LOCAL ROLE avenqo_app"))
+            yield db
+    app.dependency_overrides[get_db] = db_dependency
+    app.dependency_overrides[get_auth_service] = lambda: SimpleNamespace(authenticate=lambda token:(None,users[token]))
+    with TestClient(app) as client:
+        base="/api/v1/accounting/journal"
+        def headers(name):
+            return {"Authorization":"Bearer "+name}
+        assert client.get(base+"/accounts",headers=headers("unrelated")).status_code==403
+        assert client.get(base+"/accounts",headers=headers("inactive")).status_code==403
+        for name in ("writer","reader"):
+            assert client.post(base+"/accounts",headers=headers(name),json={"code":"1000","name":"Cash","kind":"asset"}).status_code==403
+        cash=client.post(base+"/accounts",headers=headers("owner"),json={"code":"1000","name":"Cash","kind":"asset"})
+        revenue=client.post(base+"/accounts",headers=headers("owner"),json={"code":"4000","name":"Sales","kind":"revenue"})
+        period=client.post(base+"/periods",headers=headers("owner"),json={"start":"2027-01-01","end":"2027-01-31","currency":"CAD"})
+        assert cash.status_code==revenue.status_code==period.status_code==200
+        tax=client.post(base+"/accounts",headers=headers("owner"),json={"code":"2100","name":"Sales tax","kind":"liability"})
+        assert tax.status_code==200
+        preview_payload={"accounting_day":"2027-01-02","control_account_id":cash.json()["id"],
+                         "operation_account_id":revenue.json()["id"],"tax_account_id":tax.json()["id"]}
+        path=base+"/invoice-previews/"+str(invoice_id)
+        assert client.post(path,headers=headers("writer"),json=preview_payload).status_code==403
+        preview=client.post(path,headers=headers("owner"),json=preview_payload)
+        assert preview.status_code==200, preview.text
+        assert preview.json()["posting_status"]=="proposal_only" and preview.json()["gross_minor"]=="11500"
+        assert client.get(base+"/entries",headers=headers("reader")).json()==[]
+        cash_path=base+"/cash-scenarios/"+cash.json()["id"]+"?currency=CAD"
+        assert client.get(cash_path,headers=headers("reader")).status_code==403
+        assert client.get(cash_path,headers=headers("writer")).status_code==403
+        empty_scenario=client.get(cash_path,headers=headers("owner"))
+        assert empty_scenario.status_code==200, empty_scenario.text
+        assert empty_scenario.json()["status"]=="opening_balance_missing"
+        assert empty_scenario.json()["bank_balance_verified"] is False
+        savings_payload={"currency":"CAD","monthly_tasks":100,"baseline_minutes":30,"assisted_minutes":15,
+                         "hourly_cost_minor":4000,"monthly_platform_cost_minor":19999}
+        assert client.post(base+"/savings-scenario",headers=headers("writer"),json=savings_payload).status_code==403
+        savings=client.post(base+"/savings-scenario",headers=headers("owner"),json=savings_payload)
+        assert savings.status_code==200, savings.text
+        assert savings.json()["monthly_net_capacity_scenario_minor"]=="80001"
+        assert savings.json()["actual_cash_savings_verified"] is False
+        payload={"day":"2027-01-02","currency":"CAD","description":"Test sale","idempotency_key":"sale",
+                 "lines":[{"account_id":cash.json()["id"],"debit_minor":100},{"account_id":revenue.json()["id"],"credit_minor":100}]}
+        assert client.post(base+"/entries",headers=headers("reader"),json=payload).status_code==403
+        written=client.post(base+"/entries",headers=headers("writer"),json=payload)
+        assert written.status_code==200, written.text
+        assert client.post(base+"/entries",headers=headers("writer"),json=payload).json()["id"]==written.json()["id"]
+        assert client.get(base+"/entries/"+written.json()["id"],headers=headers("reader")).status_code==200
+        balance=client.get(base+"/periods/"+period.json()["id"]+"/trial-balance",headers=headers("reader"))
+        assert balance.status_code==200 and balance.json()["balanced"] and balance.json()["debit_minor"]=="100"
+        ledger=client.get(base+"/periods/"+period.json()["id"]+"/accounts/"+cash.json()["id"]+"/ledger",headers=headers("reader"))
+        assert ledger.status_code==200 and ledger.json()["closing_minor"]=="100"
+        bank_path=base+"/bank-previews/"+cash.json()["id"]
+        statement={"statement_reference":str(uuid4()),"currency":"CAD","rows":[{"row_id":"1","day":"2027-01-02","signed_minor":100}]}
+        assert client.post(bank_path,headers=headers("writer"),json=statement).status_code==403
+        bank=client.post(bank_path,headers=headers("owner"),json=statement)
+        assert bank.status_code==200, bank.text
+        assert bank.json()["proposals"][0]["status"]=="manual_review"
+        assert bank.json()["bank_connection_verified"] is False and bank.json()["journal_mutations"]==0
+        review_payload={"account_id":cash.json()["id"],"line_id":bank.json()["proposals"][0]["candidate_line_ids"][0],
+                        "statement_reference":statement["statement_reference"],"row_id":"1","day":"2027-01-02",
+                        "currency":"CAD","signed_minor":100,"idempotency_key":"review-1","confirmed_manual_review":True}
+        for name in ("writer","reader","inactive","unrelated"):
+            assert client.post(base+"/bank-reviews",headers=headers(name),json=review_payload).status_code==403
+        assert client.post(base+"/bank-reviews",headers=headers("owner"),
+                           json={**review_payload,"confirmed_manual_review":False}).status_code==422
+        reviewed=client.post(base+"/bank-reviews",headers=headers("owner"),json=review_payload)
+        assert reviewed.status_code==200, reviewed.text
+        reviewed_data=reviewed.json()
+        assert reviewed_data["decision"]=="accepted" and reviewed_data["bank_payment_verified"] is False
+        assert reviewed_data["journal_mutations"]==0
+        assert client.post(base+"/bank-reviews",headers=headers("owner"),json=review_payload).json()["id"]==reviewed_data["id"]
+        assert client.post(base+"/bank-reviews",headers=headers("owner"),
+                           json={**review_payload,"idempotency_key":"second-review"}).status_code==409
+        assert len(client.get(base+"/bank-reviews",headers=headers("owner")).json())==1
+        assert client.get(base+"/bank-reviews",headers=headers("reader")).status_code==403
+        withdrawal=client.post(base+"/bank-reviews/"+reviewed_data["id"]+"/withdraw",headers=headers("owner"),
+                               json={"idempotency_key":"withdraw-1","confirmed_manual_review":True})
+        assert withdrawal.status_code==200, withdrawal.text
+        assert withdrawal.json()["prior_id"]==reviewed_data["id"]
+        assert client.get(base+"/bank-reviews",headers=headers("owner")).json()==[]
+        assert len(client.get(base+"/bank-reviews?include_history=true",headers=headers("owner")).json())==2
+        report=client.get(base+"/periods/"+period.json()["id"]+"/financial-movements",headers=headers("reader"))
+        assert report.status_code==200 and report.json()["net_income_minor"]=="100"
+        # Same deterministic report through the existing provider-neutral agent tool.
+        import asyncio
+        from dataclasses import replace
+        from uuid import UUID
+        from backend.app.ai.tools.business.finance_journal_tools import GetPostedJournalMovementsTool, JournalPeriodArgs
+        from backend.app.ai.tools.contracts import ToolExecutionContext
+        from backend.app.ai.tools.registry import ToolRegistry
+        from shared.ai_engine.contracts import TenantContext
+        with Session(pg.engine) as agent_db:
+            tenant(agent_db, companies[0])
+            owner_id = users["owner"].id
+            tool = GetPostedJournalMovementsTool(agent_db)
+            registry = ToolRegistry()
+            registry.register(tool)
+            context = ToolExecutionContext(TenantContext(companies[0], owner_id), owner_id,
+                frozenset({"ai:use", "data:read", "accounting:read"}), "journal-agent-fixture")
+            args = JournalPeriodArgs(period_id=UUID(period.json()["id"]))
+            outcome = asyncio.run(tool.run(context, args))
+            assert outcome.success and outcome.data["net_income_minor"]=="100"
+            assert "accounts" not in outcome.data and outcome.metadata["read_only"] is True
+            assert not asyncio.run(tool.run(replace(context, voice_path=True), args)).success
+            assert not asyncio.run(tool.run(replace(context, permissions=frozenset({"ai:use"})), args)).success
+            assert not asyncio.run(tool.run(context, JournalPeriodArgs(period_id=uuid4()))).success
+        assert client.post(base+"/periods/"+period.json()["id"]+"/close",headers=headers("writer")).status_code==403
+        assert client.post(base+"/periods/"+period.json()["id"]+"/close",headers=headers("owner")).status_code==200
+        payload["idempotency_key"]="after-close"
+        assert client.post(base+"/entries",headers=headers("writer"),json=payload).status_code==409
+
 
