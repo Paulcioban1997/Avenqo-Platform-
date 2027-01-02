@@ -153,6 +153,13 @@ jobs:
           tests/backend/test_vendor_invoice_ledger.py
           tests/backend/test_vendor_invoice_migration.py
           tests/backend/test_currency_estimate_boundaries.py
+          tests/backend/test_finance_journal.py
+          tests/backend/test_finance_journal_migration.py
+          tests/backend/test_finance_invoice_preview.py
+          tests/backend/test_finance_bank_matching.py
+          tests/backend/test_finance_cash_forecast.py
+          tests/backend/test_finance_forecast_evidence.py
+          tests/backend/test_finance_savings.py
           -q
         env:
           PYTHONPATH: .
