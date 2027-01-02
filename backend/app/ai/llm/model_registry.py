@@ -643,6 +643,20 @@ _KNOWN_MODEL_PROFILES: dict[tuple[str, str], dict[str, object]] = {
 }
 
 
+# Exact provider response aliases observed in certification; never infer aliases
+# by stripping arbitrary version suffixes or crossing provider boundaries.
+_MODEL_RESPONSE_ALIASES = {
+    ("openai", "gpt-5.4-mini-2026-03-17"): "gpt-5.4-mini",
+}
+for (_provider, _snapshot), _canonical in _MODEL_RESPONSE_ALIASES.items():
+    _KNOWN_MODEL_PROFILES[(_provider, _snapshot)] = dict(
+        _KNOWN_MODEL_PROFILES[(_provider, _canonical)]
+    )
+    _DEFAULT_RATES[(_provider, _snapshot)] = dict(
+        _DEFAULT_RATES[(_provider, _canonical)]
+    )
+
+
 def _configured_values(
     provider: str,
     model_id: str,
@@ -653,6 +667,8 @@ def _configured_values(
     return (
         overrides.get(f"{provider}:{model_id}")
         or overrides.get(model_id)
+        or overrides.get(f"{provider}:{_MODEL_RESPONSE_ALIASES.get((provider, model_id), model_id)}")
+        or overrides.get(_MODEL_RESPONSE_ALIASES.get((provider, model_id), model_id))
         or overrides.get(provider)
         or {}
     )
@@ -910,6 +926,11 @@ class LLMRateCard:
         exact = self._specs.get(key)
         if exact is not None:
             return exact
+        canonical = _MODEL_RESPONSE_ALIASES.get(key)
+        if canonical is not None:
+            configured = self._specs.get((key[0], canonical))
+            if configured is not None:
+                return replace(configured, model_id=model_id)
         return model_spec(provider, model_id)
 
     def get(self, provider: str, model_id: str) -> LLMModelSpec | None:
@@ -928,6 +949,9 @@ class LLMRateCard:
         try:
             return self._pricing.lookup(provider, model_id)
         except LookupError:
+            canonical = _MODEL_RESPONSE_ALIASES.get((provider.casefold(), model_id))
+            if canonical is not None:
+                return self._pricing.lookup(provider, canonical)
             candidates = self.specs_for_provider(provider)
             if len(candidates) != 1:
                 raise
