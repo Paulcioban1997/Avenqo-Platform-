@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from backend.app.ai.tools.business.finance_journal_tools import GetPostedJournalMovementsTool
 from backend.app.ai.tools.business.accounting_tools import (
     GetCashFlowForecastTool,
     GetExpenseAnomaliesTool,
@@ -167,6 +168,7 @@ def build_business_tool_registry(
     registry.register(GetCrmServicesTool(session))
     # Phase 14 — Accounting AI Tools
     registry.register(GetFinancialOverviewTool(session))
+    registry.register(GetPostedJournalMovementsTool(session))
     registry.register(GetMonthlyExpensesTool(session))
     registry.register(GetProfitMarginTool(session))
     registry.register(GetUnpaidInvoicesTool(session))
@@ -250,3 +252,4 @@ def resolve_tenant_capabilities(
             else:
                 capabilities.discard(capability)
     return frozenset(capabilities)
+
