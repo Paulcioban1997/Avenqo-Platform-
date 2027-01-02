@@ -40,6 +40,11 @@ from backend.app.services.accounting_intelligence_service import (
     _is_revenue_reversal,
 )
 from backend.app.services.tenant_rls import release_tenant_connection, supports_rls
+from backend.app.services.statement_money import (
+    StatementAmountError,
+    linked_invoice_posting_matches,
+    reporting_components,
+)
 
 REVENUE_POSTING_TYPES: frozenset[str] = frozenset({"revenue", "sale", "income"})
 EXPENSE_POSTING_TYPES: frozenset[str] = frozenset({"expense", "purchase", "bill_payment"})
@@ -3695,12 +3700,22 @@ class AccountingDynamicEngine:
         collected_cash_rev = Decimal("0")
         any_verified_cash_tx = False
         any_tx_tax = False
+        statement_exclusions: dict[str, int] = defaultdict(int)
+        posted_invoice_transactions: dict[UUID, list[AccountingTransaction]] = defaultdict(list)
         for t in confirmed_txs:
-            amt = abs(_dec(t.amount))
-            tax = max(Decimal("0"), _dec(t.tax_amount))
+            if t.transaction_type not in REVENUE_POSTING_TYPES | EXPENSE_POSTING_TYPES:
+                continue
+            try:
+                amt, net, tax = reporting_components(
+                    t.amount, t.tax_amount or 0, t.currency, currency, _row_extra(t)
+                )
+            except StatementAmountError as exc:
+                statement_exclusions[str(exc)] += 1
+                continue
+            if t.invoice_id is not None:
+                posted_invoice_transactions[t.invoice_id].append(t)
             if tax > Decimal("0"):
                 any_tx_tax = True
-            net = max(Decimal("0"), amt - tax) if tax > Decimal("0") and amt >= tax else amt
             cat = (t.category or "other").strip().lower()
             paid_verified = is_payment_verified(t)
             recv_verified = is_receivable_verified(t)
@@ -3749,7 +3764,9 @@ class AccountingDynamicEngine:
                     "debit_account": debit_short,
                     "credit_account": "4000 · Revenus",
                     "amount": quantize_money(amt),
-                    "currency": t.currency or currency,
+                    "currency": currency,
+                    "original_currency": t.currency,
+                    "original_amount": quantize_money(abs(_dec(t.amount))),
                     "reconciled": t.accounting_status == "reconciled" or t.status == "reconciled",
                 })
             elif t.transaction_type in EXPENSE_POSTING_TYPES:
@@ -3782,13 +3799,39 @@ class AccountingDynamicEngine:
                     "debit_account": f"{exp_code} · {exp_fr}",
                     "credit_account": credit_short,
                     "amount": quantize_money(amt),
-                    "currency": t.currency or currency,
+                    "currency": currency,
+                    "original_currency": t.currency,
+                    "original_amount": quantize_money(abs(_dec(t.amount))),
                     "reconciled": t.accounting_status == "reconciled" or t.status == "reconciled",
                 })
 
         # Open AR/AP invoices not yet reflected in cash
-        open_ar = sum((_dec(i.remaining_amount) for i in confirmed_invs if i.invoice_type == "receivable"), Decimal("0"))
-        open_ap = sum((_dec(i.remaining_amount) for i in confirmed_invs if i.invoice_type == "payable"), Decimal("0"))
+        open_ar = Decimal("0")
+        open_ap = Decimal("0")
+        linked_invoice_count = 0
+        for invoice in confirmed_invs:
+            if invoice.invoice_type not in {"receivable", "payable"}:
+                continue
+            linked = posted_invoice_transactions.get(invoice.id, [])
+            if linked:
+                if len(linked) == 1 and linked_invoice_posting_matches(invoice, linked[0]):
+                    linked_invoice_count += 1
+                else:
+                    # Do not guess whether a partially matched invoice is additional
+                    # revenue/expense. Surface the ambiguity for reconciliation.
+                    statement_exclusions["ambiguous_linked_invoice"] += 1
+                continue
+            try:
+                outstanding, _, _ = reporting_components(
+                    invoice.remaining_amount, 0, invoice.currency, currency, _row_extra(invoice)
+                )
+            except StatementAmountError as exc:
+                statement_exclusions[str(exc)] += 1
+                continue
+            if invoice.invoice_type == "receivable":
+                open_ar += outstanding
+            else:
+                open_ap += outstanding
         if open_ar > Decimal("0"):
             post("1100", "Comptes clients (AR)", "Accounts Receivable (AR)", "asset", open_ar, Decimal("0"))
             post("4100", "Produits facturés à encaisser", "Billed Accrued Revenue", "revenue", Decimal("0"), open_ar)
@@ -3888,7 +3931,7 @@ class AccountingDynamicEngine:
         taxes_input = (accounts["1300"]["debit"] - accounts["1300"]["credit"]) if "1300" in accounts else Decimal("0")
         taxes_net = taxes_collected - taxes_input
 
-        has_any = bool(confirmed_txs or confirmed_invs)
+        has_any = bool(confirmed_txs or confirmed_invs) and (bool(accounts) or not statement_exclusions)
         analyses_scoped: list[DetectedFinancialDatasetAnalysis] = []
         if not scope_empty:
             analyses_scoped = self._analyze_selected_datasets(
@@ -3915,12 +3958,15 @@ class AccountingDynamicEngine:
         has_equity_or_opening = bool("3000" in accounts or "3100" in accounts)
         balance_sheet_sufficient = bool(
             has_any
+            and not statement_exclusions
             and assets_total > Decimal("0")
             and (liab_total > Decimal("0") or has_equity_or_opening)
             and (any_verified_cash_tx or has_equity_or_opening)
             and (rev_total > Decimal("0") or cogs_total > Decimal("0") or opex_total > Decimal("0"))
         )
-        if not has_any:
+        if statement_exclusions:
+            completeness_level = "requires_reconciliation"
+        elif not has_any:
             completeness_level = "unposted_source"
         elif balance_sheet_sufficient and taxes_documented and any_verified_cash_tx:
             completeness_level = "complete_ledger"
@@ -3984,6 +4030,9 @@ class AccountingDynamicEngine:
                 "imported_commercial_profit": imp_profit_stmt,
                 "imported_commercial_margin_pct": imp_margin_stmt,
                 "posted_revenue": quantize_money(rev_total) if has_any else None,
+                "statement_exclusions": dict(statement_exclusions),
+                "linked_invoices_not_reposted": linked_invoice_count,
+                "requires_reconciliation": bool(statement_exclusions),
                 "receivable_uncollected_revenue": quantize_money(receivable_uncollected_rev),
                 "unproven_receivable_revenue": quantize_money(unproven_receivable_rev),
                 "receivable_verified": unproven_receivable_rev <= Decimal("0"),
@@ -4009,7 +4058,8 @@ class AccountingDynamicEngine:
                 "accounts": tb_accounts,
                 "total_debit": quantize_money(tot_debit),
                 "total_credit": quantize_money(tot_credit),
-                "is_balanced": abs(tot_debit - tot_credit) <= Decimal("0.01"),
+                "is_balanced": tot_debit == tot_credit,
+                "complete": not statement_exclusions,
             },
             "income_statement": {
                 "available": has_any,
